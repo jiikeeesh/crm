@@ -1,0 +1,388 @@
+import Link from "next/link";
+import { desc } from "drizzle-orm";
+import { getDb } from "@/db";
+import { ensureSeeded } from "@/db/seed";
+import { leads, users } from "@/db/schema";
+import { requirePagePermission } from "@/lib/auth";
+import { AppShell } from "@/components/AppShell";
+import { createLeadAction } from "@/actions/leads";
+import {
+  DEPOSIT_STATUS_COLORS,
+  formatCurrency,
+  formatDateTime,
+  isOverdue,
+  LEAD_STATUS_COLORS,
+} from "@/lib/format";
+import { AlertTriangle, Plus, Clock } from "lucide-react";
+
+export default async function LeadsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ status?: string; error?: string }>;
+}) {
+  const user = await requirePagePermission("leads:read");
+  const sp = await searchParams;
+  const db = await getDb();
+  await ensureSeeded(db);
+
+  const [allLeads, allUsers] = await Promise.all([
+    db.select().from(leads).orderBy(desc(leads.updatedAt)),
+    db.select().from(users),
+  ]);
+
+  const userMap = new Map(allUsers.map((u) => [u.id, u.name]));
+  const statusFilter = sp.status || "ALL";
+  const filteredLeads =
+    statusFilter === "ALL"
+      ? allLeads
+      : allLeads.filter((l) => l.status === statusFilter);
+
+  const statuses = [
+    "ALL",
+    "NEW",
+    "CONTACTED",
+    "FOLLOW_UP",
+    "QUOTED",
+    "DEPOSIT_PENDING",
+    "BOOKED",
+    "LOST",
+  ];
+
+  return (
+    <AppShell user={user} activePath="/leads">
+      <div className="space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-bold text-slate-900">
+              Leads & Shared Sales Pipeline
+            </h1>
+            <p className="text-sm text-slate-500">
+              One record, one ID (SK-L001). Shared across AM/PM shifts with full
+              attribution (Owner, Converted By, Assisted By).
+            </p>
+          </div>
+        </div>
+
+        {sp.error && (
+          <div className="flex items-center gap-2 p-3.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-sm">
+            <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600" />
+            <span>
+              Access restricted by RBAC policy ({sp.error}). Your role groups (
+              {user.groups.join(", ")}) do not permit that section.
+            </span>
+          </div>
+        )}
+
+        {/* Status Filter Pills */}
+        <div className="flex flex-wrap gap-2">
+          {statuses.map((st) => {
+            const count =
+              st === "ALL"
+                ? allLeads.length
+                : allLeads.filter((l) => l.status === st).length;
+            const active = statusFilter === st;
+            return (
+              <Link
+                key={st}
+                href={st === "ALL" ? "/leads" : `/leads?status=${st}`}
+                className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition ${
+                  active
+                    ? "bg-slate-900 text-white border-slate-900"
+                    : "bg-white text-slate-700 border-slate-200 hover:bg-slate-100"
+                }`}
+              >
+                {st.replace("_", " ")} ({count})
+              </Link>
+            );
+          })}
+        </div>
+
+        {/* Create New Lead Form */}
+        <details className="bg-white border border-slate-200 rounded-xl shadow-sm">
+          <summary className="px-5 py-3.5 cursor-pointer flex items-center gap-2 text-sm font-semibold text-slate-900 select-none">
+            <Plus className="w-4 h-4 text-indigo-600" />
+            Create New Lead (auto-assigns next SK-L ID)
+          </summary>
+          <form
+            action={createLeadAction}
+            className="p-5 pt-2 border-t border-slate-100 grid grid-cols-1 md:grid-cols-3 gap-4"
+          >
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">
+                Customer Name *
+              </label>
+              <input
+                name="customerName"
+                required
+                placeholder="Jane Doe"
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">
+                Phone *
+              </label>
+              <input
+                name="phone"
+                required
+                placeholder="+1 (555) 123-4567"
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">
+                Email
+              </label>
+              <input
+                name="email"
+                type="email"
+                placeholder="jane@example.com"
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+              />
+            </div>
+            <div className="md:col-span-2">
+              <label className="block text-xs font-medium text-slate-600 mb-1">
+                Service Address *
+              </label>
+              <input
+                name="address"
+                required
+                placeholder="123 Main St, Apt 2A"
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">
+                Service Area *
+              </label>
+              <input
+                name="serviceArea"
+                required
+                placeholder="Midtown"
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">
+                Service Type
+              </label>
+              <select
+                name="serviceType"
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+              >
+                <option value="Standard Clean">Standard Clean</option>
+                <option value="Deep Clean">Deep Clean</option>
+                <option value="Move-Out Clean">Move-Out Clean</option>
+                <option value="Post-Construction">Post-Construction</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">
+                Quoted Amount ($)
+              </label>
+              <input
+                name="quotedAmount"
+                type="number"
+                step="0.01"
+                min="0"
+                defaultValue="280"
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">
+                Preferred Date
+              </label>
+              <input
+                name="preferredDate"
+                type="date"
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">
+                Lead Owner
+              </label>
+              <select
+                name="leadOwnerId"
+                defaultValue={user.id}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+              >
+                {allUsers.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">
+                Assisted By (optional)
+              </label>
+              <select
+                name="assistedById"
+                defaultValue=""
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+              >
+                <option value="">None</option>
+                {allUsers.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">
+                Next Follow-Up
+              </label>
+              <input
+                name="nextFollowUpAt"
+                type="datetime-local"
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+              />
+            </div>
+            <div className="md:col-span-3">
+              <label className="block text-xs font-medium text-slate-600 mb-1">
+                Intake Notes
+              </label>
+              <textarea
+                name="notes"
+                rows={2}
+                placeholder="Home size, pets, special instructions..."
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+              />
+            </div>
+            <div className="md:col-span-3 flex justify-end">
+              <button
+                type="submit"
+                className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold rounded-lg transition cursor-pointer"
+              >
+                Create Lead
+              </button>
+            </div>
+          </form>
+        </details>
+
+        {/* Leads Table */}
+        <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-x-auto">
+          <table className="w-full text-sm text-left">
+            <thead className="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-500">
+              <tr>
+                <th className="px-4 py-3">Lead ID</th>
+                <th className="px-4 py-3">Customer</th>
+                <th className="px-4 py-3">Service & Quote</th>
+                <th className="px-4 py-3">Status</th>
+                <th className="px-4 py-3">$100 Deposit</th>
+                <th className="px-4 py-3">Attribution</th>
+                <th className="px-4 py-3">Next Follow-Up</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {filteredLeads.map((lead) => {
+                const overdue =
+                  lead.status !== "BOOKED" &&
+                  lead.status !== "LOST" &&
+                  isOverdue(lead.nextFollowUpAt);
+                return (
+                  <tr key={lead.id} className="hover:bg-slate-50">
+                    <td className="px-4 py-3 font-mono font-semibold text-indigo-700">
+                      <Link
+                        href={`/leads/${lead.id}`}
+                        className="hover:underline"
+                      >
+                        {lead.id}
+                      </Link>
+                    </td>
+                    <td className="px-4 py-3">
+                      <Link
+                        href={`/leads/${lead.id}`}
+                        className="font-medium text-slate-900 hover:text-indigo-600"
+                      >
+                        {lead.customerName}
+                      </Link>
+                      <div className="text-xs text-slate-500">
+                        {lead.phone} • {lead.serviceArea}
+                      </div>
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="font-medium text-slate-900">
+                        {lead.serviceType}
+                      </div>
+                      <div className="text-xs text-slate-500">
+                        {formatCurrency(lead.quotedAmount)}
+                      </div>
+                    </td>
+                    <td className="px-4 py-3">
+                      <span
+                        className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold border ${
+                          LEAD_STATUS_COLORS[lead.status] ||
+                          "bg-slate-100 text-slate-700"
+                        }`}
+                      >
+                        {lead.status.replace("_", " ")}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3">
+                      <span
+                        className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold border ${
+                          DEPOSIT_STATUS_COLORS[lead.depositStatus] ||
+                          "bg-slate-100 text-slate-700"
+                        }`}
+                      >
+                        {lead.depositStatus.replace("_", " ")}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 text-xs text-slate-600 space-y-0.5">
+                      <div>
+                        <span className="text-slate-400">Owner:</span>{" "}
+                        {userMap.get(lead.leadOwnerId) || lead.leadOwnerId}
+                      </div>
+                      {lead.convertedById && (
+                        <div>
+                          <span className="text-slate-400">Converted:</span>{" "}
+                          {userMap.get(lead.convertedById)}
+                        </div>
+                      )}
+                      {lead.assistedById && (
+                        <div>
+                          <span className="text-slate-400">Assisted:</span>{" "}
+                          {userMap.get(lead.assistedById)}
+                        </div>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-xs">
+                      {lead.nextFollowUpAt ? (
+                        <span
+                          className={`inline-flex items-center gap-1 font-medium ${
+                            overdue ? "text-rose-600" : "text-slate-600"
+                          }`}
+                        >
+                          <Clock className="w-3.5 h-3.5" />
+                          {formatDateTime(lead.nextFollowUpAt)}
+                          {overdue && " (Overdue)"}
+                        </span>
+                      ) : (
+                        <span className="text-slate-400">—</span>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+              {filteredLeads.length === 0 && (
+                <tr>
+                  <td
+                    colSpan={7}
+                    className="px-4 py-8 text-center text-slate-400"
+                  >
+                    No leads match this filter.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </AppShell>
+  );
+}

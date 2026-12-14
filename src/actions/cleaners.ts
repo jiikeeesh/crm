@@ -1,0 +1,83 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { eq } from "drizzle-orm";
+import { getDb } from "@/db";
+import { nextRecordId } from "@/db/ids";
+import { cleaners } from "@/db/schema";
+import { requirePermission } from "@/lib/auth";
+import { logAudit } from "@/lib/audit";
+
+export async function createCleanerAction(formData: FormData) {
+  const actor = await requirePermission("cleaners:manage");
+  const db = await getDb();
+
+  const name = String(formData.get("name") || "").trim();
+  const phone = String(formData.get("phone") || "").trim();
+  const email = String(formData.get("email") || "").trim() || null;
+  const serviceAreas = String(formData.get("serviceAreas") || "").trim();
+  const availability = String(formData.get("availability") || "").trim();
+  const agreedRate = Number(formData.get("agreedRate") || 0);
+  const rateType = String(formData.get("rateType") || "FLAT").trim();
+  const notes = String(formData.get("notes") || "").trim() || null;
+
+  if (!name || !phone || !serviceAreas || !availability) {
+    throw new Error("Name, phone, service areas, and availability are required.");
+  }
+
+  const cleanerId = await nextRecordId(db, "CLEANER");
+  const now = new Date().toISOString();
+
+  await db.insert(cleaners).values({
+    id: cleanerId,
+    name,
+    phone,
+    email,
+    serviceAreas,
+    availability,
+    agreedRate: Number.isFinite(agreedRate) ? agreedRate : 0,
+    rateType,
+    isActive: true,
+    notes,
+    createdAt: now,
+  });
+
+  await logAudit(db, {
+    actorId: actor.id,
+    action: "CLEANER_CREATED",
+    entityType: "CLEANER",
+    entityId: cleanerId,
+    details: { name, serviceAreas, agreedRate, rateType },
+  });
+
+  revalidatePath("/cleaners");
+  revalidatePath("/jobs");
+}
+
+export async function toggleCleanerActiveAction(formData: FormData) {
+  const actor = await requirePermission("cleaners:manage");
+  const db = await getDb();
+
+  const cleanerId = String(formData.get("cleanerId") || "").trim();
+  const existing = (
+    await db.select().from(cleaners).where(eq(cleaners.id, cleanerId)).limit(1)
+  )[0];
+  if (!existing) throw new Error("Cleaner not found.");
+
+  const nextActive = !existing.isActive;
+  await db
+    .update(cleaners)
+    .set({ isActive: nextActive })
+    .where(eq(cleaners.id, cleanerId));
+
+  await logAudit(db, {
+    actorId: actor.id,
+    action: "CLEANER_STATUS_CHANGED",
+    entityType: "CLEANER",
+    entityId: cleanerId,
+    details: { isActive: nextActive },
+  });
+
+  revalidatePath("/cleaners");
+  revalidatePath("/jobs");
+}

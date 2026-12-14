@@ -1,0 +1,44 @@
+import { NextResponse } from "next/server";
+import type { NextRequest } from "next/server";
+import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth";
+
+export async function proxy(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+
+  if (pathname === "/login" || pathname.startsWith("/api/health")) {
+    return NextResponse.next();
+  }
+
+  const token = request.cookies.get(SESSION_COOKIE_NAME)?.value;
+  const session = await verifySessionToken(token);
+
+  if (!session) {
+    const loginUrl = new URL("/login", request.url);
+    loginUrl.searchParams.set("next", pathname);
+    return NextResponse.redirect(loginUrl);
+  }
+
+  const groups = session.groups || [];
+  const isOwner = groups.includes("OWNER");
+  const isManager = groups.includes("MANAGER");
+
+  if (pathname.startsWith("/admin") && !isOwner) {
+    const url = new URL("/leads", request.url);
+    url.searchParams.set("error", "admin_restricted");
+    return NextResponse.redirect(url);
+  }
+
+  if (pathname.startsWith("/finance") && !isOwner && !isManager) {
+    const url = new URL("/leads", request.url);
+    url.searchParams.set("error", "finance_restricted");
+    return NextResponse.redirect(url);
+  }
+
+  return NextResponse.next();
+}
+
+export const config = {
+  matcher: [
+    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+  ],
+};

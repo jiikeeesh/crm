@@ -1,0 +1,489 @@
+import { sql } from "drizzle-orm";
+import type { Database } from "./index";
+import {
+  auditLogs,
+  cleaners,
+  groupPermissions,
+  groups,
+  jobs,
+  leadActivities,
+  leads,
+  payments,
+  sequences,
+  userGroups,
+  users,
+} from "./schema";
+import { DEFAULT_GROUP_PERMISSIONS, type GroupId } from "@/lib/rbac";
+import { hashPassword } from "@/lib/auth";
+
+export async function ensureSeeded(db: Database): Promise<void> {
+  const existingUsers = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(users);
+
+  if ((existingUsers[0]?.count ?? 0) > 0) {
+    return;
+  }
+
+  const now = new Date();
+  const iso = (offsetHours: number) =>
+    new Date(now.getTime() + offsetHours * 3600_000).toISOString();
+
+  // 1. Groups & Permissions (Windows-style RBAC)
+  const groupDefs: { id: GroupId; name: string; description: string }[] = [
+    {
+      id: "OWNER",
+      name: "Owner",
+      description: "Full administrative, financial, RBAC, and operational access",
+    },
+    {
+      id: "MANAGER",
+      name: "Manager",
+      description:
+        "Deposit verification, exceptions, job dispatch, cleaner directory, finance & reconciliation",
+    },
+    {
+      id: "SALES_REP",
+      name: "Sales Representative",
+      description:
+        "Shared lead pipeline, shift activity logging, deposit submission, read-only jobs/cleaners",
+    },
+  ];
+
+  for (const g of groupDefs) {
+    await db
+      .insert(groups)
+      .values({ ...g, createdAt: iso(-72) })
+      .onConflictDoNothing();
+
+    for (const perm of DEFAULT_GROUP_PERMISSIONS[g.id]) {
+      await db
+        .insert(groupPermissions)
+        .values({ groupId: g.id, permission: perm })
+        .onConflictDoNothing();
+    }
+  }
+
+  // 2. Demo Users (all use password: "password123")
+  const passwordHash = await hashPassword("password123");
+
+  const seedUsers = [
+    {
+      id: "USR-001",
+      email: "owner@sparkleclean.crm",
+      name: "Elena Vance (Owner)",
+      commissionRate: 0.0,
+      groupId: "OWNER" as GroupId,
+    },
+    {
+      id: "USR-002",
+      email: "manager@sparkleclean.crm",
+      name: "Marcus Chen (Manager)",
+      commissionRate: 0.05,
+      groupId: "MANAGER" as GroupId,
+    },
+    {
+      id: "USR-003",
+      email: "rep1@sparkleclean.crm",
+      name: "Priya Nair (Rep 1 - AM)",
+      commissionRate: 0.1,
+      groupId: "SALES_REP" as GroupId,
+    },
+    {
+      id: "USR-004",
+      email: "rep2@sparkleclean.crm",
+      name: "Jordan Brooks (Rep 2 - PM)",
+      commissionRate: 0.1,
+      groupId: "SALES_REP" as GroupId,
+    },
+  ];
+
+  for (const u of seedUsers) {
+    await db
+      .insert(users)
+      .values({
+        id: u.id,
+        email: u.email,
+        name: u.name,
+        passwordHash,
+        commissionRate: u.commissionRate,
+        isActive: true,
+        createdAt: iso(-72),
+      })
+      .onConflictDoNothing();
+
+    await db
+      .insert(userGroups)
+      .values({ userId: u.id, groupId: u.groupId })
+      .onConflictDoNothing();
+  }
+
+  // 3. Cleaners
+  const seedCleaners = [
+    {
+      id: "CLN-001",
+      name: "Maria Gonzalez",
+      phone: "+1 (555) 201-8834",
+      email: "maria.g@cleaners.local",
+      serviceAreas: "Downtown, Midtown, Westside",
+      availability: "Mon-Sat 8:00 AM - 6:00 PM",
+      agreedRate: 140,
+      rateType: "FLAT",
+      notes: "Deep clean & move-out specialist. Brings eco-friendly supplies.",
+    },
+    {
+      id: "CLN-002",
+      name: "Devon Carter",
+      phone: "+1 (555) 201-9912",
+      email: "devon.c@cleaners.local",
+      serviceAreas: "Northgate, Eastside, Midtown",
+      availability: "Tue-Sun 9:00 AM - 7:00 PM",
+      agreedRate: 35,
+      rateType: "HOURLY",
+      notes: "Strong for post-construction and large homes.",
+    },
+    {
+      id: "CLN-003",
+      name: "Sora Takahashi",
+      phone: "+1 (555) 201-4470",
+      email: "sora.t@cleaners.local",
+      serviceAreas: "Downtown, Harborview, Southbay",
+      availability: "Mon-Fri 7:30 AM - 4:30 PM",
+      agreedRate: 60,
+      rateType: "PERCENTAGE",
+      notes: "60% contractor split. Reliable morning availability.",
+    },
+  ];
+
+  for (const c of seedCleaners) {
+    await db
+      .insert(cleaners)
+      .values({ ...c, isActive: true, createdAt: iso(-60) })
+      .onConflictDoNothing();
+  }
+
+  // 4. Leads (One record, one ID: SK-L001 .. SK-L004)
+  const seedLeads = [
+    {
+      id: "SK-L001",
+      customerName: "Claire Holloway",
+      phone: "+1 (555) 890-1122",
+      email: "claire.holloway@example.com",
+      address: "412 Maplewood Ave, Apt 4B",
+      serviceArea: "Midtown",
+      serviceType: "Deep Clean",
+      quotedAmount: 360,
+      preferredDate: iso(24).slice(0, 10),
+      status: "BOOKED",
+      nextFollowUpAt: null,
+      leadOwnerId: "USR-003",
+      convertedById: "USR-004",
+      assistedById: "USR-003",
+      depositRequired: 100,
+      depositStatus: "VERIFIED",
+      depositAmount: 100,
+      depositReference: "ZELLE-998412",
+      depositVerifiedById: "USR-002",
+      depositVerifiedAt: iso(-18),
+      depositExceptionReason: null,
+      notes: "2BR/2BA deep clean + oven interior. Rep 1 qualified AM, Rep 2 closed PM.",
+      createdAt: iso(-48),
+      updatedAt: iso(-18),
+    },
+    {
+      id: "SK-L002",
+      customerName: "David Kowalski",
+      phone: "+1 (555) 890-3344",
+      email: "dkowalski@example.com",
+      address: "88 Harborview Blvd",
+      serviceArea: "Harborview",
+      serviceType: "Move-Out Clean",
+      quotedAmount: 480,
+      preferredDate: iso(48).slice(0, 10),
+      status: "BOOKED",
+      nextFollowUpAt: null,
+      leadOwnerId: "USR-003",
+      convertedById: "USR-003",
+      assistedById: null,
+      depositRequired: 100,
+      depositStatus: "VERIFIED",
+      depositAmount: 100,
+      depositReference: "STRIPE-CH-4410",
+      depositVerifiedById: "USR-002",
+      depositVerifiedAt: iso(-10),
+      depositExceptionReason: null,
+      notes: "Empty 3BR townhouse, key in lockbox #4021.",
+      createdAt: iso(-36),
+      updatedAt: iso(-10),
+    },
+    {
+      id: "SK-L003",
+      customerName: "Amara Osei",
+      phone: "+1 (555) 890-5566",
+      email: "amara.osei@example.com",
+      address: "1905 Westside Terrace",
+      serviceArea: "Westside",
+      serviceType: "Deep Clean",
+      quotedAmount: 320,
+      preferredDate: iso(72).slice(0, 10),
+      status: "DEPOSIT_PENDING",
+      nextFollowUpAt: iso(4),
+      leadOwnerId: "USR-004",
+      convertedById: null,
+      assistedById: "USR-003",
+      depositRequired: 100,
+      depositStatus: "SUBMITTED",
+      depositAmount: 100,
+      depositReference: "VENMO-77219",
+      depositVerifiedById: null,
+      depositVerifiedAt: null,
+      depositExceptionReason: null,
+      notes: "Customer sent $100 Venmo screenshot. Awaiting manager verification to book.",
+      createdAt: iso(-20),
+      updatedAt: iso(-3),
+    },
+    {
+      id: "SK-L004",
+      customerName: "Nathaniel Ross",
+      phone: "+1 (555) 890-7788",
+      email: "n.ross@example.com",
+      address: "774 Northgate Pkwy",
+      serviceArea: "Northgate",
+      serviceType: "Post-Construction",
+      quotedAmount: 650,
+      preferredDate: iso(96).slice(0, 10),
+      status: "FOLLOW_UP",
+      nextFollowUpAt: iso(-6), // Overdue follow-up!
+      leadOwnerId: "USR-003",
+      convertedById: null,
+      assistedById: null,
+      depositRequired: 100,
+      depositStatus: "UNPAID",
+      depositAmount: 0,
+      depositReference: null,
+      depositVerifiedById: null,
+      depositVerifiedAt: null,
+      depositExceptionReason: null,
+      notes: "Quoted $650 for post-renovation dust removal. Waiting on contractor finish date.",
+      createdAt: iso(-30),
+      updatedAt: iso(-14),
+    },
+  ];
+
+  for (const l of seedLeads) {
+    await db.insert(leads).values(l).onConflictDoNothing();
+  }
+
+  // 5. Shared Shift Activities
+  const seedActivities = [
+    {
+      id: "ACT-0001",
+      leadId: "SK-L001",
+      authorId: "USR-003",
+      type: "CALL",
+      summary: "Spoke with Claire. Quoted $360 for 2BR deep clean + oven. She will confirm tonight.",
+      shiftLabel: "Morning Shift",
+      nextFollowUpAt: iso(-24),
+      createdAt: iso(-44),
+    },
+    {
+      id: "ACT-0002",
+      leadId: "SK-L001",
+      authorId: "USR-004",
+      type: "WHATSAPP",
+      summary: "Evening shift follow-up: Claire confirmed slot and sent $100 Zelle deposit (ZELLE-998412).",
+      shiftLabel: "Evening Shift",
+      nextFollowUpAt: null,
+      createdAt: iso(-20),
+    },
+    {
+      id: "ACT-0003",
+      leadId: "SK-L001",
+      authorId: "USR-002",
+      type: "DEPOSIT",
+      summary: "Verified $100 Zelle deposit (ZELLE-998412) and confirmed booking -> JOB-001.",
+      shiftLabel: "Manager Desk",
+      nextFollowUpAt: null,
+      createdAt: iso(-18),
+    },
+    {
+      id: "ACT-0004",
+      leadId: "SK-L003",
+      authorId: "USR-004",
+      type: "DEPOSIT",
+      summary: "Customer submitted $100 Venmo deposit (VENMO-77219). Pending manager verification.",
+      shiftLabel: "Evening Shift",
+      nextFollowUpAt: iso(4),
+      createdAt: iso(-3),
+    },
+    {
+      id: "ACT-0005",
+      leadId: "SK-L004",
+      authorId: "USR-003",
+      type: "FOLLOW_UP",
+      summary: "Left voicemail with quote details ($650). Follow up required.",
+      shiftLabel: "Morning Shift",
+      nextFollowUpAt: iso(-6),
+      createdAt: iso(-14),
+    },
+  ];
+
+  for (const a of seedActivities) {
+    await db.insert(leadActivities).values(a).onConflictDoNothing();
+  }
+
+  // 6. Jobs
+  const seedJobs = [
+    {
+      id: "JOB-001",
+      leadId: "SK-L001",
+      cleanerId: "CLN-001",
+      scheduledDate: iso(-2).slice(0, 10),
+      scheduledTime: "09:00",
+      serviceAddress: "412 Maplewood Ave, Apt 4B",
+      serviceType: "Deep Clean",
+      totalAmount: 360,
+      status: "COMPLETED",
+      paymentStatus: "CASH_HELD_BY_CLEANER",
+      cleanerNotifiedAt: iso(-16),
+      cleanerNotifiedById: "USR-002",
+      cleanerNotificationChannel: "WhatsApp",
+      cleanerPayoutAmount: 140,
+      commissionAmount: 36,
+      commissionPaid: false,
+      notes: "Cleaner collected $260 cash balance on site. Pending daily handover reconciliation.",
+      createdAt: iso(-18),
+      updatedAt: iso(-1),
+    },
+    {
+      id: "JOB-002",
+      leadId: "SK-L002",
+      cleanerId: null, // Unassigned job!
+      scheduledDate: iso(48).slice(0, 10),
+      scheduledTime: "10:30",
+      serviceAddress: "88 Harborview Blvd",
+      serviceType: "Move-Out Clean",
+      totalAmount: 480,
+      status: "BOOKING_CONFIRMED",
+      paymentStatus: "DEPOSIT_PAID",
+      cleanerNotifiedAt: null,
+      cleanerNotifiedById: null,
+      cleanerNotificationChannel: null,
+      cleanerPayoutAmount: 0,
+      commissionAmount: 48,
+      commissionPaid: false,
+      notes: "Needs cleaner assignment for Harborview area.",
+      createdAt: iso(-10),
+      updatedAt: iso(-10),
+    },
+  ];
+
+  for (const j of seedJobs) {
+    await db.insert(jobs).values(j).onConflictDoNothing();
+  }
+
+  // 7. Payments (Immutable ledger)
+  const seedPayments = [
+    {
+      id: "PAY-001",
+      jobId: "JOB-001",
+      leadId: "SK-L001",
+      kind: "DEPOSIT",
+      method: "ONLINE",
+      amount: 100,
+      status: "VERIFIED",
+      reference: "ZELLE-998412",
+      notes: "Advance $100 deposit verified by manager",
+      isLocked: true,
+      adjustsPaymentId: null,
+      recordedById: "USR-002",
+      recordedAt: iso(-18),
+      handoverVerifiedById: null,
+      handoverVerifiedAt: null,
+    },
+    {
+      id: "PAY-002",
+      jobId: "JOB-001",
+      leadId: "SK-L001",
+      kind: "BALANCE",
+      method: "CASH_TO_CLEANER",
+      amount: 260,
+      status: "CASH_HELD_BY_CLEANER",
+      reference: "CASH-ON-SITE",
+      notes: "Collected by Maria Gonzalez upon completion. Remittance pending.",
+      isLocked: true,
+      adjustsPaymentId: null,
+      recordedById: "USR-002",
+      recordedAt: iso(-1),
+      handoverVerifiedById: null,
+      handoverVerifiedAt: null,
+    },
+    {
+      id: "PAY-003",
+      jobId: "JOB-002",
+      leadId: "SK-L002",
+      kind: "DEPOSIT",
+      method: "ONLINE",
+      amount: 100,
+      status: "VERIFIED",
+      reference: "STRIPE-CH-4410",
+      notes: "Advance $100 deposit verified by manager",
+      isLocked: true,
+      adjustsPaymentId: null,
+      recordedById: "USR-002",
+      recordedAt: iso(-10),
+      handoverVerifiedById: null,
+      handoverVerifiedAt: null,
+    },
+  ];
+
+  for (const p of seedPayments) {
+    await db.insert(payments).values(p).onConflictDoNothing();
+  }
+
+  // 8. Audit Logs
+  const seedAudits = [
+    {
+      id: "AUD-0001",
+      actorId: "USR-002",
+      action: "DEPOSIT_VERIFIED",
+      entityType: "LEAD",
+      entityId: "SK-L001",
+      details: JSON.stringify({ amount: 100, reference: "ZELLE-998412", jobId: "JOB-001" }),
+      createdAt: iso(-18),
+    },
+    {
+      id: "AUD-0002",
+      actorId: "USR-002",
+      action: "PAYMENT_RECORDED",
+      entityType: "PAYMENT",
+      entityId: "PAY-002",
+      details: JSON.stringify({
+        jobId: "JOB-001",
+        method: "CASH_TO_CLEANER",
+        amount: 260,
+        status: "CASH_HELD_BY_CLEANER",
+      }),
+      createdAt: iso(-1),
+    },
+  ];
+
+  for (const a of seedAudits) {
+    await db.insert(auditLogs).values(a).onConflictDoNothing();
+  }
+
+  // 9. Initialize sequences so next IDs continue cleanly
+  const seqRows = [
+    { key: "USER", prefix: "USR-", padLength: 3, nextValue: 5 },
+    { key: "LEAD", prefix: "SK-L", padLength: 3, nextValue: 5 },
+    { key: "ACTIVITY", prefix: "ACT-", padLength: 4, nextValue: 6 },
+    { key: "CLEANER", prefix: "CLN-", padLength: 3, nextValue: 4 },
+    { key: "JOB", prefix: "JOB-", padLength: 3, nextValue: 3 },
+    { key: "PAYMENT", prefix: "PAY-", padLength: 3, nextValue: 4 },
+    { key: "AUDIT", prefix: "AUD-", padLength: 4, nextValue: 3 },
+  ];
+
+  for (const s of seqRows) {
+    await db.insert(sequences).values(s).onConflictDoNothing();
+  }
+}

@@ -1,0 +1,470 @@
+import Link from "next/link";
+import { desc } from "drizzle-orm";
+import { getDb } from "@/db";
+import { ensureSeeded } from "@/db/seed";
+import { auditLogs, cleaners, jobs, leads, payments, users } from "@/db/schema";
+import { requirePagePermission } from "@/lib/auth";
+import { hasPermission } from "@/lib/rbac";
+import { AppShell } from "@/components/AppShell";
+import {
+  recordPaymentAction,
+  recordPaymentAdjustmentAction,
+  verifyCashHandoverAction,
+} from "@/actions/finance";
+import {
+  formatCurrency,
+  formatDateTime,
+  PAYMENT_STATUS_COLORS,
+} from "@/lib/format";
+import { AlertTriangle, CheckCircle2, Lock, ShieldCheck } from "lucide-react";
+
+export default async function FinancePage() {
+  const user = await requirePagePermission("finance:view");
+  const canRecord = hasPermission(user, "finance:record");
+  const canReconcile = hasPermission(user, "finance:reconcile");
+  const canAdjust = hasPermission(user, "finance:adjust");
+
+  const db = await getDb();
+  await ensureSeeded(db);
+
+  const [allPayments, allJobs, allLeads, allCleaners, allUsers, recentAudits] =
+    await Promise.all([
+      db.select().from(payments).orderBy(desc(payments.recordedAt)),
+      db.select().from(jobs).orderBy(desc(jobs.updatedAt)),
+      db.select().from(leads),
+      db.select().from(cleaners),
+      db.select().from(users),
+      db.select().from(auditLogs).orderBy(desc(auditLogs.createdAt)).limit(25),
+    ]);
+
+  const userMap = new Map(allUsers.map((u) => [u.id, u.name]));
+  const leadMap = new Map(allLeads.map((l) => [l.id, l]));
+  const cleanerMap = new Map(allCleaners.map((c) => [c.id, c]));
+  const jobMap = new Map(allJobs.map((j) => [j.id, j]));
+
+  const pendingHandovers = allPayments.filter(
+    (p) =>
+      p.status === "CASH_HELD_BY_CLEANER" || p.status === "REMITTANCE_PENDING"
+  );
+  const cashHeldTotal = pendingHandovers.reduce((sum, p) => sum + p.amount, 0);
+  const verifiedTotal = allPayments
+    .filter((p) => p.status === "VERIFIED" || p.status === "REMITTED")
+    .reduce((sum, p) => sum + p.amount, 0);
+
+  return (
+    <AppShell user={user} activePath="/finance">
+      <div className="space-y-6">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">
+            Finance, Cash Reconciliation & Audit Trail
+          </h1>
+          <p className="text-sm text-slate-500">
+            All payment entries are locked from silent edits. Cash collected by
+            cleaners stays marked as <strong>Cash Held by Cleaner</strong> until
+            daily handover is verified.
+          </p>
+        </div>
+
+        {/* Summary Strip */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+            <div className="text-xs font-medium text-slate-500">
+              Verified / Remitted Revenue
+            </div>
+            <div className="text-2xl font-bold text-emerald-700 mt-1">
+              {formatCurrency(verifiedTotal)}
+            </div>
+          </div>
+          <div className="bg-white border border-rose-200 rounded-xl p-4 shadow-sm">
+            <div className="text-xs font-medium text-rose-700">
+              Cash Held by Cleaners (Remittance Pending)
+            </div>
+            <div className="text-2xl font-bold text-rose-700 mt-1">
+              {formatCurrency(cashHeldTotal)}
+            </div>
+            <div className="text-xs text-slate-500 mt-0.5">
+              {pendingHandovers.length} handover(s) awaiting verification
+            </div>
+          </div>
+          <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+            <div className="text-xs font-medium text-slate-500">
+              Immutable Ledger Entries
+            </div>
+            <div className="text-2xl font-bold text-slate-900 mt-1">
+              {allPayments.length}
+            </div>
+          </div>
+        </div>
+
+        {/* Pending Cash Handovers */}
+        {pendingHandovers.length > 0 && (
+          <div className="bg-rose-50 border border-rose-200 rounded-xl p-5 space-y-3">
+            <div className="flex items-center gap-2 text-sm font-bold text-rose-900">
+              <AlertTriangle className="w-4 h-4 text-rose-600" />
+              Daily Cash Handover Reconciliation Queue
+            </div>
+            <div className="space-y-2.5">
+              {pendingHandovers.map((p) => {
+                const job = p.jobId ? jobMap.get(p.jobId) : null;
+                const cleaner = job?.cleanerId
+                  ? cleanerMap.get(job.cleanerId)
+                  : null;
+                const lead = p.leadId ? leadMap.get(p.leadId) : null;
+                return (
+                  <div
+                    key={p.id}
+                    className="bg-white border border-rose-200 rounded-lg p-4 flex flex-wrap items-center justify-between gap-4"
+                  >
+                    <div>
+                      <div className="text-sm font-bold text-slate-900">
+                        <span className="font-mono text-indigo-700 mr-2">
+                          {p.id}
+                        </span>
+                        {formatCurrency(p.amount)} held by{" "}
+                        {cleaner?.name || "Assigned Cleaner"}
+                      </div>
+                      <div className="text-xs text-slate-600 mt-0.5">
+                        Job {p.jobId} ({lead?.customerName}) • Logged{" "}
+                        {formatDateTime(p.recordedAt)} by{" "}
+                        {userMap.get(p.recordedById)}
+                      </div>
+                    </div>
+
+                    {canReconcile && (
+                      <form
+                        action={verifyCashHandoverAction}
+                        className="flex flex-wrap items-center gap-2"
+                      >
+                        <input type="hidden" name="paymentId" value={p.id} />
+                        <input
+                          name="handoverNote"
+                          placeholder="Handover receipt / note"
+                          className="px-3 py-1.5 text-xs border border-slate-300 rounded-lg"
+                        />
+                        <button
+                          type="submit"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold rounded-lg cursor-pointer"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          Verify Daily Handover
+                        </button>
+                      </form>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Record Payment & Append-Only Adjustment Forms */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {canRecord && (
+            <form
+              action={recordPaymentAction}
+              className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4"
+            >
+              <h2 className="text-sm font-bold text-slate-900">
+                Record New Payment (Immutable)
+              </h2>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 mb-1">
+                    Job *
+                  </label>
+                  <select
+                    name="jobId"
+                    required
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+                  >
+                    {allJobs.map((j) => (
+                      <option key={j.id} value={j.id}>
+                        {j.id} — {leadMap.get(j.leadId)?.customerName} (
+                        {formatCurrency(j.totalAmount)})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 mb-1">
+                    Payment Type
+                  </label>
+                  <select
+                    name="kind"
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+                  >
+                    <option value="BALANCE">Job Balance</option>
+                    <option value="DEPOSIT">Advance Deposit</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 mb-1">
+                    Payment Method
+                  </label>
+                  <select
+                    name="method"
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+                  >
+                    <option value="ONLINE">Online (Stripe / Zelle / Card)</option>
+                    <option value="CASH_TO_COMPANY">
+                      Cash Paid to Company
+                    </option>
+                    <option value="CASH_TO_CLEANER">
+                      Cash Paid to Cleaner (Remittance Pending)
+                    </option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 mb-1">
+                    Amount ($) *
+                  </label>
+                  <input
+                    name="amount"
+                    type="number"
+                    step="0.01"
+                    min="0.01"
+                    required
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 mb-1">
+                    Reference
+                  </label>
+                  <input
+                    name="reference"
+                    placeholder="STRIPE-ID / RECEIPT #"
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 mb-1">
+                    Notes
+                  </label>
+                  <input
+                    name="notes"
+                    placeholder="Optional notes"
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                  />
+                </div>
+              </div>
+              <button
+                type="submit"
+                className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold rounded-lg cursor-pointer"
+              >
+                Record Locked Payment
+              </button>
+            </form>
+          )}
+
+          {canAdjust && (
+            <form
+              action={recordPaymentAdjustmentAction}
+              className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4"
+            >
+              <div>
+                <h2 className="text-sm font-bold text-slate-900">
+                  Log Payment Adjustment (Append-Only)
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Original payment records cannot be edited. Log a signed
+                  positive or negative adjustment entry instead.
+                </p>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 mb-1">
+                    Original Payment *
+                  </label>
+                  <select
+                    name="adjustsPaymentId"
+                    required
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+                  >
+                    {allPayments.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.id} ({p.jobId || p.leadId} —{" "}
+                        {formatCurrency(p.amount)})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 mb-1">
+                    Adjustment Amount ($) (e.g. -20 or +20) *
+                  </label>
+                  <input
+                    name="amount"
+                    type="number"
+                    step="0.01"
+                    required
+                    placeholder="-20.00"
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                  />
+                </div>
+                <div className="md:col-span-2">
+                  <label className="block text-xs font-medium text-slate-600 mb-1">
+                    Audit Reason *
+                  </label>
+                  <input
+                    name="reason"
+                    required
+                    placeholder="Discount applied / duplicate fee correction..."
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                  />
+                </div>
+              </div>
+              <button
+                type="submit"
+                className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg cursor-pointer"
+              >
+                Post Audited Adjustment
+              </button>
+            </form>
+          )}
+        </div>
+
+        {/* Locked Payment Ledger Table */}
+        <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-x-auto">
+          <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+            <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+              <Lock className="w-4 h-4 text-slate-500" />
+              Payment Ledger (Locked Records)
+            </h2>
+          </div>
+          <table className="w-full text-sm text-left">
+            <thead className="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-500">
+              <tr>
+                <th className="px-4 py-3">Payment ID</th>
+                <th className="px-4 py-3">Job / Lead</th>
+                <th className="px-4 py-3">Kind & Method</th>
+                <th className="px-4 py-3">Amount</th>
+                <th className="px-4 py-3">Status</th>
+                <th className="px-4 py-3">Recorded By & Timestamp</th>
+                <th className="px-4 py-3">Handover Verified</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {allPayments.map((p) => (
+                <tr key={p.id} className="hover:bg-slate-50">
+                  <td className="px-4 py-3 font-mono font-semibold text-indigo-700">
+                    {p.id}
+                    {p.adjustsPaymentId && (
+                      <div className="text-[10px] text-slate-500">
+                        Adj → {p.adjustsPaymentId}
+                      </div>
+                    )}
+                  </td>
+                  <td className="px-4 py-3 font-mono text-xs">
+                    {p.jobId ? (
+                      <Link
+                        href={`/jobs/${p.jobId}`}
+                        className="text-indigo-600 hover:underline"
+                      >
+                        {p.jobId}
+                      </Link>
+                    ) : (
+                      "—"
+                    )}
+                    <div className="text-slate-400">{p.leadId}</div>
+                  </td>
+                  <td className="px-4 py-3">
+                    <div className="font-medium text-slate-900">{p.kind}</div>
+                    <div className="text-xs text-slate-500">
+                      {p.method.replaceAll("_", " ")}
+                      {p.reference ? ` • ${p.reference}` : ""}
+                    </div>
+                  </td>
+                  <td
+                    className={`px-4 py-3 font-bold ${
+                      p.amount < 0 ? "text-rose-600" : "text-slate-900"
+                    }`}
+                  >
+                    {formatCurrency(p.amount)}
+                  </td>
+                  <td className="px-4 py-3">
+                    <span
+                      className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold border ${
+                        PAYMENT_STATUS_COLORS[p.status] || ""
+                      }`}
+                    >
+                      {p.status.replaceAll("_", " ")}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3 text-xs text-slate-600">
+                    <div className="font-medium">
+                      {userMap.get(p.recordedById) || p.recordedById}
+                    </div>
+                    <div className="text-slate-400">
+                      {formatDateTime(p.recordedAt)}
+                    </div>
+                  </td>
+                  <td className="px-4 py-3 text-xs text-slate-600">
+                    {p.handoverVerifiedAt ? (
+                      <>
+                        <div className="font-medium text-emerald-700">
+                          {p.handoverVerifiedById
+                            ? userMap.get(p.handoverVerifiedById)
+                            : "Verified"}
+                        </div>
+                        <div className="text-slate-400">
+                          {formatDateTime(p.handoverVerifiedAt)}
+                        </div>
+                      </>
+                    ) : (
+                      <span className="text-slate-400">—</span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Immutable Audit Trail */}
+        <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-x-auto">
+          <div className="px-5 py-3.5 border-b border-slate-200 flex items-center gap-2">
+            <ShieldCheck className="w-4 h-4 text-indigo-600" />
+            <h2 className="text-sm font-bold text-slate-900">
+              Immutable Audit Trail (Latest 25 Events)
+            </h2>
+          </div>
+          <table className="w-full text-xs text-left">
+            <thead className="bg-slate-50 border-b border-slate-200 uppercase text-slate-500">
+              <tr>
+                <th className="px-4 py-2.5">Audit ID</th>
+                <th className="px-4 py-2.5">Timestamp</th>
+                <th className="px-4 py-2.5">User</th>
+                <th className="px-4 py-2.5">Action</th>
+                <th className="px-4 py-2.5">Record</th>
+                <th className="px-4 py-2.5">Details</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {recentAudits.map((a) => (
+                <tr key={a.id}>
+                  <td className="px-4 py-2 font-mono text-slate-500">{a.id}</td>
+                  <td className="px-4 py-2 text-slate-500">
+                    {formatDateTime(a.createdAt)}
+                  </td>
+                  <td className="px-4 py-2 font-medium text-slate-800">
+                    {userMap.get(a.actorId) || a.actorId}
+                  </td>
+                  <td className="px-4 py-2 font-semibold text-indigo-700">
+                    {a.action}
+                  </td>
+                  <td className="px-4 py-2 font-mono">
+                    {a.entityType}:{a.entityId}
+                  </td>
+                  <td className="px-4 py-2 font-mono text-slate-600 max-w-md truncate">
+                    {a.details}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </AppShell>
+  );
+}

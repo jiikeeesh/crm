@@ -1,0 +1,49 @@
+import { eq, sql } from "drizzle-orm";
+import type { Database } from "./index";
+import { sequences } from "./schema";
+
+export type SequenceKey =
+  | "USER"
+  | "LEAD"
+  | "ACTIVITY"
+  | "CLEANER"
+  | "JOB"
+  | "PAYMENT"
+  | "AUDIT";
+
+const DEFAULTS: Record<SequenceKey, { prefix: string; padLength: number }> = {
+  USER: { prefix: "USR-", padLength: 3 },
+  LEAD: { prefix: "SK-L", padLength: 3 },
+  ACTIVITY: { prefix: "ACT-", padLength: 4 },
+  CLEANER: { prefix: "CLN-", padLength: 3 },
+  JOB: { prefix: "JOB-", padLength: 3 },
+  PAYMENT: { prefix: "PAY-", padLength: 3 },
+  AUDIT: { prefix: "AUD-", padLength: 4 },
+};
+
+export async function nextRecordId(
+  db: Database,
+  key: SequenceKey
+): Promise<string> {
+  const def = DEFAULTS[key];
+
+  await db
+    .insert(sequences)
+    .values({
+      key,
+      prefix: def.prefix,
+      padLength: def.padLength,
+      nextValue: 1,
+    })
+    .onConflictDoNothing();
+
+  const updated = await db
+    .update(sequences)
+    .set({ nextValue: sql`${sequences.nextValue} + 1` })
+    .where(eq(sequences.key, key))
+    .returning();
+
+  const row = updated[0];
+  const currentNum = row.nextValue - 1;
+  return `${row.prefix}${String(currentNum).padStart(row.padLength, "0")}`;
+}

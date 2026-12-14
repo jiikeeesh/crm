@@ -1,0 +1,480 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { eq } from "drizzle-orm";
+import { getDb } from "@/db";
+import { nextRecordId } from "@/db/ids";
+import { jobs, leadActivities, leads, payments, users } from "@/db/schema";
+import { requirePermission } from "@/lib/auth";
+import { logAudit } from "@/lib/audit";
+
+const ALLOWED_MANUAL_STATUSES = [
+  "NEW",
+  "CONTACTED",
+  "FOLLOW_UP",
+  "QUOTED",
+  "DEPOSIT_PENDING",
+  "LOST",
+] as const;
+
+export async function createLeadAction(formData: FormData) {
+  const actor = await requirePermission("leads:write");
+  const db = await getDb();
+
+  const customerName = String(formData.get("customerName") || "").trim();
+  const phone = String(formData.get("phone") || "").trim();
+  const email = String(formData.get("email") || "").trim() || null;
+  const address = String(formData.get("address") || "").trim();
+  const serviceArea = String(formData.get("serviceArea") || "").trim();
+  const serviceType = String(formData.get("serviceType") || "Deep Clean").trim();
+  const quotedAmount = Number(formData.get("quotedAmount") || 0);
+  const preferredDate = String(formData.get("preferredDate") || "").trim() || null;
+  const nextFollowUpAt = String(formData.get("nextFollowUpAt") || "").trim() || null;
+  const leadOwnerId = String(formData.get("leadOwnerId") || actor.id).trim() || actor.id;
+  const assistedById = String(formData.get("assistedById") || "").trim() || null;
+  const notes = String(formData.get("notes") || "").trim() || null;
+
+  if (!customerName || !phone || !address || !serviceArea) {
+    throw new Error("Customer name, phone, address, and service area are required.");
+  }
+
+  const now = new Date().toISOString();
+  const leadId = await nextRecordId(db, "LEAD");
+
+  await db.insert(leads).values({
+    id: leadId,
+    customerName,
+    phone,
+    email,
+    address,
+    serviceArea,
+    serviceType,
+    quotedAmount: Number.isFinite(quotedAmount) ? quotedAmount : 0,
+    preferredDate,
+    status: "NEW",
+    nextFollowUpAt: nextFollowUpAt ? new Date(nextFollowUpAt).toISOString() : null,
+    leadOwnerId,
+    convertedById: null,
+    assistedById,
+    depositRequired: 100,
+    depositStatus: "UNPAID",
+    depositAmount: 0,
+    notes,
+    createdAt: now,
+    updatedAt: now,
+  });
+
+  const actId = await nextRecordId(db, "ACTIVITY");
+  await db.insert(leadActivities).values({
+    id: actId,
+    leadId,
+    authorId: actor.id,
+    type: "NOTE",
+    summary: `Lead ${leadId} created for ${customerName} (${serviceType}, ${serviceArea}).`,
+    shiftLabel: "Intake",
+    nextFollowUpAt: nextFollowUpAt ? new Date(nextFollowUpAt).toISOString() : null,
+    createdAt: now,
+  });
+
+  await logAudit(db, {
+    actorId: actor.id,
+    action: "LEAD_CREATED",
+    entityType: "LEAD",
+    entityId: leadId,
+    details: { customerName, serviceType, quotedAmount, leadOwnerId },
+  });
+
+  revalidatePath("/leads");
+  revalidatePath("/dashboard");
+  redirect(`/leads/${leadId}`);
+}
+
+export async function updateLeadAction(formData: FormData) {
+  const actor = await requirePermission("leads:write");
+  const db = await getDb();
+
+  const leadId = String(formData.get("leadId") || "").trim();
+  const status = String(formData.get("status") || "").trim();
+  const quotedAmount = Number(formData.get("quotedAmount") || 0);
+  const preferredDate = String(formData.get("preferredDate") || "").trim() || null;
+  const nextFollowUpAt = String(formData.get("nextFollowUpAt") || "").trim() || null;
+  const leadOwnerId = String(formData.get("leadOwnerId") || "").trim();
+  const convertedById = String(formData.get("convertedById") || "").trim() || null;
+  const assistedById = String(formData.get("assistedById") || "").trim() || null;
+  const notes = String(formData.get("notes") || "").trim() || null;
+
+  const existing = (await db.select().from(leads).where(eq(leads.id, leadId)).limit(1))[0];
+  if (!existing) throw new Error("Lead not found.");
+
+  // Enforce backend business rule: cannot manually set BOOKED without verified deposit or manager exception
+  if (
+    status === "BOOKED" &&
+    existing.depositStatus !== "VERIFIED" &&
+    existing.depositStatus !== "EXCEPTION_APPROVED"
+  ) {
+    throw new Error(
+      "Business rule violation: A lead cannot move to BOOKED until an authorized user verifies the $100 deposit or a manager approves an exception."
+    );
+  }
+
+  const nextStatus =
+    existing.status === "BOOKED"
+      ? "BOOKED"
+      : (ALLOWED_MANUAL_STATUSES as readonly string[]).includes(status)
+        ? status
+        : existing.status;
+
+  const now = new Date().toISOString();
+
+  await db
+    .update(leads)
+    .set({
+      status: nextStatus,
+      quotedAmount: Number.isFinite(quotedAmount) ? quotedAmount : existing.quotedAmount,
+      preferredDate,
+      nextFollowUpAt: nextFollowUpAt ? new Date(nextFollowUpAt).toISOString() : null,
+      leadOwnerId: leadOwnerId || existing.leadOwnerId,
+      convertedById,
+      assistedById,
+      notes,
+      updatedAt: now,
+    })
+    .where(eq(leads.id, leadId));
+
+  if (nextStatus !== existing.status) {
+    const actId = await nextRecordId(db, "ACTIVITY");
+    await db.insert(leadActivities).values({
+      id: actId,
+      leadId,
+      authorId: actor.id,
+      type: "STATUS_CHANGE",
+      summary: `Status changed from ${existing.status} to ${nextStatus}.`,
+      shiftLabel: "Pipeline Update",
+      nextFollowUpAt: nextFollowUpAt ? new Date(nextFollowUpAt).toISOString() : null,
+      createdAt: now,
+    });
+  }
+
+  await logAudit(db, {
+    actorId: actor.id,
+    action: "LEAD_UPDATED",
+    entityType: "LEAD",
+    entityId: leadId,
+    details: { fromStatus: existing.status, toStatus: nextStatus, quotedAmount, leadOwnerId, convertedById, assistedById },
+  });
+
+  revalidatePath(`/leads/${leadId}`);
+  revalidatePath("/leads");
+  revalidatePath("/dashboard");
+}
+
+export async function addLeadActivityAction(formData: FormData) {
+  const actor = await requirePermission("leads:write");
+  const db = await getDb();
+
+  const leadId = String(formData.get("leadId") || "").trim();
+  const type = String(formData.get("type") || "NOTE").trim();
+  const summary = String(formData.get("summary") || "").trim();
+  const shiftLabel = String(formData.get("shiftLabel") || "Shared Shift").trim();
+  const nextFollowUpAtRaw = String(formData.get("nextFollowUpAt") || "").trim();
+
+  if (!leadId || !summary) {
+    throw new Error("Activity summary is required.");
+  }
+
+  const now = new Date().toISOString();
+  const nextFollowUpIso = nextFollowUpAtRaw
+    ? new Date(nextFollowUpAtRaw).toISOString()
+    : null;
+
+  const actId = await nextRecordId(db, "ACTIVITY");
+  await db.insert(leadActivities).values({
+    id: actId,
+    leadId,
+    authorId: actor.id,
+    type,
+    summary,
+    shiftLabel,
+    nextFollowUpAt: nextFollowUpIso,
+    createdAt: now,
+  });
+
+  // Update lead's follow-up timestamp and record assistedBy if another rep touched it
+  const existing = (await db.select().from(leads).where(eq(leads.id, leadId)).limit(1))[0];
+  if (existing) {
+    await db
+      .update(leads)
+      .set({
+        nextFollowUpAt: nextFollowUpIso ?? existing.nextFollowUpAt,
+        assistedById:
+          existing.leadOwnerId !== actor.id && !existing.assistedById
+            ? actor.id
+            : existing.assistedById,
+        updatedAt: now,
+      })
+      .where(eq(leads.id, leadId));
+  }
+
+  revalidatePath(`/leads/${leadId}`);
+  revalidatePath("/leads");
+  revalidatePath("/dashboard");
+}
+
+export async function submitDepositAction(formData: FormData) {
+  const actor = await requirePermission("deposit:submit");
+  const db = await getDb();
+
+  const leadId = String(formData.get("leadId") || "").trim();
+  const depositAmount = Number(formData.get("depositAmount") || 100);
+  const depositReference = String(formData.get("depositReference") || "").trim();
+
+  if (!leadId || !depositReference || depositAmount < 100) {
+    throw new Error(
+      "Advance deposit must be at least $100 with a payment reference."
+    );
+  }
+
+  const existing = (await db.select().from(leads).where(eq(leads.id, leadId)).limit(1))[0];
+  if (!existing) throw new Error("Lead not found.");
+  if (existing.status === "BOOKED") {
+    throw new Error("Lead is already booked.");
+  }
+
+  const now = new Date().toISOString();
+
+  await db
+    .update(leads)
+    .set({
+      depositStatus: "SUBMITTED",
+      depositAmount,
+      depositReference,
+      status: "DEPOSIT_PENDING",
+      convertedById: existing.convertedById || actor.id,
+      updatedAt: now,
+    })
+    .where(eq(leads.id, leadId));
+
+  const actId = await nextRecordId(db, "ACTIVITY");
+  await db.insert(leadActivities).values({
+    id: actId,
+    leadId,
+    authorId: actor.id,
+    type: "DEPOSIT",
+    summary: `Submitted $${depositAmount.toFixed(2)} advance deposit (Ref: ${depositReference}). Awaiting manager verification.`,
+    shiftLabel: "Deposit Submission",
+    createdAt: now,
+  });
+
+  await logAudit(db, {
+    actorId: actor.id,
+    action: "DEPOSIT_SUBMITTED",
+    entityType: "LEAD",
+    entityId: leadId,
+    details: { depositAmount, depositReference },
+  });
+
+  revalidatePath(`/leads/${leadId}`);
+  revalidatePath("/leads");
+  revalidatePath("/dashboard");
+}
+
+export async function verifyDepositAndBookAction(formData: FormData) {
+  const actor = await requirePermission("deposit:verify");
+  const db = await getDb();
+
+  const leadId = String(formData.get("leadId") || "").trim();
+  const method = String(formData.get("method") || "ONLINE").trim();
+  const scheduledDate = String(formData.get("scheduledDate") || "").trim();
+  const scheduledTime = String(formData.get("scheduledTime") || "09:00").trim();
+  const depositAmount = Number(formData.get("depositAmount") || 100);
+  const depositReference = String(formData.get("depositReference") || "").trim();
+
+  const existing = (await db.select().from(leads).where(eq(leads.id, leadId)).limit(1))[0];
+  if (!existing) throw new Error("Lead not found.");
+  if (existing.status === "BOOKED") throw new Error("Lead is already booked.");
+
+  const finalAmount = depositAmount > 0 ? depositAmount : existing.depositAmount;
+  const finalRef = depositReference || existing.depositReference || "";
+
+  if (finalAmount < existing.depositRequired) {
+    throw new Error(
+      `Deposit must be at least $${existing.depositRequired} to verify and confirm booking.`
+    );
+  }
+  if (!finalRef) {
+    throw new Error("A deposit reference is required to verify the payment.");
+  }
+
+  const now = new Date().toISOString();
+  const converterId = existing.convertedById || existing.leadOwnerId;
+  const converter = (
+    await db.select().from(users).where(eq(users.id, converterId)).limit(1)
+  )[0];
+  const commissionAmount = Number(
+    (existing.quotedAmount * (converter?.commissionRate ?? 0.1)).toFixed(2)
+  );
+
+  // 1. Update Lead -> VERIFIED & BOOKED
+  await db
+    .update(leads)
+    .set({
+      depositStatus: "VERIFIED",
+      depositAmount: finalAmount,
+      depositReference: finalRef,
+      depositVerifiedById: actor.id,
+      depositVerifiedAt: now,
+      status: "BOOKED",
+      convertedById: converterId,
+      nextFollowUpAt: null,
+      updatedAt: now,
+    })
+    .where(eq(leads.id, leadId));
+
+  // 2. Generate Job (One record, one ID: JOB-001)
+  const jobId = await nextRecordId(db, "JOB");
+  await db.insert(jobs).values({
+    id: jobId,
+    leadId,
+    cleanerId: null,
+    scheduledDate: scheduledDate || existing.preferredDate || now.slice(0, 10),
+    scheduledTime,
+    serviceAddress: existing.address,
+    serviceType: existing.serviceType,
+    totalAmount: existing.quotedAmount,
+    status: "BOOKING_CONFIRMED",
+    paymentStatus: "DEPOSIT_PAID",
+    commissionAmount,
+    commissionPaid: false,
+    notes: existing.notes,
+    createdAt: now,
+    updatedAt: now,
+  });
+
+  // 3. Record immutable Deposit Payment
+  const payId = await nextRecordId(db, "PAYMENT");
+  await db.insert(payments).values({
+    id: payId,
+    jobId,
+    leadId,
+    kind: "DEPOSIT",
+    method: method === "CASH_TO_COMPANY" ? "CASH_TO_COMPANY" : "ONLINE",
+    amount: finalAmount,
+    status: "VERIFIED",
+    reference: finalRef,
+    notes: `Verified $${finalAmount.toFixed(2)} advance deposit for ${leadId}`,
+    isLocked: true,
+    recordedById: actor.id,
+    recordedAt: now,
+  });
+
+  // 4. Activity & Audit Log
+  const actId = await nextRecordId(db, "ACTIVITY");
+  await db.insert(leadActivities).values({
+    id: actId,
+    leadId,
+    authorId: actor.id,
+    type: "DEPOSIT",
+    summary: `Deposit verified ($${finalAmount.toFixed(2)}, Ref: ${finalRef}). Lead moved to BOOKED and generated ${jobId}.`,
+    shiftLabel: "Deposit Verification",
+    createdAt: now,
+  });
+
+  await logAudit(db, {
+    actorId: actor.id,
+    action: "DEPOSIT_VERIFIED_AND_BOOKED",
+    entityType: "LEAD",
+    entityId: leadId,
+    details: { depositAmount: finalAmount, reference: finalRef, jobId, paymentId: payId },
+  });
+
+  revalidatePath(`/leads/${leadId}`);
+  revalidatePath("/leads");
+  revalidatePath("/jobs");
+  revalidatePath("/finance");
+  revalidatePath("/dashboard");
+}
+
+export async function approveDepositExceptionAndBookAction(formData: FormData) {
+  const actor = await requirePermission("deposit:exception");
+  const db = await getDb();
+
+  const leadId = String(formData.get("leadId") || "").trim();
+  const reason = String(formData.get("reason") || "").trim();
+  const scheduledDate = String(formData.get("scheduledDate") || "").trim();
+  const scheduledTime = String(formData.get("scheduledTime") || "09:00").trim();
+
+  if (!leadId || reason.length < 5) {
+    throw new Error("A detailed manager exception reason is required.");
+  }
+
+  const existing = (await db.select().from(leads).where(eq(leads.id, leadId)).limit(1))[0];
+  if (!existing) throw new Error("Lead not found.");
+  if (existing.status === "BOOKED") throw new Error("Lead is already booked.");
+
+  const now = new Date().toISOString();
+  const converterId = existing.convertedById || existing.leadOwnerId;
+  const converter = (
+    await db.select().from(users).where(eq(users.id, converterId)).limit(1)
+  )[0];
+  const commissionAmount = Number(
+    (existing.quotedAmount * (converter?.commissionRate ?? 0.1)).toFixed(2)
+  );
+
+  await db
+    .update(leads)
+    .set({
+      depositStatus: "EXCEPTION_APPROVED",
+      depositExceptionReason: reason,
+      depositVerifiedById: actor.id,
+      depositVerifiedAt: now,
+      status: "BOOKED",
+      convertedById: converterId,
+      nextFollowUpAt: null,
+      updatedAt: now,
+    })
+    .where(eq(leads.id, leadId));
+
+  const jobId = await nextRecordId(db, "JOB");
+  await db.insert(jobs).values({
+    id: jobId,
+    leadId,
+    cleanerId: null,
+    scheduledDate: scheduledDate || existing.preferredDate || now.slice(0, 10),
+    scheduledTime,
+    serviceAddress: existing.address,
+    serviceType: existing.serviceType,
+    totalAmount: existing.quotedAmount,
+    status: "BOOKING_CONFIRMED",
+    paymentStatus: "UNPAID",
+    commissionAmount,
+    commissionPaid: false,
+    notes: `Deposit Exception Approved: ${reason}. ${existing.notes ?? ""}`,
+    createdAt: now,
+    updatedAt: now,
+  });
+
+  const actId = await nextRecordId(db, "ACTIVITY");
+  await db.insert(leadActivities).values({
+    id: actId,
+    leadId,
+    authorId: actor.id,
+    type: "DEPOSIT",
+    summary: `Manager approved deposit exception ("${reason}"). Lead moved to BOOKED and generated ${jobId}.`,
+    shiftLabel: "Manager Exception",
+    createdAt: now,
+  });
+
+  await logAudit(db, {
+    actorId: actor.id,
+    action: "DEPOSIT_EXCEPTION_APPROVED",
+    entityType: "LEAD",
+    entityId: leadId,
+    details: { reason, jobId },
+  });
+
+  revalidatePath(`/leads/${leadId}`);
+  revalidatePath("/leads");
+  revalidatePath("/jobs");
+  revalidatePath("/dashboard");
+}

@@ -1,0 +1,180 @@
+import {
+  sqliteTable,
+  text,
+  integer,
+  real,
+  primaryKey,
+} from "drizzle-orm/sqlite-core";
+
+export const sequences = sqliteTable("sequences", {
+  key: text("key").primaryKey(),
+  prefix: text("prefix").notNull(),
+  padLength: integer("pad_length").notNull().default(3),
+  nextValue: integer("next_value").notNull().default(1),
+});
+
+export const groups = sqliteTable("groups", {
+  id: text("id").primaryKey(), // OWNER, MANAGER, SALES_REP
+  name: text("name").notNull(),
+  description: text("description").notNull(),
+  createdAt: text("created_at").notNull(),
+});
+
+export const groupPermissions = sqliteTable(
+  "group_permissions",
+  {
+    groupId: text("group_id")
+      .notNull()
+      .references(() => groups.id, { onDelete: "cascade" }),
+    permission: text("permission").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.groupId, table.permission] })]
+);
+
+export const users = sqliteTable("users", {
+  id: text("id").primaryKey(), // USR-001
+  email: text("email").notNull().unique(),
+  name: text("name").notNull(),
+  passwordHash: text("password_hash").notNull(),
+  commissionRate: real("commission_rate").notNull().default(0.1),
+  isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
+  createdAt: text("created_at").notNull(),
+});
+
+export const userGroups = sqliteTable(
+  "user_groups",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    groupId: text("group_id")
+      .notNull()
+      .references(() => groups.id, { onDelete: "cascade" }),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.groupId] })]
+);
+
+export const leads = sqliteTable("leads", {
+  id: text("id").primaryKey(), // SK-L001
+  customerName: text("customer_name").notNull(),
+  phone: text("phone").notNull(),
+  email: text("email"),
+  address: text("address").notNull(),
+  serviceArea: text("service_area").notNull(),
+  serviceType: text("service_type").notNull(),
+  quotedAmount: real("quoted_amount").notNull().default(0),
+  preferredDate: text("preferred_date"),
+  status: text("status").notNull().default("NEW"),
+  // NEW | CONTACTED | FOLLOW_UP | QUOTED | DEPOSIT_PENDING | BOOKED | LOST
+  nextFollowUpAt: text("next_follow_up_at"),
+  leadOwnerId: text("lead_owner_id")
+    .notNull()
+    .references(() => users.id),
+  convertedById: text("converted_by_id").references(() => users.id),
+  assistedById: text("assisted_by_id").references(() => users.id),
+  depositRequired: real("deposit_required").notNull().default(100),
+  depositStatus: text("deposit_status").notNull().default("UNPAID"),
+  // UNPAID | SUBMITTED | VERIFIED | EXCEPTION_APPROVED
+  depositAmount: real("deposit_amount").notNull().default(0),
+  depositReference: text("deposit_reference"),
+  depositVerifiedById: text("deposit_verified_by_id").references(() => users.id),
+  depositVerifiedAt: text("deposit_verified_at"),
+  depositExceptionReason: text("deposit_exception_reason"),
+  notes: text("notes"),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export const leadActivities = sqliteTable("lead_activities", {
+  id: text("id").primaryKey(), // ACT-001
+  leadId: text("lead_id")
+    .notNull()
+    .references(() => leads.id, { onDelete: "cascade" }),
+  authorId: text("author_id")
+    .notNull()
+    .references(() => users.id),
+  type: text("type").notNull(),
+  // CALL | SMS | WHATSAPP | EMAIL | NOTE | FOLLOW_UP | STATUS_CHANGE | DEPOSIT
+  summary: text("summary").notNull(),
+  shiftLabel: text("shift_label"),
+  nextFollowUpAt: text("next_follow_up_at"),
+  createdAt: text("created_at").notNull(),
+});
+
+export const cleaners = sqliteTable("cleaners", {
+  id: text("id").primaryKey(), // CLN-001
+  name: text("name").notNull(),
+  phone: text("phone").notNull(),
+  email: text("email"),
+  serviceAreas: text("service_areas").notNull(),
+  availability: text("availability").notNull(),
+  agreedRate: real("agreed_rate").notNull(),
+  rateType: text("rate_type").notNull().default("FLAT"), // FLAT | HOURLY | PERCENTAGE
+  isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
+  notes: text("notes"),
+  createdAt: text("created_at").notNull(),
+});
+
+export const jobs = sqliteTable("jobs", {
+  id: text("id").primaryKey(), // JOB-001
+  leadId: text("lead_id")
+    .notNull()
+    .unique()
+    .references(() => leads.id),
+  cleanerId: text("cleaner_id").references(() => cleaners.id),
+  scheduledDate: text("scheduled_date").notNull(),
+  scheduledTime: text("scheduled_time"),
+  serviceAddress: text("service_address").notNull(),
+  serviceType: text("service_type").notNull(),
+  totalAmount: real("total_amount").notNull(),
+  status: text("status").notNull().default("BOOKING_CONFIRMED"),
+  // BOOKING_CONFIRMED | CLEANER_ASSIGNED | CLEANER_NOTIFIED | IN_PROGRESS | COMPLETED | JOB_CLOSED
+  paymentStatus: text("payment_status").notNull().default("DEPOSIT_PAID"),
+  // UNPAID | DEPOSIT_PAID | PARTIAL | CASH_HELD_BY_CLEANER | REMITTANCE_PENDING | FULLY_PAID
+  cleanerNotifiedAt: text("cleaner_notified_at"),
+  cleanerNotifiedById: text("cleaner_notified_by_id").references(() => users.id),
+  cleanerNotificationChannel: text("cleaner_notification_channel"),
+  cleanerPayoutAmount: real("cleaner_payout_amount").notNull().default(0),
+  commissionAmount: real("commission_amount").notNull().default(0),
+  commissionPaid: integer("commission_paid", { mode: "boolean" })
+    .notNull()
+    .default(false),
+  notes: text("notes"),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export const payments = sqliteTable("payments", {
+  id: text("id").primaryKey(), // PAY-001
+  jobId: text("job_id").references(() => jobs.id),
+  leadId: text("lead_id").references(() => leads.id),
+  kind: text("kind").notNull(), // DEPOSIT | BALANCE | ADJUSTMENT | REFUND
+  method: text("method").notNull(), // ONLINE | CASH_TO_COMPANY | CASH_TO_CLEANER
+  amount: real("amount").notNull(),
+  status: text("status").notNull(),
+  // VERIFIED | CASH_HELD_BY_CLEANER | REMITTANCE_PENDING | REMITTED
+  reference: text("reference"),
+  notes: text("notes"),
+  isLocked: integer("is_locked", { mode: "boolean" }).notNull().default(true),
+  adjustsPaymentId: text("adjusts_payment_id"),
+  recordedById: text("recorded_by_id")
+    .notNull()
+    .references(() => users.id),
+  recordedAt: text("recorded_at").notNull(),
+  handoverVerifiedById: text("handover_verified_by_id").references(
+    () => users.id
+  ),
+  handoverVerifiedAt: text("handover_verified_at"),
+});
+
+export const auditLogs = sqliteTable("audit_logs", {
+  id: text("id").primaryKey(), // AUD-001
+  actorId: text("actor_id")
+    .notNull()
+    .references(() => users.id),
+  action: text("action").notNull(),
+  entityType: text("entity_type").notNull(),
+  entityId: text("entity_id").notNull(),
+  details: text("details").notNull(),
+  createdAt: text("created_at").notNull(),
+});

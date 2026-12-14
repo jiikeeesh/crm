@@ -11,8 +11,9 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "crm-db",
-      "database_id": "a74bb6d7-ca1e-41b8-a7d0-8ac1fc85ccd8"
+      "database_name": "database",
+      "database_id": "a74bb6d7-ca1e-41b8-a7d0-8ac1fc85ccd8",
+      "migrations_dir": "drizzle"
     }
   ]
 }
