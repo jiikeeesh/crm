@@ -4,12 +4,12 @@ import { revalidatePath } from "next/cache";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { nextRecordId } from "@/db/ids";
-import { userGroups, users } from "@/db/schema";
+import { cleaners, userGroups, users } from "@/db/schema";
 import { hashPassword, requirePermission } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
 import type { GroupId } from "@/lib/rbac";
 
-const VALID_GROUPS: GroupId[] = ["OWNER", "MANAGER", "SALES_REP"];
+const VALID_GROUPS: GroupId[] = ["OWNER", "MANAGER", "SALES_REP", "CLEANER"];
 
 export async function createUserAction(formData: FormData) {
   const actor = await requirePermission("admin:manage");
@@ -45,6 +45,24 @@ export async function createUserAction(formData: FormData) {
   });
 
   await db.insert(userGroups).values({ userId, groupId });
+
+  if (groupId === "CLEANER") {
+    const cleanerId = await nextRecordId(db, "CLEANER");
+    await db.insert(cleaners).values({
+      id: cleanerId,
+      userId,
+      name,
+      phone: "Pending phone",
+      email,
+      serviceAreas: "All Areas",
+      availability: "Mon-Sat",
+      agreedRate: 120,
+      rateType: "FLAT",
+      isActive: true,
+      notes: "Auto-created with CLEANER login account",
+      createdAt: now,
+    });
+  }
 
   await logAudit(db, {
     actorId: actor.id,

@@ -18,16 +18,22 @@ const DEMO_ACCOUNTS = [
     badge: "bg-emerald-100 text-emerald-800",
   },
   {
-    label: "Sales Rep 1 (AM)",
+    label: "Sales Rep 1 (Morning Shift)",
     email: "rep1@sparkleclean.crm",
-    desc: "Leads & timeline only (blocked from /finance and /admin)",
+    desc: "SALES_REP role • Shares leads, shift handoff notes & dispatch requests with Rep 2",
     badge: "bg-amber-100 text-amber-800",
   },
   {
-    label: "Sales Rep 2 (PM)",
+    label: "Sales Rep 2 (Evening Shift)",
     email: "rep2@sparkleclean.crm",
-    desc: "Shared shift pipeline (blocked from /finance and /admin)",
+    desc: "Same SALES_REP role • Picks up Rep 1's leads & exchanges shift handoff info",
     badge: "bg-amber-100 text-amber-800",
+  },
+  {
+    label: "Cleaner (Maria Gonzalez)",
+    email: "cleaner1@sparkleclean.crm",
+    desc: "Cleaner Portal only: view job offers & Accept or Decline",
+    badge: "bg-teal-100 text-teal-800",
   },
 ];
 

@@ -2,10 +2,10 @@ import Link from "next/link";
 import { desc } from "drizzle-orm";
 import { getDb } from "@/db";
 import { ensureSeeded } from "@/db/seed";
-import { leads, users } from "@/db/schema";
+import { leadActivities, leads, users } from "@/db/schema";
 import { requirePagePermission } from "@/lib/auth";
 import { AppShell } from "@/components/AppShell";
-import { createLeadAction } from "@/actions/leads";
+import { addLeadActivityAction, createLeadAction } from "@/actions/leads";
 import {
   DEPOSIT_STATUS_COLORS,
   formatCurrency,
@@ -13,7 +13,7 @@ import {
   isOverdue,
   LEAD_STATUS_COLORS,
 } from "@/lib/format";
-import { AlertTriangle, Plus, Clock } from "lucide-react";
+import { AlertTriangle, Plus, Clock, ArrowLeftRight } from "lucide-react";
 
 export default async function LeadsPage({
   searchParams,
@@ -25,10 +25,17 @@ export default async function LeadsPage({
   const db = await getDb();
   await ensureSeeded(db);
 
-  const [allLeads, allUsers] = await Promise.all([
+  const [allLeads, allUsers, recentActivities] = await Promise.all([
     db.select().from(leads).orderBy(desc(leads.updatedAt)),
     db.select().from(users),
+    db
+      .select()
+      .from(leadActivities)
+      .orderBy(desc(leadActivities.createdAt))
+      .limit(8),
   ]);
+
+  const leadMap = new Map(allLeads.map((l) => [l.id, l]));
 
   const userMap = new Map(allUsers.map((u) => [u.id, u.name]));
   const statusFilter = sp.status || "ALL";
@@ -72,6 +79,102 @@ export default async function LeadsPage({
             </span>
           </div>
         )}
+
+        {/* Shared Shift Handoff Board (Rep 1 AM <-> Rep 2 PM Info Exchange) */}
+        <div className="bg-white border border-indigo-200 rounded-xl p-5 shadow-sm space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                <ArrowLeftRight className="w-4 h-4 text-indigo-600" />
+                Shift Handoff & Rep Info Exchange (AM / PM Shared Pipeline)
+              </h2>
+              <p className="text-xs text-slate-500">
+                All Sales Reps share the same role and leads across shifts. Leave
+                quick handoff updates here so the next shift rep can pick up
+                immediately without duplicating records.
+              </p>
+            </div>
+          </div>
+
+          {allLeads.length > 0 && (
+            <form
+              action={addLeadActivityAction}
+              className="grid grid-cols-1 md:grid-cols-12 gap-2.5 bg-slate-50 border border-slate-200 rounded-lg p-3"
+            >
+              <input type="hidden" name="type" value="FOLLOW_UP" />
+              <select
+                name="leadId"
+                required
+                className="md:col-span-3 px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+              >
+                {allLeads.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.id} — {l.customerName}
+                  </option>
+                ))}
+              </select>
+              <select
+                name="shiftLabel"
+                className="md:col-span-2 px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+              >
+                <option value="AM → PM Handoff">AM → PM Handoff</option>
+                <option value="PM → AM Handoff">PM → AM Handoff</option>
+                <option value="Morning Shift">Morning Shift</option>
+                <option value="Evening Shift">Evening Shift</option>
+              </select>
+              <input
+                name="summary"
+                required
+                placeholder="Share update for next shift rep (e.g. client asked for callback at 5pm)..."
+                className="md:col-span-5 px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+              />
+              <button
+                type="submit"
+                className="md:col-span-2 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold rounded-lg cursor-pointer"
+              >
+                Post Handoff
+              </button>
+            </form>
+          )}
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+            {recentActivities.slice(0, 6).map((act) => {
+              const lead = leadMap.get(act.leadId);
+              return (
+                <Link
+                  key={act.id}
+                  href={`/leads/${act.leadId}`}
+                  className="p-3 rounded-lg border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/30 transition block"
+                >
+                  <div className="flex items-center justify-between gap-2 text-[11px]">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="font-mono font-bold text-indigo-700">
+                        {act.leadId}
+                      </span>
+                      <span className="font-semibold text-slate-800">
+                        {lead?.customerName}
+                      </span>
+                      {act.shiftLabel && (
+                        <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 font-medium">
+                          {act.shiftLabel}
+                        </span>
+                      )}
+                    </div>
+                    <span className="text-slate-400 shrink-0">
+                      {formatDateTime(act.createdAt)}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-700 mt-1 line-clamp-2">
+                    <strong className="text-slate-900">
+                      {userMap.get(act.authorId) || act.authorId}:
+                    </strong>{" "}
+                    {act.summary}
+                  </p>
+                </Link>
+              );
+            })}
+          </div>
+        </div>
 
         {/* Status Filter Pills */}
         <div className="flex flex-wrap gap-2">

@@ -10,5 +10,8 @@ export default async function HomePage() {
   if (hasPermission(user, "dashboard:management")) {
     redirect("/dashboard");
   }
-  redirect("/leads");
+  if (hasPermission(user, "leads:read")) {
+    redirect("/leads");
+  }
+  redirect("/cleaner");
 }

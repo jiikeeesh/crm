@@ -1,4 +1,4 @@
-export type GroupId = "OWNER" | "MANAGER" | "SALES_REP";
+export type GroupId = "OWNER" | "MANAGER" | "SALES_REP" | "CLEANER";
 
 export const ALL_PERMISSIONS = [
   "leads:read",
@@ -8,8 +8,11 @@ export const ALL_PERMISSIONS = [
   "deposit:exception",
   "jobs:read",
   "jobs:manage",
+  "jobs:request_dispatch",
+  "jobs:dispatch",
   "cleaners:read",
   "cleaners:manage",
+  "cleaner:portal",
   "finance:view",
   "finance:record",
   "finance:reconcile",
@@ -32,6 +35,8 @@ export const DEFAULT_GROUP_PERMISSIONS: Record<GroupId, Permission[]> = {
     "deposit:exception",
     "jobs:read",
     "jobs:manage",
+    "jobs:request_dispatch",
+    "jobs:dispatch",
     "cleaners:read",
     "cleaners:manage",
     "finance:view",
@@ -47,8 +52,10 @@ export const DEFAULT_GROUP_PERMISSIONS: Record<GroupId, Permission[]> = {
     "leads:write",
     "deposit:submit",
     "jobs:read",
+    "jobs:request_dispatch",
     "cleaners:read",
   ],
+  CLEANER: ["cleaner:portal"],
 };
 
 export interface AuthUser {

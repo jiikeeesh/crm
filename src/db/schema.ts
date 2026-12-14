@@ -103,6 +103,7 @@ export const leadActivities = sqliteTable("lead_activities", {
 
 export const cleaners = sqliteTable("cleaners", {
   id: text("id").primaryKey(), // CLN-001
+  userId: text("user_id").references(() => users.id),
   name: text("name").notNull(),
   phone: text("phone").notNull(),
   email: text("email"),
@@ -122,6 +123,13 @@ export const jobs = sqliteTable("jobs", {
     .unique()
     .references(() => leads.id),
   cleanerId: text("cleaner_id").references(() => cleaners.id),
+  offeredCleanerId: text("offered_cleaner_id").references(() => cleaners.id),
+  offerStatus: text("offer_status").notNull().default("NONE"),
+  // NONE | PENDING_CLEANER | ACCEPTED | DECLINED
+  offeredById: text("offered_by_id").references(() => users.id),
+  offeredAt: text("offered_at"),
+  cleanerResponseAt: text("cleaner_response_at"),
+  cleanerDeclineReason: text("cleaner_decline_reason"),
   scheduledDate: text("scheduled_date").notNull(),
   scheduledTime: text("scheduled_time"),
   serviceAddress: text("service_address").notNull(),
@@ -165,6 +173,23 @@ export const payments = sqliteTable("payments", {
     () => users.id
   ),
   handoverVerifiedAt: text("handover_verified_at"),
+});
+
+export const jobDispatchRequests = sqliteTable("job_dispatch_requests", {
+  id: text("id").primaryKey(), // REQ-001
+  jobId: text("job_id")
+    .notNull()
+    .references(() => jobs.id, { onDelete: "cascade" }),
+  requestedById: text("requested_by_id")
+    .notNull()
+    .references(() => users.id),
+  preferredCleanerId: text("preferred_cleaner_id").references(() => cleaners.id),
+  notes: text("notes"),
+  status: text("status").notNull().default("PENDING"),
+  // PENDING | DISPATCHED | REJECTED
+  handledById: text("handled_by_id").references(() => users.id),
+  handledAt: text("handled_at"),
+  createdAt: text("created_at").notNull(),
 });
 
 export const auditLogs = sqliteTable("audit_logs", {

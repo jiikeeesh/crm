@@ -1,9 +1,10 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { getDb } from "@/db";
-import { cleaners, jobs } from "@/db/schema";
+import { nextRecordId } from "@/db/ids";
+import { cleaners, jobDispatchRequests, jobs } from "@/db/schema";
 import { requirePermission } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
 
@@ -171,6 +172,270 @@ export async function updateJobStatusAction(formData: FormData) {
     details: { fromStatus: existing.status, toStatus: status },
   });
 
+  revalidatePath(`/jobs/${jobId}`);
+  revalidatePath("/jobs");
+  revalidatePath("/dashboard");
+}
+
+// 1. Sales Rep sends a job dispatch request to Manager / Owner
+export async function requestJobDispatchAction(formData: FormData) {
+  const actor = await requirePermission("jobs:request_dispatch");
+  const db = await getDb();
+
+  const jobId = String(formData.get("jobId") || "").trim();
+  const preferredCleanerId =
+    String(formData.get("preferredCleanerId") || "").trim() || null;
+  const notes = String(formData.get("notes") || "").trim() || null;
+
+  const job = (
+    await db.select().from(jobs).where(eq(jobs.id, jobId)).limit(1)
+  )[0];
+  if (!job) throw new Error("Job not found.");
+
+  const reqId = await nextRecordId(db, "DISPATCH_REQ");
+  const now = new Date().toISOString();
+
+  await db.insert(jobDispatchRequests).values({
+    id: reqId,
+    jobId,
+    requestedById: actor.id,
+    preferredCleanerId,
+    notes,
+    status: "PENDING",
+    createdAt: now,
+  });
+
+  await logAudit(db, {
+    actorId: actor.id,
+    action: "JOB_DISPATCH_REQUESTED",
+    entityType: "JOB",
+    entityId: jobId,
+    details: { requestId: reqId, preferredCleanerId, notes },
+  });
+
+  revalidatePath(`/jobs/${jobId}`);
+  revalidatePath("/jobs");
+  revalidatePath("/dashboard");
+}
+
+// 2. Owner or Manager sends/offers a job to a Cleaner (optionally fulfilling a Sales Rep request)
+export async function sendJobOfferToCleanerAction(formData: FormData) {
+  const actor = await requirePermission("jobs:dispatch");
+  const db = await getDb();
+
+  const jobId = String(formData.get("jobId") || "").trim();
+  const cleanerId = String(formData.get("cleanerId") || "").trim();
+  const requestId = String(formData.get("requestId") || "").trim() || null;
+  const cleanerPayoutOverride = formData.get("cleanerPayoutAmount");
+
+  if (!jobId || !cleanerId) {
+    throw new Error("Both job and cleaner are required to send a job offer.");
+  }
+
+  const job = (
+    await db.select().from(jobs).where(eq(jobs.id, jobId)).limit(1)
+  )[0];
+  if (!job) throw new Error("Job not found.");
+
+  const cln = (
+    await db
+      .select()
+      .from(cleaners)
+      .where(eq(cleaners.id, cleanerId))
+      .limit(1)
+  )[0];
+  if (!cln) throw new Error("Cleaner not found.");
+
+  let payout = job.cleanerPayoutAmount;
+  if (cleanerPayoutOverride && String(cleanerPayoutOverride).trim() !== "") {
+    payout = Number(cleanerPayoutOverride);
+  } else if (cln.rateType === "PERCENTAGE") {
+    payout = Number(((job.totalAmount * cln.agreedRate) / 100).toFixed(2));
+  } else {
+    payout = cln.agreedRate;
+  }
+
+  const now = new Date().toISOString();
+
+  await db
+    .update(jobs)
+    .set({
+      offeredCleanerId: cleanerId,
+      offerStatus: "PENDING_CLEANER",
+      offeredById: actor.id,
+      offeredAt: now,
+      cleanerResponseAt: null,
+      cleanerDeclineReason: null,
+      cleanerPayoutAmount: Number.isFinite(payout) ? payout : 0,
+      updatedAt: now,
+    })
+    .where(eq(jobs.id, jobId));
+
+  if (requestId) {
+    await db
+      .update(jobDispatchRequests)
+      .set({
+        status: "DISPATCHED",
+        handledById: actor.id,
+        handledAt: now,
+      })
+      .where(eq(jobDispatchRequests.id, requestId));
+  } else {
+    await db
+      .update(jobDispatchRequests)
+      .set({
+        status: "DISPATCHED",
+        handledById: actor.id,
+        handledAt: now,
+      })
+      .where(
+        and(
+          eq(jobDispatchRequests.jobId, jobId),
+          eq(jobDispatchRequests.status, "PENDING")
+        )
+      );
+  }
+
+  await logAudit(db, {
+    actorId: actor.id,
+    action: "JOB_OFFERED_TO_CLEANER",
+    entityType: "JOB",
+    entityId: jobId,
+    details: { cleanerId, cleanerName: cln.name, payout, requestId },
+  });
+
+  revalidatePath(`/jobs/${jobId}`);
+  revalidatePath("/jobs");
+  revalidatePath("/cleaner");
+  revalidatePath("/dashboard");
+}
+
+// 3. Owner or Manager rejects a Sales Rep dispatch request
+export async function rejectDispatchRequestAction(formData: FormData) {
+  const actor = await requirePermission("jobs:dispatch");
+  const db = await getDb();
+
+  const requestId = String(formData.get("requestId") || "").trim();
+  const req = (
+    await db
+      .select()
+      .from(jobDispatchRequests)
+      .where(eq(jobDispatchRequests.id, requestId))
+      .limit(1)
+  )[0];
+  if (!req) throw new Error("Dispatch request not found.");
+
+  const now = new Date().toISOString();
+  await db
+    .update(jobDispatchRequests)
+    .set({
+      status: "REJECTED",
+      handledById: actor.id,
+      handledAt: now,
+    })
+    .where(eq(jobDispatchRequests.id, requestId));
+
+  await logAudit(db, {
+    actorId: actor.id,
+    action: "JOB_DISPATCH_REQUEST_REJECTED",
+    entityType: "JOB",
+    entityId: req.jobId,
+    details: { requestId },
+  });
+
+  revalidatePath(`/jobs/${req.jobId}`);
+  revalidatePath("/jobs");
+  revalidatePath("/dashboard");
+}
+
+// 4. Cleaner Accepts or Declines an offered job
+export async function respondToJobOfferAction(formData: FormData) {
+  const actor = await requirePermission("cleaner:portal");
+  const db = await getDb();
+
+  const jobId = String(formData.get("jobId") || "").trim();
+  const decision = String(formData.get("decision") || "").trim(); // ACCEPT | DECLINE
+  const declineReason =
+    String(formData.get("declineReason") || "").trim() || null;
+
+  if (decision !== "ACCEPT" && decision !== "DECLINE") {
+    throw new Error("Invalid decision. Must be ACCEPT or DECLINE.");
+  }
+
+  const myCleaners = await db
+    .select()
+    .from(cleaners)
+    .where(eq(cleaners.userId, actor.id))
+    .limit(1);
+
+  const myCleaner = myCleaners[0];
+  if (!myCleaner) {
+    throw new Error("No cleaner profile is linked to your account.");
+  }
+
+  const job = (
+    await db.select().from(jobs).where(eq(jobs.id, jobId)).limit(1)
+  )[0];
+  if (!job) throw new Error("Job not found.");
+
+  if (
+    job.offeredCleanerId !== myCleaner.id ||
+    job.offerStatus !== "PENDING_CLEANER"
+  ) {
+    throw new Error("This job is not currently offered to you.");
+  }
+
+  const now = new Date().toISOString();
+
+  if (decision === "ACCEPT") {
+    const nextStatus =
+      job.status === "BOOKING_CONFIRMED" ? "CLEANER_ASSIGNED" : job.status;
+
+    await db
+      .update(jobs)
+      .set({
+        cleanerId: myCleaner.id,
+        offerStatus: "ACCEPTED",
+        status: nextStatus,
+        cleanerResponseAt: now,
+        cleanerDeclineReason: null,
+        updatedAt: now,
+      })
+      .where(eq(jobs.id, jobId));
+
+    await logAudit(db, {
+      actorId: actor.id,
+      action: "JOB_OFFER_ACCEPTED",
+      entityType: "JOB",
+      entityId: jobId,
+      details: { cleanerId: myCleaner.id, cleanerName: myCleaner.name },
+    });
+  } else {
+    await db
+      .update(jobs)
+      .set({
+        cleanerId: job.cleanerId === myCleaner.id ? null : job.cleanerId,
+        offerStatus: "DECLINED",
+        cleanerResponseAt: now,
+        cleanerDeclineReason: declineReason || "Declined by cleaner",
+        updatedAt: now,
+      })
+      .where(eq(jobs.id, jobId));
+
+    await logAudit(db, {
+      actorId: actor.id,
+      action: "JOB_OFFER_DECLINED",
+      entityType: "JOB",
+      entityId: jobId,
+      details: {
+        cleanerId: myCleaner.id,
+        cleanerName: myCleaner.name,
+        reason: declineReason || "Declined by cleaner",
+      },
+    });
+  }
+
+  revalidatePath("/cleaner");
   revalidatePath(`/jobs/${jobId}`);
   revalidatePath("/jobs");
   revalidatePath("/dashboard");

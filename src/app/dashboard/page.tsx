@@ -1,8 +1,8 @@
 import Link from "next/link";
-import { desc } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { ensureSeeded } from "@/db/seed";
-import { jobs, leads, payments, users } from "@/db/schema";
+import { jobDispatchRequests, jobs, leads, payments, users } from "@/db/schema";
 import { requirePagePermission } from "@/lib/auth";
 import { hasPermission } from "@/lib/rbac";
 import { AppShell } from "@/components/AppShell";
@@ -23,12 +23,18 @@ export default async function DashboardPage() {
   const db = await getDb();
   await ensureSeeded(db);
 
-  const [allLeads, allJobs, allPayments, allUsers] = await Promise.all([
-    db.select().from(leads).orderBy(desc(leads.updatedAt)),
-    db.select().from(jobs).orderBy(desc(jobs.updatedAt)),
-    db.select().from(payments),
-    db.select().from(users),
-  ]);
+  const [allLeads, allJobs, allPayments, allUsers, pendingDispatchReqs] =
+    await Promise.all([
+      db.select().from(leads).orderBy(desc(leads.updatedAt)),
+      db.select().from(jobs).orderBy(desc(jobs.updatedAt)),
+      db.select().from(payments),
+      db.select().from(users),
+      db
+        .select()
+        .from(jobDispatchRequests)
+        .where(eq(jobDispatchRequests.status, "PENDING"))
+        .orderBy(desc(jobDispatchRequests.createdAt)),
+    ]);
 
   const userMap = new Map(allUsers.map((u) => [u.id, u.name]));
   const leadMap = new Map(allLeads.map((l) => [l.id, l]));
@@ -83,6 +89,22 @@ export default async function DashboardPage() {
             commissions.
           </p>
         </div>
+
+        {/* Pending Sales Rep Dispatch Requests Banner */}
+        {pendingDispatchReqs.length > 0 && (
+          <Link
+            href="/jobs"
+            className="block p-4 rounded-xl bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 transition"
+          >
+            <div className="text-sm font-bold text-indigo-950">
+              {pendingDispatchReqs.length} Pending Sales Rep Dispatch Request(s)
+              Waiting for Manager/Owner Action →
+            </div>
+            <div className="text-xs text-indigo-800 mt-0.5">
+              Click to review and send job offers to cleaners on the Job Board.
+            </div>
+          </Link>
+        )}
 
         {/* 6 Live KPI Cards */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">

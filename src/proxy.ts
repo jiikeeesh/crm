@@ -21,6 +21,14 @@ export async function proxy(request: NextRequest) {
   const groups = session.groups || [];
   const isOwner = groups.includes("OWNER");
   const isManager = groups.includes("MANAGER");
+  const isSales = groups.includes("SALES_REP");
+  const isCleanerOnly =
+    groups.includes("CLEANER") && !isOwner && !isManager && !isSales;
+
+  // Cleaners can only access the Cleaner Portal (/cleaner)
+  if (isCleanerOnly && !pathname.startsWith("/cleaner")) {
+    return NextResponse.redirect(new URL("/cleaner", request.url));
+  }
 
   if (pathname.startsWith("/admin") && !isOwner) {
     const url = new URL("/leads", request.url);
@@ -31,6 +39,16 @@ export async function proxy(request: NextRequest) {
   if (pathname.startsWith("/finance") && !isOwner && !isManager) {
     const url = new URL("/leads", request.url);
     url.searchParams.set("error", "finance_restricted");
+    return NextResponse.redirect(url);
+  }
+
+  if (
+    pathname.startsWith("/cleaner") &&
+    !groups.includes("CLEANER") &&
+    !isOwner
+  ) {
+    const url = new URL("/leads", request.url);
+    url.searchParams.set("error", "cleaner_portal_restricted");
     return NextResponse.redirect(url);
   }
 

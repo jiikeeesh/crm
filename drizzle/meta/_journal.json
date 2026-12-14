@@ -8,6 +8,13 @@
       "when": 1797249767280,
       "tag": "0000_absent_dexter_bennett",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1797250561258,
+      "tag": "0001_wide_blindfold",
+      "breakpoints": true
     }
   ]
 }

@@ -71,7 +71,9 @@ export async function loginAction(
   const defaultTarget =
     groupIds.includes("OWNER") || groupIds.includes("MANAGER")
       ? "/dashboard"
-      : "/leads";
+      : groupIds.includes("SALES_REP")
+        ? "/leads"
+        : "/cleaner";
 
   const target =
     nextPath && nextPath.startsWith("/") && !nextPath.startsWith("//")

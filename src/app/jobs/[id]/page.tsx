@@ -3,13 +3,22 @@ import { notFound } from "next/navigation";
 import { desc, eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { ensureSeeded } from "@/db/seed";
-import { cleaners, jobs, leads, payments, users } from "@/db/schema";
+import {
+  cleaners,
+  jobDispatchRequests,
+  jobs,
+  leads,
+  payments,
+  users,
+} from "@/db/schema";
 import { requirePagePermission } from "@/lib/auth";
 import { hasPermission } from "@/lib/rbac";
 import { AppShell } from "@/components/AppShell";
 import {
   assignCleanerAction,
   logCleanerNotificationAction,
+  requestJobDispatchAction,
+  sendJobOfferToCleanerAction,
   updateJobStatusAction,
 } from "@/actions/jobs";
 import {
@@ -18,7 +27,15 @@ import {
   JOB_STATUS_COLORS,
   PAYMENT_STATUS_COLORS,
 } from "@/lib/format";
-import { ArrowLeft, Bell, Lock, Wallet } from "lucide-react";
+import {
+  ArrowLeft,
+  Bell,
+  Lock,
+  Wallet,
+  Send,
+  CheckCircle2,
+  XCircle,
+} from "lucide-react";
 
 export default async function JobDetailPage({
   params,
@@ -27,6 +44,8 @@ export default async function JobDetailPage({
 }) {
   const user = await requirePagePermission("jobs:read");
   const canManage = hasPermission(user, "jobs:manage");
+  const canDispatch = hasPermission(user, "jobs:dispatch");
+  const canRequestDispatch = hasPermission(user, "jobs:request_dispatch");
   const canFinance = hasPermission(user, "finance:view");
   const { id } = await params;
 
@@ -36,21 +55,31 @@ export default async function JobDetailPage({
   const job = (await db.select().from(jobs).where(eq(jobs.id, id)).limit(1))[0];
   if (!job) notFound();
 
-  const [leadRows, allCleaners, jobPayments, allUsers] = await Promise.all([
-    db.select().from(leads).where(eq(leads.id, job.leadId)).limit(1),
-    db.select().from(cleaners).where(eq(cleaners.isActive, true)),
-    db
-      .select()
-      .from(payments)
-      .where(eq(payments.jobId, job.id))
-      .orderBy(desc(payments.recordedAt)),
-    db.select().from(users),
-  ]);
+  const [leadRows, allCleaners, jobPayments, allUsers, dispatchRequests] =
+    await Promise.all([
+      db.select().from(leads).where(eq(leads.id, job.leadId)).limit(1),
+      db.select().from(cleaners).where(eq(cleaners.isActive, true)),
+      db
+        .select()
+        .from(payments)
+        .where(eq(payments.jobId, job.id))
+        .orderBy(desc(payments.recordedAt)),
+      db.select().from(users),
+      db
+        .select()
+        .from(jobDispatchRequests)
+        .where(eq(jobDispatchRequests.jobId, job.id))
+        .orderBy(desc(jobDispatchRequests.createdAt)),
+    ]);
 
   const lead = leadRows[0];
   const userMap = new Map(allUsers.map((u) => [u.id, u.name]));
+  const cleanerMap = new Map(allCleaners.map((c) => [c.id, c]));
   const totalCollected = jobPayments.reduce((sum, p) => sum + p.amount, 0);
   const balanceRemaining = Math.max(0, job.totalAmount - totalCollected);
+  const offeredCleaner = job.offeredCleanerId
+    ? cleanerMap.get(job.offeredCleanerId)
+    : null;
 
   return (
     <AppShell user={user} activePath="/jobs">
@@ -109,14 +138,189 @@ export default async function JobDetailPage({
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Left 2 Columns: Dispatch, Notification & Lifecycle */}
+          {/* Left 2 Columns: Cleaner Offer / Sales Dispatch Request / Lifecycle */}
           <div className="lg:col-span-2 space-y-6">
-            {/* Cleaner Assignment */}
-            <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">
-              <h2 className="text-sm font-bold text-slate-900">
-                1. Cleaner Assignment & Payout
-              </h2>
-              {canManage ? (
+            {/* Cleaner Offer Status Banner */}
+            {job.offerStatus !== "NONE" && (
+              <div
+                className={`p-4 rounded-xl border text-sm ${
+                  job.offerStatus === "ACCEPTED"
+                    ? "bg-emerald-50 border-emerald-200 text-emerald-900"
+                    : job.offerStatus === "DECLINED"
+                      ? "bg-rose-50 border-rose-200 text-rose-900"
+                      : "bg-amber-50 border-amber-200 text-amber-900"
+                }`}
+              >
+                <div className="font-bold flex items-center gap-2">
+                  {job.offerStatus === "ACCEPTED" && (
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                  )}
+                  {job.offerStatus === "DECLINED" && (
+                    <XCircle className="w-4 h-4 text-rose-600" />
+                  )}
+                  Cleaner Offer Status: {job.offerStatus.replaceAll("_", " ")}
+                </div>
+                <div className="text-xs mt-1">
+                  Cleaner: <strong>{offeredCleaner?.name || job.offeredCleanerId}</strong> •
+                  Sent by {job.offeredById ? userMap.get(job.offeredById) : "—"} on{" "}
+                  {formatDateTime(job.offeredAt)}
+                  {job.cleanerResponseAt &&
+                    ` • Responded ${formatDateTime(job.cleanerResponseAt)}`}
+                  {job.cleanerDeclineReason &&
+                    ` • Decline Reason: "${job.cleanerDeclineReason}"`}
+                </div>
+              </div>
+            )}
+
+            {/* Owner / Manager: Send Job Offer to Cleaner (Cleaner Accepts/Declines) */}
+            {canDispatch && (
+              <div className="bg-white border border-indigo-200 rounded-xl p-5 shadow-sm space-y-4">
+                <div>
+                  <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                    <Send className="w-4 h-4 text-indigo-600" />
+                    Send Job Offer to Cleaner (Accept / Decline Workflow)
+                  </h2>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Sends this job to the selected cleaner&apos;s portal. The
+                    cleaner can Accept or Decline it.
+                  </p>
+                </div>
+                <form
+                  action={sendJobOfferToCleanerAction}
+                  className="grid grid-cols-1 md:grid-cols-3 gap-3 items-end"
+                >
+                  <input type="hidden" name="jobId" value={job.id} />
+                  <div>
+                    <label className="block text-xs font-medium text-slate-600 mb-1">
+                      Select Cleaner *
+                    </label>
+                    <select
+                      name="cleanerId"
+                      required
+                      defaultValue={job.offeredCleanerId || job.cleanerId || ""}
+                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+                    >
+                      <option value="">Choose cleaner...</option>
+                      {allCleaners.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name} ({c.serviceAreas})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-600 mb-1">
+                      Offered Payout ($) (auto if blank)
+                    </label>
+                    <input
+                      name="cleanerPayoutAmount"
+                      type="number"
+                      step="0.01"
+                      defaultValue={job.cleanerPayoutAmount || ""}
+                      placeholder="Auto from cleaner rate"
+                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold rounded-lg cursor-pointer"
+                  >
+                    Send Job Offer
+                  </button>
+                </form>
+              </div>
+            )}
+
+            {/* Sales Rep: Request Dispatch from Manager / Owner */}
+            {canRequestDispatch && !canDispatch && (
+              <div className="bg-white border border-amber-200 rounded-xl p-5 shadow-sm space-y-4">
+                <div>
+                  <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                    <Send className="w-4 h-4 text-amber-600" />
+                    Request Cleaner Dispatch from Manager / Owner
+                  </h2>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Sales Reps cannot send jobs directly to cleaners. Submit a
+                    dispatch request here for an Owner or Manager to approve and
+                    send.
+                  </p>
+                </div>
+                <form
+                  action={requestJobDispatchAction}
+                  className="grid grid-cols-1 md:grid-cols-3 gap-3 items-end"
+                >
+                  <input type="hidden" name="jobId" value={job.id} />
+                  <div>
+                    <label className="block text-xs font-medium text-slate-600 mb-1">
+                      Suggested Cleaner (optional)
+                    </label>
+                    <select
+                      name="preferredCleanerId"
+                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+                    >
+                      <option value="">Any available cleaner</option>
+                      {allCleaners.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name} ({c.serviceAreas})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-600 mb-1">
+                      Note for Manager / Owner
+                    </label>
+                    <input
+                      name="notes"
+                      placeholder="Urgent tomorrow 9am slot..."
+                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    className="px-4 py-2 bg-amber-600 hover:bg-amber-500 text-white text-sm font-semibold rounded-lg cursor-pointer"
+                  >
+                    Send Dispatch Request
+                  </button>
+                </form>
+              </div>
+            )}
+
+            {/* Dispatch Request History for this Job */}
+            {dispatchRequests.length > 0 && (
+              <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-2.5">
+                <h2 className="text-xs font-bold uppercase text-slate-500">
+                  Sales Dispatch Requests for {job.id}
+                </h2>
+                {dispatchRequests.map((r) => (
+                  <div
+                    key={r.id}
+                    className="text-xs p-3 rounded-lg bg-slate-50 border border-slate-200 flex flex-wrap justify-between gap-2"
+                  >
+                    <div>
+                      <span className="font-mono font-semibold text-indigo-700 mr-2">
+                        {r.id}
+                      </span>
+                      Requested by{" "}
+                      <strong>{userMap.get(r.requestedById)}</strong>
+                      {r.preferredCleanerId &&
+                        ` • Suggested: ${cleanerMap.get(r.preferredCleanerId)?.name || r.preferredCleanerId}`}
+                      {r.notes && ` • "${r.notes}"`}
+                    </div>
+                    <span className="font-semibold text-slate-700">
+                      {r.status} ({formatDateTime(r.createdAt)})
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Direct Assignment & Manual Notification Log (Manager / Owner) */}
+            {canManage && (
+              <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">
+                <h2 className="text-sm font-bold text-slate-900">
+                  Direct Cleaner Assignment & Manual Notification Log
+                </h2>
                 <form
                   action={assignCleanerAction}
                   className="grid grid-cols-1 md:grid-cols-3 gap-3 items-end"
@@ -141,7 +345,7 @@ export default async function JobDetailPage({
                   </div>
                   <div>
                     <label className="block text-xs font-medium text-slate-600 mb-1">
-                      Agreed Payout ($) (auto if blank)
+                      Agreed Payout ($)
                     </label>
                     <input
                       name="cleanerPayoutAmount"
@@ -154,72 +358,66 @@ export default async function JobDetailPage({
                   </div>
                   <button
                     type="submit"
-                    className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold rounded-lg cursor-pointer"
+                    className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold rounded-lg cursor-pointer"
                   >
-                    Assign Cleaner
+                    Direct Assign
                   </button>
                 </form>
-              ) : (
-                <p className="text-sm text-slate-600">
-                  Cleaner ID: {job.cleanerId || "Unassigned"} • Payout:{" "}
-                  {formatCurrency(job.cleanerPayoutAmount)}
-                </p>
-              )}
 
-              {/* Manual Cleaner Notification Log */}
-              <div className="pt-4 border-t border-slate-100">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <div className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                      <Bell className="w-3.5 h-3.5 text-indigo-600" />
-                      Manual Cleaner Notification Log
+                <div className="pt-4 border-t border-slate-100">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <div className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                        <Bell className="w-3.5 h-3.5 text-indigo-600" />
+                        Manual Cleaner Notification Log
+                      </div>
+                      {job.cleanerNotifiedAt ? (
+                        <p className="text-xs text-emerald-700 mt-0.5">
+                          Notified via{" "}
+                          <strong>{job.cleanerNotificationChannel}</strong> on{" "}
+                          {formatDateTime(job.cleanerNotifiedAt)} by{" "}
+                          {job.cleanerNotifiedById
+                            ? userMap.get(job.cleanerNotifiedById)
+                            : "—"}
+                        </p>
+                      ) : (
+                        <p className="text-xs text-slate-500 mt-0.5">
+                          Cleaner has not been manually notified yet.
+                        </p>
+                      )}
                     </div>
-                    {job.cleanerNotifiedAt ? (
-                      <p className="text-xs text-emerald-700 mt-0.5">
-                        Notified via{" "}
-                        <strong>{job.cleanerNotificationChannel}</strong> on{" "}
-                        {formatDateTime(job.cleanerNotifiedAt)} by{" "}
-                        {job.cleanerNotifiedById
-                          ? userMap.get(job.cleanerNotifiedById)
-                          : "—"}
-                      </p>
-                    ) : (
-                      <p className="text-xs text-slate-500 mt-0.5">
-                        Cleaner has not been manually notified yet.
-                      </p>
+
+                    {job.cleanerId && (
+                      <form
+                        action={logCleanerNotificationAction}
+                        className="flex items-center gap-2"
+                      >
+                        <input type="hidden" name="jobId" value={job.id} />
+                        <select
+                          name="channel"
+                          className="px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                        >
+                          <option value="WhatsApp">WhatsApp</option>
+                          <option value="SMS">SMS</option>
+                          <option value="Phone Call">Phone Call</option>
+                        </select>
+                        <button
+                          type="submit"
+                          className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold rounded-lg cursor-pointer"
+                        >
+                          Log Cleaner Notified
+                        </button>
+                      </form>
                     )}
                   </div>
-
-                  {canManage && job.cleanerId && (
-                    <form
-                      action={logCleanerNotificationAction}
-                      className="flex items-center gap-2"
-                    >
-                      <input type="hidden" name="jobId" value={job.id} />
-                      <select
-                        name="channel"
-                        className="px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
-                      >
-                        <option value="WhatsApp">WhatsApp</option>
-                        <option value="SMS">SMS</option>
-                        <option value="Phone Call">Phone Call</option>
-                      </select>
-                      <button
-                        type="submit"
-                        className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold rounded-lg cursor-pointer"
-                      >
-                        Log Cleaner Notified
-                      </button>
-                    </form>
-                  )}
                 </div>
               </div>
-            </div>
+            )}
 
             {/* Job Lifecycle */}
             <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">
               <h2 className="text-sm font-bold text-slate-900">
-                2. Job Lifecycle (Booking Confirmed → Job Closed)
+                Job Lifecycle (Booking Confirmed → Job Closed)
               </h2>
               {canManage ? (
                 <form action={updateJobStatusAction} className="space-y-3">

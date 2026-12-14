@@ -18,44 +18,50 @@ interface NavItem {
   permission: Permission;
 }
 
-const NAV_ITEMS: NavItem[] = [
-  {
-    href: "/dashboard",
-    label: "Management Dashboard",
-    icon: LayoutDashboard,
-    permission: "dashboard:management",
-  },
-  {
-    href: "/leads",
-    label: "Leads & Pipeline",
-    icon: Users,
-    permission: "leads:read",
-  },
-  {
-    href: "/jobs",
-    label: "Job Board",
-    icon: Briefcase,
-    permission: "jobs:read",
-  },
-  {
-    href: "/cleaners",
-    label: "Cleaners Directory",
-    icon: Sparkles,
-    permission: "cleaners:read",
-  },
-  {
-    href: "/finance",
-    label: "Finance & Handover",
-    icon: Wallet,
-    permission: "finance:view",
-  },
-  {
-    href: "/admin",
-    label: "Admin & RBAC",
-    icon: Shield,
-    permission: "admin:manage",
-  },
-];
+  const NAV_ITEMS: NavItem[] = [
+    {
+      href: "/dashboard",
+      label: "Management Dashboard",
+      icon: LayoutDashboard,
+      permission: "dashboard:management",
+    },
+    {
+      href: "/leads",
+      label: "Leads & Pipeline",
+      icon: Users,
+      permission: "leads:read",
+    },
+    {
+      href: "/jobs",
+      label: "Job Board",
+      icon: Briefcase,
+      permission: "jobs:read",
+    },
+    {
+      href: "/cleaners",
+      label: "Cleaners Directory",
+      icon: Sparkles,
+      permission: "cleaners:read",
+    },
+    {
+      href: "/cleaner",
+      label: "Cleaner Portal",
+      icon: Briefcase,
+      permission: "cleaner:portal",
+    },
+    {
+      href: "/finance",
+      label: "Finance & Handover",
+      icon: Wallet,
+      permission: "finance:view",
+    },
+    {
+      href: "/admin",
+      label: "Admin & RBAC",
+      icon: Shield,
+      permission: "admin:manage",
+    },
+  ];
 
 export function AppShell({
   user,

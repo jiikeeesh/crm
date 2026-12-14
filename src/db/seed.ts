@@ -1,4 +1,4 @@
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import type { Database } from "./index";
 import {
   auditLogs,
@@ -17,19 +17,11 @@ import { DEFAULT_GROUP_PERMISSIONS, type GroupId } from "@/lib/rbac";
 import { hashPassword } from "@/lib/auth";
 
 export async function ensureSeeded(db: Database): Promise<void> {
-  const existingUsers = await db
-    .select({ count: sql<number>`count(*)` })
-    .from(users);
-
-  if ((existingUsers[0]?.count ?? 0) > 0) {
-    return;
-  }
-
   const now = new Date();
   const iso = (offsetHours: number) =>
     new Date(now.getTime() + offsetHours * 3600_000).toISOString();
 
-  // 1. Groups & Permissions (Windows-style RBAC)
+  // Always ensure all Role Groups & Permissions exist (idempotent across schema updates)
   const groupDefs: { id: GroupId; name: string; description: string }[] = [
     {
       id: "OWNER",
@@ -46,7 +38,13 @@ export async function ensureSeeded(db: Database): Promise<void> {
       id: "SALES_REP",
       name: "Sales Representative",
       description:
-        "Shared lead pipeline, shift activity logging, deposit submission, read-only jobs/cleaners",
+        "Shared lead pipeline, shift activity logging, deposit submission, job dispatch requests",
+    },
+    {
+      id: "CLEANER",
+      name: "Cleaner",
+      description:
+        "Cleaner Portal access: receive job offers from Owner/Manager and Accept or Decline jobs",
     },
   ];
 
@@ -62,6 +60,64 @@ export async function ensureSeeded(db: Database): Promise<void> {
         .values({ groupId: g.id, permission: perm })
         .onConflictDoNothing();
     }
+  }
+
+  // Ensure demo Cleaner login accounts exist even if DB was previously seeded
+  const cleaner1Exists = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(eq(users.email, "cleaner1@sparkleclean.crm"))
+    .limit(1);
+
+  if (cleaner1Exists.length === 0) {
+    const cleanerPass = await hashPassword("password123");
+    const cleanerUsers = [
+      {
+        id: "USR-005",
+        email: "cleaner1@sparkleclean.crm",
+        name: "Maria Gonzalez (Cleaner)",
+        cleanerId: "CLN-001",
+      },
+      {
+        id: "USR-006",
+        email: "cleaner2@sparkleclean.crm",
+        name: "Devon Carter (Cleaner)",
+        cleanerId: "CLN-002",
+      },
+    ];
+    for (const cu of cleanerUsers) {
+      await db
+        .insert(users)
+        .values({
+          id: cu.id,
+          email: cu.email,
+          name: cu.name,
+          passwordHash: cleanerPass,
+          commissionRate: 0,
+          isActive: true,
+          createdAt: iso(-60),
+        })
+        .onConflictDoNothing();
+
+      await db
+        .insert(userGroups)
+        .values({ userId: cu.id, groupId: "CLEANER" })
+        .onConflictDoNothing();
+
+      await db
+        .update(cleaners)
+        .set({ userId: cu.id })
+        .where(eq(cleaners.id, cu.cleanerId));
+    }
+  }
+
+  const existingCoreUsers = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(users)
+    .where(eq(users.id, "USR-001"));
+
+  if ((existingCoreUsers[0]?.count ?? 0) > 0) {
+    return;
   }
 
   // 2. Demo Users (all use password: "password123")
@@ -122,6 +178,7 @@ export async function ensureSeeded(db: Database): Promise<void> {
   const seedCleaners = [
     {
       id: "CLN-001",
+      userId: "USR-005",
       name: "Maria Gonzalez",
       phone: "+1 (555) 201-8834",
       email: "maria.g@cleaners.local",
@@ -133,6 +190,7 @@ export async function ensureSeeded(db: Database): Promise<void> {
     },
     {
       id: "CLN-002",
+      userId: "USR-006",
       name: "Devon Carter",
       phone: "+1 (555) 201-9912",
       email: "devon.c@cleaners.local",
@@ -144,6 +202,7 @@ export async function ensureSeeded(db: Database): Promise<void> {
     },
     {
       id: "CLN-003",
+      userId: null,
       name: "Sora Takahashi",
       phone: "+1 (555) 201-4470",
       email: "sora.t@cleaners.local",
@@ -474,13 +533,14 @@ export async function ensureSeeded(db: Database): Promise<void> {
 
   // 9. Initialize sequences so next IDs continue cleanly
   const seqRows = [
-    { key: "USER", prefix: "USR-", padLength: 3, nextValue: 5 },
+    { key: "USER", prefix: "USR-", padLength: 3, nextValue: 7 },
     { key: "LEAD", prefix: "SK-L", padLength: 3, nextValue: 5 },
     { key: "ACTIVITY", prefix: "ACT-", padLength: 4, nextValue: 6 },
     { key: "CLEANER", prefix: "CLN-", padLength: 3, nextValue: 4 },
     { key: "JOB", prefix: "JOB-", padLength: 3, nextValue: 3 },
     { key: "PAYMENT", prefix: "PAY-", padLength: 3, nextValue: 4 },
     { key: "AUDIT", prefix: "AUD-", padLength: 4, nextValue: 3 },
+    { key: "DISPATCH_REQ", prefix: "REQ-", padLength: 3, nextValue: 1 },
   ];
 
   for (const s of seqRows) {
