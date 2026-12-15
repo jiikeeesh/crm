@@ -66,6 +66,8 @@ export const DEFAULT_GROUP_PERMISSIONS: Record<GroupId, Permission[]> = {
 
 export interface AuthUser {
   id: string;
+  staffCode: string | null;
+  username: string | null;
   email: string;
   name: string;
   commissionRate: number;
@@ -80,11 +82,4 @@ export function hasPermission(
   if (!user) return false;
   const perms = Array.isArray(user) ? user : user.permissions;
   return perms.includes(permission);
-}
-
-export function hasAnyPermission(
-  user: Pick<AuthUser, "permissions"> | Permission[] | null | undefined,
-  permissions: Permission[]
-): boolean {
-  return permissions.some((p) => hasPermission(user, p));
 }

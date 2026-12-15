@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { eq, inArray } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { getDb, type Database } from "@/db";
 import { nextRecordId } from "@/db/ids";
 import {
@@ -452,9 +452,6 @@ export async function reviewDeletionRequestAction(formData: FormData) {
   } else {
     throw new Error("Invalid decision.");
   }
-
-  // Keep import clean
-  void inArray;
 
   revalidatePath("/admin");
   revalidatePath("/dashboard");

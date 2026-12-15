@@ -69,7 +69,7 @@ export async function sendNotification(
         },
         body: JSON.stringify({
           from:
-            process.env.EMAIL_FROM || "SparkleClean CRM <onboarding@resend.dev>",
+            process.env.EMAIL_FROM || "Squeakykleaners CRM <onboarding@resend.dev>",
           to: [params.recipientContact],
           subject: params.title,
           text: params.message,

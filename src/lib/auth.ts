@@ -187,6 +187,8 @@ export async function getCurrentUser(): Promise<AuthUser | null> {
 
   return {
     id: user.id,
+    staffCode: user.staffCode,
+    username: user.username,
     email: user.email,
     name: user.name,
     commissionRate: user.commissionRate,

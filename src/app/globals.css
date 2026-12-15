@@ -1,18 +1,66 @@
 @import "tailwindcss";
 
 :root {
-  --background: #f8fafc;
+  --background: #f4f7fb;
   --foreground: #0f172a;
+  --brand-primary: #046bd2;
+  --brand-primary-hover: #045cb4;
+  --brand-eco: #00d084;
+  --brand-navy: #0f1f38;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen-Sans, Ubuntu, Cantarell, "Helvetica Neue", sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Squeaky Kleaners Brand Blue Scale (#046BD2 primary) */
+  --color-indigo-50: #eff6ff;
+  --color-indigo-100: #dbeafe;
+  --color-indigo-200: #b3d7f7;
+  --color-indigo-300: #7abbf0;
+  --color-indigo-400: #3898e8;
+  --color-indigo-500: #0693e3;
+  --color-indigo-600: #046bd2;
+  --color-indigo-700: #045cb4;
+  --color-indigo-800: #03488e;
+  --color-indigo-900: #023468;
+  --color-indigo-950: #0f1f38;
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
+@layer base {
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1 {
+    letter-spacing: -0.02em;
+  }
+
+  input:not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea {
+    transition: border-color 150ms ease, box-shadow 150ms ease;
+  }
+
+  input:not([type="checkbox"]):not([type="radio"]):focus,
+  select:focus,
+  textarea:focus {
+    outline: none;
+    border-color: #046bd2;
+    box-shadow: 0 0 0 3px rgba(4, 107, 210, 0.14);
+  }
+
+  table th {
+    letter-spacing: 0.04em;
+    font-weight: 600;
+  }
+
+  table td {
+    vertical-align: middle;
+  }
 }

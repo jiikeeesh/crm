@@ -87,7 +87,7 @@ export default async function CleanerPortalPage() {
             <p className="text-sm text-slate-500">
               {myCleaner
                 ? `${myCleaner.name} (${myCleaner.id}) • ${myCleaner.serviceAreas} • ${myCleaner.availability}`
-                : "No cleaner profile is linked to this account. Sign in as a CLEANER account (e.g. cleaner1@sparkleclean.crm)."}
+                : "No cleaner profile is linked to this account. Sign in as a CLEANER account (e.g. cleaner1@squeakykleaners.com)."}
             </p>
           </div>
         </div>

@@ -93,19 +93,22 @@ export function AppShell({
   );
 
   return (
-    <div className="min-h-screen flex flex-col lg:flex-row bg-slate-50 text-slate-900">
+    <div className="min-h-screen flex flex-col lg:flex-row bg-[#f4f7fb] text-slate-900">
       {/* Desktop Left Sidebar (lg and up) */}
-      <aside className="hidden lg:flex w-64 shrink-0 bg-slate-950 text-slate-200 flex-col border-r border-slate-800 sticky top-0 h-screen">
-        <div className="p-5 border-b border-slate-800">
-          <div className="text-base font-bold text-white tracking-tight">
-            SparkleClean CRM
+      <aside className="hidden lg:flex w-64 shrink-0 bg-[#0f1f38] text-slate-200 flex-col border-r border-[#1e3a5f] sticky top-0 h-screen">
+        <div className="px-5 py-5 border-b border-[#1e3a5f]">
+          <div className="flex items-center gap-2.5">
+            <span className="w-2.5 h-2.5 rounded-full bg-[#00d084] shrink-0 shadow-[0_0_8px_#00d084]" />
+            <div className="text-[15px] font-bold text-white tracking-tight">
+              Squeaky Kleaners
+            </div>
           </div>
-          <div className="text-[11px] text-slate-400 mt-0.5">
-            One Record, One ID • D1 + RBAC
+          <div className="text-xs text-sky-200/70 mt-1">
+            squeakykleaners.com.au
           </div>
         </div>
 
-        <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
+        <nav className="flex-1 p-3.5 space-y-1.5 overflow-y-auto">
           {visibleNav.map((item) => {
             const Icon = item.icon;
             const active =
@@ -115,31 +118,32 @@ export function AppShell({
               <Link
                 key={item.href}
                 href={item.href}
-                className={`flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium transition ${
+                className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition ${
                   active
-                    ? "bg-indigo-600 text-white"
-                    : "text-slate-300 hover:bg-slate-900 hover:text-white"
+                    ? "bg-[#046bd2] text-white shadow-sm"
+                    : "text-sky-100/80 hover:bg-[#1a3154] hover:text-white"
                 }`}
               >
-                <Icon className="w-4 h-4 shrink-0" />
+                <Icon className="w-[18px] h-[18px] shrink-0" />
                 <span>{item.label}</span>
               </Link>
             );
           })}
         </nav>
 
-        <div className="p-4 border-t border-slate-800 bg-slate-900/50">
-          <div className="text-xs font-semibold text-white truncate">
-            {user.name}
+        <div className="p-4 border-t border-[#1e3a5f] bg-[#0b172a]">
+          <div className="text-xs font-semibold text-white truncate flex items-center gap-1.5">
+            <span className="truncate">{user.name}</span>
           </div>
-          <div className="text-[11px] text-slate-400 truncate">
-            {user.email}
+          <div className="text-[11px] text-sky-200/70 truncate font-mono">
+            {user.staffCode || user.id}
+            {user.username ? ` • @${user.username}` : ""}
           </div>
           <div className="flex flex-wrap gap-1 mt-2">
             {user.groups.map((g) => (
               <span
                 key={g}
-                className="text-[10px] font-semibold px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30"
+                className="text-[10px] font-semibold px-2 py-0.5 rounded bg-[#046bd2]/25 text-sky-200 border border-[#046bd2]/50"
               >
                 {g}
               </span>
@@ -148,7 +152,7 @@ export function AppShell({
           <form action={logoutAction} className="mt-3">
             <button
               type="submit"
-              className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 transition cursor-pointer"
+              className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md bg-[#1a3154] hover:bg-[#23416e] text-xs font-medium text-sky-100 transition cursor-pointer"
             >
               <LogOut className="w-3.5 h-3.5" />
               Sign Out
@@ -158,15 +162,22 @@ export function AppShell({
       </aside>
 
       {/* Mobile & Tablet Compact Top Bar (below lg) */}
-      <header className="lg:hidden sticky top-0 z-40 bg-slate-950/95 backdrop-blur-md text-white border-b border-slate-800 px-4 h-14 flex items-center justify-between gap-3">
+      <header className="lg:hidden sticky top-0 z-40 bg-[#0f1f38]/95 backdrop-blur-md text-white border-b border-[#1e3a5f] px-4 h-14 flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <div className="text-sm font-bold tracking-tight truncate">
-            SparkleClean CRM
+          <div className="flex items-center gap-1.5">
+            <span className="w-2 h-2 rounded-full bg-[#00d084] shrink-0" />
+            <div className="text-sm font-bold tracking-tight truncate">
+              Squeaky Kleaners CRM
+            </div>
           </div>
-          <div className="flex items-center gap-1.5 text-[10px] text-slate-400 truncate">
+          <div className="flex items-center gap-1.5 text-[10px] text-sky-200/80 truncate">
+            <span className="font-mono text-white font-semibold">
+              {user.staffCode || user.id}
+            </span>
+            <span>•</span>
             <span className="truncate">{user.name}</span>
             <span>•</span>
-            <span className="text-indigo-300 font-semibold">
+            <span className="text-[#00d084] font-semibold">
               {user.groups.join(", ")}
             </span>
           </div>
@@ -176,7 +187,7 @@ export function AppShell({
           <button
             type="submit"
             aria-label="Sign Out"
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 transition cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#1a3154] hover:bg-[#23416e] text-xs font-medium text-sky-100 transition cursor-pointer"
           >
             <LogOut className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Sign Out</span>
@@ -186,7 +197,7 @@ export function AppShell({
 
       {/* Main Content Area (padded at bottom on mobile/tablet so bottom nav never overlaps) */}
       <main className="flex-1 min-w-0 overflow-x-hidden">
-        <div className="max-w-7xl mx-auto p-4 sm:p-6 pb-24 lg:pb-6">
+        <div className="max-w-6xl mx-auto px-4 py-5 sm:px-6 sm:py-7 lg:px-8 lg:py-8 pb-24 lg:pb-10">
           {children}
         </div>
       </main>
@@ -194,10 +205,10 @@ export function AppShell({
       {/* Mobile & Tablet Instagram-Style Bottom Navigation Bar (below lg) */}
       <nav
         aria-label="Mobile Navigation"
-        className="lg:hidden fixed bottom-0 inset-x-0 z-50 bg-white/95 backdrop-blur-md border-t border-slate-200 shadow-[0_-4px_16px_rgba(15,23,42,0.06)]"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-50 bg-white/95 backdrop-blur-md border-t border-slate-200/90 shadow-[0_-4px_20px_rgba(15,23,42,0.06)]"
         style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
       >
-        <div className="flex items-stretch justify-around max-w-2xl mx-auto h-16 px-1">
+        <div className="flex items-stretch justify-around max-w-2xl mx-auto h-[68px] px-1.5">
           {visibleNav.map((item) => {
             const Icon = item.icon;
             const active =
@@ -207,21 +218,20 @@ export function AppShell({
               <Link
                 key={item.href}
                 href={item.href}
-                className={`relative flex-1 flex flex-col items-center justify-center gap-0.5 min-w-0 px-1 transition ${
+                className={`relative flex-1 flex flex-col items-center justify-center gap-1 min-w-0 px-1 transition ${
                   active
-                    ? "text-indigo-600"
+                    ? "text-[#046bd2]"
                     : "text-slate-500 hover:text-slate-900"
                 }`}
               >
-                {active && (
-                  <span className="absolute top-0 inset-x-3 h-0.5 rounded-full bg-indigo-600" />
-                )}
-                <Icon
-                  className={`w-5 h-5 shrink-0 transition-transform ${
-                    active ? "scale-110" : ""
+                <span
+                  className={`flex items-center justify-center w-9 h-7 rounded-full transition ${
+                    active ? "bg-indigo-50" : ""
                   }`}
-                />
-                <span className="text-[10px] sm:text-[11px] font-semibold truncate max-w-full">
+                >
+                  <Icon className="w-[19px] h-[19px] shrink-0" />
+                </span>
+                <span className="text-[11px] font-semibold truncate max-w-full leading-none">
                   {item.shortLabel}
                 </span>
               </Link>

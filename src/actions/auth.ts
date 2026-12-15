@@ -2,7 +2,7 @@
 
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { eq } from "drizzle-orm";
+import { eq, or, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { ensureSeeded } from "@/db/seed";
 import { userGroups, users } from "@/db/schema";
@@ -17,14 +17,16 @@ export async function loginAction(
   _prevState: { error?: string } | undefined,
   formData: FormData
 ): Promise<{ error?: string }> {
-  const email = String(formData.get("email") || "")
-    .trim()
-    .toLowerCase();
+  const rawIdentifier = String(
+    formData.get("identifier") || formData.get("email") || ""
+  ).trim();
+  const identifierLower = rawIdentifier.toLowerCase();
+  const identifierUpper = rawIdentifier.toUpperCase();
   const password = String(formData.get("password") || "");
   const nextPath = String(formData.get("next") || "").trim();
 
-  if (!email || !password) {
-    return { error: "Email and password are required." };
+  if (!rawIdentifier || !password) {
+    return { error: "Email, username, or unique code and password are required." };
   }
 
   const db = await getDb();
@@ -33,17 +35,24 @@ export async function loginAction(
   const userRows = await db
     .select()
     .from(users)
-    .where(eq(users.email, email))
+    .where(
+      or(
+        sql`lower(${users.email}) = ${identifierLower}`,
+        sql`lower(${users.username}) = ${identifierLower}`,
+        sql`upper(${users.staffCode}) = ${identifierUpper}`,
+        sql`upper(${users.id}) = ${identifierUpper}`
+      )
+    )
     .limit(1);
 
   const user = userRows[0];
   if (!user || !user.isActive) {
-    return { error: "Invalid email or password." };
+    return { error: "Invalid email / username / unique code or password." };
   }
 
   const valid = await verifyPassword(password, user.passwordHash);
   if (!valid) {
-    return { error: "Invalid email or password." };
+    return { error: "Invalid email / username / unique code or password." };
   }
 
   const ugRows = await db

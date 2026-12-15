@@ -3,14 +3,12 @@ import type { Database } from "./index";
 import {
   auditLogs,
   cleaners,
-  commissionEntries,
   commissionRules,
   groupPermissions,
   groups,
   jobs,
   leadActivities,
   leads,
-  notifications,
   payments,
   sequences,
   serviceTypes,
@@ -66,11 +64,56 @@ export async function ensureSeeded(db: Database): Promise<void> {
     }
   }
 
+  // Self-healing columns for existing local/dev D1 databases
+  try {
+    await db.run(sql`ALTER TABLE "users" ADD COLUMN "staff_code" text`);
+  } catch {
+    // Column already exists
+  }
+  try {
+    await db.run(sql`ALTER TABLE "users" ADD COLUMN "username" text`);
+  } catch {
+    // Column already exists
+  }
+
+  // Migrate any previously seeded demo emails from sparkleclean.crm -> squeakykleaners.com
+  await db.run(sql`
+    UPDATE "users"
+    SET "email" = REPLACE("email", '@sparkleclean.crm', '@squeakykleaners.com')
+    WHERE "email" LIKE '%@sparkleclean.crm'
+  `);
+
+  // Ensure seeded users have role-specific unique staff codes & usernames
+  const demoCodeBackfills = [
+    { id: "USR-001", staffCode: "OWN-001", username: "elena" },
+    { id: "USR-002", staffCode: "MGR-001", username: "marcus" },
+    { id: "USR-003", staffCode: "SLS-001", username: "priya" },
+    { id: "USR-004", staffCode: "SLS-002", username: "jordan" },
+    { id: "USR-005", staffCode: "CLN-001", username: "maria" },
+    { id: "USR-006", staffCode: "CLN-002", username: "devon" },
+  ];
+  for (const b of demoCodeBackfills) {
+    await db
+      .update(users)
+      .set({ staffCode: b.staffCode, username: b.username })
+      .where(eq(users.id, b.id));
+  }
+
+  const roleCodeSeqs = [
+    { key: "CODE_OWNER", prefix: "OWN-", padLength: 3, nextValue: 2 },
+    { key: "CODE_MANAGER", prefix: "MGR-", padLength: 3, nextValue: 2 },
+    { key: "CODE_SALES", prefix: "SLS-", padLength: 3, nextValue: 3 },
+    { key: "CODE_CLEANER", prefix: "CLN-", padLength: 3, nextValue: 3 },
+  ];
+  for (const s of roleCodeSeqs) {
+    await db.insert(sequences).values(s).onConflictDoNothing();
+  }
+
   // Ensure demo Cleaner login accounts exist even if DB was previously seeded
   const cleaner1Exists = await db
     .select({ id: users.id })
     .from(users)
-    .where(eq(users.email, "cleaner1@sparkleclean.crm"))
+    .where(eq(users.email, "cleaner1@squeakykleaners.com"))
     .limit(1);
 
   if (cleaner1Exists.length === 0) {
@@ -78,13 +121,17 @@ export async function ensureSeeded(db: Database): Promise<void> {
     const cleanerUsers = [
       {
         id: "USR-005",
-        email: "cleaner1@sparkleclean.crm",
+        staffCode: "CLN-001",
+        username: "maria",
+        email: "cleaner1@squeakykleaners.com",
         name: "Maria Gonzalez (Cleaner)",
         cleanerId: "CLN-001",
       },
       {
         id: "USR-006",
-        email: "cleaner2@sparkleclean.crm",
+        staffCode: "CLN-002",
+        username: "devon",
+        email: "cleaner2@squeakykleaners.com",
         name: "Devon Carter (Cleaner)",
         cleanerId: "CLN-002",
       },
@@ -94,6 +141,8 @@ export async function ensureSeeded(db: Database): Promise<void> {
         .insert(users)
         .values({
           id: cu.id,
+          staffCode: cu.staffCode,
+          username: cu.username,
           email: cu.email,
           name: cu.name,
           passwordHash: cleanerPass,
@@ -251,10 +300,6 @@ export async function ensureSeeded(db: Database): Promise<void> {
     )
   `);
 
-  // Keep reference so TypeScript doesn't flag unused imports
-  void commissionEntries;
-  void notifications;
-
   const existingCoreUsers = await db
     .select({ count: sql<number>`count(*)` })
     .from(users)
@@ -270,28 +315,36 @@ export async function ensureSeeded(db: Database): Promise<void> {
   const seedUsers = [
     {
       id: "USR-001",
-      email: "owner@sparkleclean.crm",
+      staffCode: "OWN-001",
+      username: "elena",
+      email: "owner@squeakykleaners.com",
       name: "Elena Vance (Owner)",
       commissionRate: 0.0,
       groupId: "OWNER" as GroupId,
     },
     {
       id: "USR-002",
-      email: "manager@sparkleclean.crm",
+      staffCode: "MGR-001",
+      username: "marcus",
+      email: "manager@squeakykleaners.com",
       name: "Marcus Chen (Manager)",
       commissionRate: 0.05,
       groupId: "MANAGER" as GroupId,
     },
     {
       id: "USR-003",
-      email: "rep1@sparkleclean.crm",
+      staffCode: "SLS-001",
+      username: "priya",
+      email: "rep1@squeakykleaners.com",
       name: "Priya Nair (Rep 1 - AM)",
       commissionRate: 0.1,
       groupId: "SALES_REP" as GroupId,
     },
     {
       id: "USR-004",
-      email: "rep2@sparkleclean.crm",
+      staffCode: "SLS-002",
+      username: "jordan",
+      email: "rep2@squeakykleaners.com",
       name: "Jordan Brooks (Rep 2 - PM)",
       commissionRate: 0.1,
       groupId: "SALES_REP" as GroupId,
@@ -303,6 +356,8 @@ export async function ensureSeeded(db: Database): Promise<void> {
       .insert(users)
       .values({
         id: u.id,
+        staffCode: u.staffCode,
+        username: u.username,
         email: u.email,
         name: u.name,
         passwordHash,

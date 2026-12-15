@@ -157,9 +157,9 @@ export default async function AdminPage() {
         >
           <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
             <UserPlus className="w-4 h-4 text-indigo-600" />
-            Create Staff Login
+            Create Staff Login (auto-assigns OWN / MGR / SLS / CLN code)
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
+          <div className="grid grid-cols-1 md:grid-cols-6 gap-3">
             <input
               name="name"
               required
@@ -167,10 +167,15 @@ export default async function AdminPage() {
               className="px-3 py-2 text-sm border border-slate-300 rounded-lg"
             />
             <input
+              name="username"
+              placeholder="Username (e.g. alex)"
+              className="px-3 py-2 text-sm border border-slate-300 rounded-lg"
+            />
+            <input
               name="email"
               type="email"
               required
-              placeholder="staff@sparkleclean.crm"
+              placeholder="staff@squeakykleaners.com"
               className="px-3 py-2 text-sm border border-slate-300 rounded-lg"
             />
             <input
@@ -186,10 +191,10 @@ export default async function AdminPage() {
               defaultValue="SALES_REP"
               className="px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
             >
-              <option value="SALES_REP">SALES_REP</option>
-              <option value="CLEANER">CLEANER</option>
-              <option value="MANAGER">MANAGER</option>
-              <option value="OWNER">OWNER</option>
+              <option value="SALES_REP">SALES_REP (SLS-XXX)</option>
+              <option value="CLEANER">CLEANER (CLN-XXX)</option>
+              <option value="MANAGER">MANAGER (MGR-XXX)</option>
+              <option value="OWNER">OWNER (OWN-XXX)</option>
             </select>
             <input
               name="commissionRate"
@@ -224,9 +229,14 @@ export default async function AdminPage() {
                 <div key={u.id} className="p-4 space-y-3">
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <span className="font-mono text-[11px] font-bold text-indigo-700">
-                        {u.id}
+                      <span className="font-mono text-xs font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded">
+                        {u.staffCode || u.id}
                       </span>
+                      {u.username && (
+                        <span className="ml-1.5 font-mono text-[11px] text-slate-500">
+                          @{u.username}
+                        </span>
+                      )}
                       <div className="text-sm font-bold text-slate-900">
                         {u.name}
                         {!u.isActive && (
@@ -257,6 +267,20 @@ export default async function AdminPage() {
                         placeholder="Full Name"
                         className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded bg-white"
                       />
+                      <div className="grid grid-cols-2 gap-2">
+                        <input
+                          name="staffCode"
+                          defaultValue={u.staffCode || ""}
+                          placeholder="Code (e.g. SLS-001)"
+                          className="w-full px-2.5 py-1.5 text-xs font-mono border border-slate-300 rounded bg-white"
+                        />
+                        <input
+                          name="username"
+                          defaultValue={u.username || ""}
+                          placeholder="Username"
+                          className="w-full px-2.5 py-1.5 text-xs font-mono border border-slate-300 rounded bg-white"
+                        />
+                      </div>
                       <input
                         name="email"
                         type="email"
@@ -351,8 +375,15 @@ export default async function AdminPage() {
                 const assigned = userGroupMap.get(u.id) || [];
                 return (
                   <tr key={u.id}>
-                    <td className="px-4 py-3 font-mono text-xs text-indigo-700">
-                      {u.id}
+                    <td className="px-4 py-3 font-mono text-xs">
+                      <div className="font-bold text-indigo-700">
+                        {u.staffCode || u.id}
+                      </div>
+                      {u.username && (
+                        <div className="text-[11px] text-slate-500">
+                          @{u.username}
+                        </div>
+                      )}
                     </td>
                     <td className="px-4 py-3">
                       <div className="font-medium text-slate-900">
@@ -415,6 +446,26 @@ export default async function AdminPage() {
                                 value={gid}
                               />
                             ))}
+                            <div>
+                              <label className="block text-[10px] font-medium text-slate-500 mb-0.5">
+                                Unique Code
+                              </label>
+                              <input
+                                name="staffCode"
+                                defaultValue={u.staffCode || ""}
+                                className="w-full px-2.5 py-1.5 text-xs font-mono border border-slate-300 rounded bg-white"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[10px] font-medium text-slate-500 mb-0.5">
+                                Username
+                              </label>
+                              <input
+                                name="username"
+                                defaultValue={u.username || ""}
+                                className="w-full px-2.5 py-1.5 text-xs font-mono border border-slate-300 rounded bg-white"
+                              />
+                            </div>
                             <div>
                               <label className="block text-[10px] font-medium text-slate-500 mb-0.5">
                                 Name

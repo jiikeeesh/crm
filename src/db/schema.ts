@@ -33,6 +33,8 @@ export const groupPermissions = sqliteTable(
 
 export const users = sqliteTable("users", {
   id: text("id").primaryKey(), // USR-001
+  staffCode: text("staff_code").unique(), // OWN-001 | MGR-001 | SLS-001 | CLN-001
+  username: text("username").unique(), // e.g. elena, marcus, priya, maria
   email: text("email").notNull().unique(),
   name: text("name").notNull(),
   passwordHash: text("password_hash").notNull(),

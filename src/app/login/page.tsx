@@ -2,102 +2,114 @@
 
 import { useActionState, useState } from "react";
 import { loginAction } from "@/actions/auth";
-import { ShieldCheck, Lock, Mail, Sparkles } from "lucide-react";
+import { ShieldCheck, Lock, User, Sparkles } from "lucide-react";
 
 const DEMO_ACCOUNTS = [
   {
     label: "Owner",
-    email: "owner@sparkleclean.crm",
+    code: "OWN-001",
+    username: "elena",
+    email: "owner@squeakykleaners.com",
     desc: "Full access: Dashboard, Finance, Admin RBAC, Leads, Jobs",
     badge: "bg-indigo-100 text-indigo-800",
   },
   {
     label: "Manager",
-    email: "manager@sparkleclean.crm",
-    desc: "Verify deposits, approve exceptions, dispatch, finance & handover",
+    code: "MGR-001",
+    username: "marcus",
+    email: "manager@squeakykleaners.com",
+    desc: "Verify deposits, dispatch, finance & handover",
     badge: "bg-emerald-100 text-emerald-800",
   },
   {
-    label: "Sales Rep 1 (Morning Shift)",
-    email: "rep1@sparkleclean.crm",
-    desc: "SALES_REP role • Shares leads, shift handoff notes & dispatch requests with Rep 2",
+    label: "Sales Rep 1 (Morning)",
+    code: "SLS-001",
+    username: "priya",
+    email: "rep1@squeakykleaners.com",
+    desc: "Shared leads pipeline & shift handoff",
     badge: "bg-amber-100 text-amber-800",
   },
   {
-    label: "Sales Rep 2 (Evening Shift)",
-    email: "rep2@sparkleclean.crm",
-    desc: "Same SALES_REP role • Picks up Rep 1's leads & exchanges shift handoff info",
+    label: "Sales Rep 2 (Evening)",
+    code: "SLS-002",
+    username: "jordan",
+    email: "rep2@squeakykleaners.com",
+    desc: "Same SALES_REP role • picks up AM leads",
     badge: "bg-amber-100 text-amber-800",
   },
   {
-    label: "Cleaner (Maria Gonzalez)",
-    email: "cleaner1@sparkleclean.crm",
-    desc: "Cleaner Portal only: view job offers & Accept or Decline",
+    label: "Cleaner (Maria)",
+    code: "CLN-001",
+    username: "maria",
+    email: "cleaner1@squeakykleaners.com",
+    desc: "Cleaner Portal: Accept/Decline & on-site updates",
     badge: "bg-teal-100 text-teal-800",
   },
 ];
 
 export default function LoginPage() {
   const [state, formAction, pending] = useActionState(loginAction, undefined);
-  const [email, setEmail] = useState("owner@sparkleclean.crm");
+  const [identifier, setIdentifier] = useState("OWN-001");
   const [password, setPassword] = useState("password123");
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-4 sm:p-6">
-      <div className="w-full max-w-4xl grid grid-cols-1 md:grid-cols-2 gap-6 bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-8 shadow-2xl">
-        <div className="flex flex-col justify-between">
+    <div className="min-h-screen bg-[#f4f7fb] text-slate-900 flex items-center justify-center p-4 sm:p-6">
+      <div className="w-full max-w-4xl grid grid-cols-1 md:grid-cols-2 bg-white border border-slate-200 rounded-2xl shadow-xl overflow-hidden">
+        {/* Left: Clean White Sign-In Form */}
+        <div className="p-6 sm:p-8 flex flex-col justify-between">
           <div>
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/10 border border-indigo-500/30 text-indigo-300 text-xs font-medium mb-4">
-              <Sparkles className="w-3.5 h-3.5" />
-              One Record, One ID • RBAC Protected
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-700 text-xs font-semibold mb-4">
+              <Sparkles className="w-3.5 h-3.5 text-[#00d084]" />
+              Squeaky Kleaners • Greater Sydney, NSW
             </div>
-            <h1 className="text-2xl font-bold tracking-tight text-white">
-              SparkleClean Operations CRM
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+              Staff Sign In
             </h1>
-            <p className="text-sm text-slate-400 mt-2">
-              Sign in with your individual staff account. Route and Server
-              Action permissions are enforced via Windows-style Role Groups
-              (Owner, Manager, Sales Rep).
+            <p className="text-sm text-slate-600 mt-1.5">
+              Sign in with your <strong>Email</strong>,{" "}
+              <strong>Username</strong>, or <strong>Unique Code</strong> (OWN,
+              MGR, SLS, CLN).
             </p>
           </div>
 
           <form action={formAction} className="mt-6 space-y-4">
             {state?.error && (
-              <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/30 text-red-300 text-sm">
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm font-medium">
                 {state.error}
               </div>
             )}
 
             <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                Staff Email
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                Email, Username, or Unique Code
               </label>
               <div className="relative">
-                <Mail className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
-                  type="email"
-                  name="email"
+                  type="text"
+                  name="identifier"
                   required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="w-full pl-9 pr-3 py-2.5 bg-slate-950 border border-slate-700 rounded-lg text-sm text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  value={identifier}
+                  onChange={(e) => setIdentifier(e.target.value)}
+                  placeholder="OWN-001, priya, or staff@squeakykleaners.com"
+                  className="w-full pl-10 pr-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-sm text-slate-900"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                 Password
               </label>
               <div className="relative">
-                <Lock className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
                   type="password"
                   name="password"
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full pl-9 pr-3 py-2.5 bg-slate-950 border border-slate-700 rounded-lg text-sm text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="w-full pl-10 pr-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-sm text-slate-900"
                 />
               </div>
             </div>
@@ -105,22 +117,27 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={pending}
-              className="w-full py-2.5 px-4 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-sm font-semibold rounded-lg transition cursor-pointer"
+              className="w-full py-2.5 px-4 bg-[#046bd2] hover:bg-[#045cb4] disabled:opacity-50 text-white text-sm font-semibold rounded-xl shadow-sm transition cursor-pointer"
             >
               {pending ? "Signing in..." : "Sign In"}
             </button>
           </form>
+
+          <div className="mt-6 pt-4 border-t border-slate-100 text-xs text-slate-400">
+            squeakykleaners.com.au • Operations CRM
+          </div>
         </div>
 
-        <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-5 flex flex-col justify-between">
+        {/* Right: Squeaky Kleaners Navy Demo Accounts Panel */}
+        <div className="bg-[#0f1f38] text-slate-100 p-6 sm:p-8 flex flex-col justify-between">
           <div>
-            <div className="flex items-center gap-2 text-sm font-semibold text-white mb-1">
-              <ShieldCheck className="w-4 h-4 text-indigo-400" />
-              Demo Staff Accounts
+            <div className="flex items-center gap-2 text-sm font-bold text-white mb-1">
+              <ShieldCheck className="w-4 h-4 text-[#00d084]" />
+              Quick Demo Access
             </div>
-            <p className="text-xs text-slate-400 mb-4">
-              Click any role below to autofill credentials (password:{" "}
-              <code className="text-slate-200">password123</code>).
+            <p className="text-xs text-sky-200/75 mb-4">
+              Tap any role to autofill its unique code (password:{" "}
+              <code className="text-white font-semibold">password123</code>).
             </p>
             <div className="space-y-2.5">
               {DEMO_ACCOUNTS.map((acc) => (
@@ -128,30 +145,28 @@ export default function LoginPage() {
                   key={acc.email}
                   type="button"
                   onClick={() => {
-                    setEmail(acc.email);
+                    setIdentifier(acc.code);
                     setPassword("password123");
                   }}
-                  className="w-full text-left p-3 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 transition cursor-pointer"
+                  className="w-full text-left p-3 rounded-xl bg-[#162b4d] hover:bg-[#1d3761] border border-[#244475] transition cursor-pointer"
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm font-medium text-white">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-semibold text-white">
                       {acc.label}
                     </span>
                     <span
-                      className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${acc.badge}`}
+                      className={`font-mono text-[11px] font-bold px-2.5 py-0.5 rounded-full ${acc.badge}`}
                     >
-                      {acc.email.split("@")[0].toUpperCase()}
+                      {acc.code}
                     </span>
                   </div>
-                  <div className="text-xs text-slate-400 mt-1">{acc.desc}</div>
+                  <div className="text-[11px] text-sky-200/80 mt-0.5 font-mono">
+                    @{acc.username} • {acc.email}
+                  </div>
+                  <div className="text-xs text-sky-100/70 mt-1">{acc.desc}</div>
                 </button>
               ))}
             </div>
-          </div>
-
-          <div className="mt-4 pt-3 border-t border-slate-800 text-[11px] text-slate-500">
-            Database auto-seeds on first sign-in with sample Leads (SK-L001–004),
-            Cleaners (CLN-001–003), Jobs (JOB-001–002), and Payments (PAY-001–003).
           </div>
         </div>
       </div>

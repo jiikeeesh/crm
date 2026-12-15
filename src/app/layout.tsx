@@ -2,15 +2,15 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "SparkleClean Operations CRM",
+  title: "Squeaky Kleaners Operations CRM",
   description:
-    "RBAC-protected Cleaning Business CRM with D1 relational database, $100 deposit booking gate, cleaner dispatch, and cash reconciliation.",
+    "Squeaky Kleaners Australia CRM — RBAC-protected leads pipeline, $100 deposit booking gate, cleaner dispatch, and cash reconciliation.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className="h-full antialiased">
-      <body className="min-h-full flex flex-col bg-slate-50 text-slate-900 font-sans">
+    <html lang="en-AU" className="h-full antialiased">
+      <body className="min-h-full flex flex-col bg-[#f0f5fa] text-[#1e293b] font-sans">
         {children}
       </body>
     </html>

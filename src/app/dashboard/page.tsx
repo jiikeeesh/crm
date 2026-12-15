@@ -250,81 +250,108 @@ export default async function DashboardPage() {
         )}
 
         {/* 6 Live KPI Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
-            <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-              <span>Sales Conversions</span>
-              <TrendingUp className="w-4 h-4 text-emerald-600" />
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
+          <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                Sales Conversions
+              </span>
+              <span className="p-2 rounded-xl bg-emerald-50 text-emerald-600">
+                <TrendingUp className="w-4 h-4" />
+              </span>
             </div>
-            <div className="text-2xl font-bold text-slate-900 mt-2">
-              {bookedLeads.length} / {allLeads.length} ({conversionRate}%)
+            <div className="text-2xl sm:text-3xl font-bold text-slate-900 mt-3">
+              {bookedLeads.length} / {allLeads.length}{" "}
+              <span className="text-base font-semibold text-emerald-600">
+                ({conversionRate}%)
+              </span>
             </div>
-            <div className="text-xs text-slate-500 mt-1">
+            <div className="text-xs text-slate-500 mt-1.5">
               Confirmed bookings with verified deposit or exception
             </div>
           </div>
 
-          <div className="bg-white border border-amber-200 rounded-xl p-5 shadow-sm">
-            <div className="flex items-center justify-between text-xs font-semibold text-amber-700">
-              <span>Overdue Follow-Ups</span>
-              <Clock className="w-4 h-4 text-amber-600" />
+          <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                Overdue Follow-Ups
+              </span>
+              <span className="p-2 rounded-xl bg-amber-50 text-amber-600">
+                <Clock className="w-4 h-4" />
+              </span>
             </div>
-            <div className="text-2xl font-bold text-amber-700 mt-2">
+            <div className="text-2xl sm:text-3xl font-bold text-amber-700 mt-3">
               {overdueFollowUps.length}
             </div>
-            <div className="text-xs text-slate-500 mt-1">
+            <div className="text-xs text-slate-500 mt-1.5">
               Open leads past their scheduled follow-up time
             </div>
           </div>
 
-          <div className="bg-white border border-rose-200 rounded-xl p-5 shadow-sm">
-            <div className="flex items-center justify-between text-xs font-semibold text-rose-700">
-              <span>Unassigned Jobs</span>
-              <Briefcase className="w-4 h-4 text-rose-600" />
+          <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                Unassigned Jobs
+              </span>
+              <span className="p-2 rounded-xl bg-rose-50 text-rose-600">
+                <Briefcase className="w-4 h-4" />
+              </span>
             </div>
-            <div className="text-2xl font-bold text-rose-700 mt-2">
+            <div className="text-2xl sm:text-3xl font-bold text-rose-700 mt-3">
               {unassignedJobs.length}
             </div>
-            <div className="text-xs text-slate-500 mt-1">
+            <div className="text-xs text-slate-500 mt-1.5">
               Confirmed jobs needing cleaner dispatch
             </div>
           </div>
 
-          <div className="bg-white border border-orange-200 rounded-xl p-5 shadow-sm">
-            <div className="flex items-center justify-between text-xs font-semibold text-orange-700">
-              <span>Pending $100 Deposits</span>
-              <DollarSign className="w-4 h-4 text-orange-600" />
+          <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                Pending $100 Deposits
+              </span>
+              <span className="p-2 rounded-xl bg-orange-50 text-orange-600">
+                <DollarSign className="w-4 h-4" />
+              </span>
             </div>
-            <div className="text-2xl font-bold text-orange-700 mt-2">
+            <div className="text-2xl sm:text-3xl font-bold text-orange-700 mt-3">
               {pendingDeposits.length}
             </div>
-            <div className="text-xs text-slate-500 mt-1">
+            <div className="text-xs text-slate-500 mt-1.5">
               Awaiting manager verification to book
             </div>
           </div>
 
-          <div className="bg-white border border-rose-200 rounded-xl p-5 shadow-sm">
-            <div className="flex items-center justify-between text-xs font-semibold text-rose-700">
-              <span>Cash Held by Cleaners</span>
-              <AlertTriangle className="w-4 h-4 text-rose-600" />
+          <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                Cash Held by Cleaners
+              </span>
+              <span className="p-2 rounded-xl bg-rose-50 text-rose-600">
+                <AlertTriangle className="w-4 h-4" />
+              </span>
             </div>
-            <div className="text-2xl font-bold text-rose-700 mt-2">
+            <div className="text-2xl sm:text-3xl font-bold text-rose-700 mt-3">
               {formatCurrency(cashHeldAmount)}
             </div>
-            <div className="text-xs text-slate-500 mt-1">
+            <div className="text-xs text-slate-500 mt-1.5">
               {cashHeldPayments.length} unremitted cash collection(s)
             </div>
           </div>
 
-          <div className="bg-white border border-indigo-200 rounded-xl p-5 shadow-sm">
-            <div className="flex items-center justify-between text-xs font-semibold text-indigo-700">
-              <span>Pending Commissions</span>
-              <Award className="w-4 h-4 text-indigo-600" />
+          <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                Pending Commissions
+              </span>
+              <span className="p-2 rounded-xl bg-indigo-50 text-indigo-600">
+                <Award className="w-4 h-4" />
+              </span>
             </div>
-            <div className="text-2xl font-bold text-indigo-700 mt-2">
+            <div className="text-2xl sm:text-3xl font-bold text-indigo-700 mt-3">
               {formatCurrency(pendingCommissionsTotal)}
             </div>
-            <div className="text-xs text-slate-500 mt-1">
+            <div className="text-xs text-slate-500 mt-1.5">
               Across {pendingCommissionJobs.length} booked job(s)
             </div>
           </div>

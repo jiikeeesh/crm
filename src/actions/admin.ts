@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
-import { nextRecordId } from "@/db/ids";
+import { nextRecordId, type SequenceKey } from "@/db/ids";
 import {
   cleaners,
   commissionRules,
@@ -17,11 +17,22 @@ import type { GroupId } from "@/lib/rbac";
 
 const VALID_GROUPS: GroupId[] = ["OWNER", "MANAGER", "SALES_REP", "CLEANER"];
 
+const ROLE_CODE_SEQUENCE: Record<GroupId, SequenceKey> = {
+  OWNER: "CODE_OWNER",
+  MANAGER: "CODE_MANAGER",
+  SALES_REP: "CODE_SALES",
+  CLEANER: "CODE_CLEANER",
+};
+
 export async function createUserAction(formData: FormData) {
   const actor = await requirePermission("admin:manage");
   const db = await getDb();
 
   const name = String(formData.get("name") || "").trim();
+  const usernameInput = String(formData.get("username") || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]/g, "");
   const email = String(formData.get("email") || "")
     .trim()
     .toLowerCase();
@@ -37,11 +48,21 @@ export async function createUserAction(formData: FormData) {
   }
 
   const userId = await nextRecordId(db, "USER");
+  const staffCode = await nextRecordId(db, ROLE_CODE_SEQUENCE[groupId]);
+  const username =
+    usernameInput ||
+    email
+      .split("@")[0]
+      .replace(/[^a-z0-9._-]/g, "") +
+      "_" +
+      staffCode.slice(-3);
   const passwordHash = await hashPassword(password);
   const now = new Date().toISOString();
 
   await db.insert(users).values({
     id: userId,
+    staffCode,
+    username,
     name,
     email,
     passwordHash,
@@ -65,7 +86,7 @@ export async function createUserAction(formData: FormData) {
       agreedRate: 120,
       rateType: "FLAT",
       isActive: true,
-      notes: "Auto-created with CLEANER login account",
+      notes: `Auto-created with CLEANER login (${staffCode})`,
       createdAt: now,
     });
   }
@@ -75,7 +96,7 @@ export async function createUserAction(formData: FormData) {
     action: "USER_CREATED",
     entityType: "USER",
     entityId: userId,
-    details: { email, name, groupId, commissionRate },
+    details: { staffCode, username, email, name, groupId, commissionRate },
   });
 
   revalidatePath("/admin");
@@ -117,6 +138,13 @@ export async function updateUserAction(formData: FormData) {
 
   const userId = String(formData.get("userId") || "").trim();
   const name = String(formData.get("name") || "").trim();
+  const username = String(formData.get("username") || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]/g, "");
+  const staffCode = String(formData.get("staffCode") || "")
+    .trim()
+    .toUpperCase();
   const email = String(formData.get("email") || "")
     .trim()
     .toLowerCase();
@@ -149,12 +177,16 @@ export async function updateUserAction(formData: FormData) {
   const updateData: {
     name: string;
     email: string;
+    username?: string;
+    staffCode?: string;
     commissionRate: number;
     isActive: boolean;
     passwordHash?: string;
   } = {
     name,
     email,
+    ...(username ? { username } : {}),
+    ...(staffCode ? { staffCode } : {}),
     commissionRate: Number.isFinite(commissionRate) ? commissionRate : existing.commissionRate,
     isActive,
   };
