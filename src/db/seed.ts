@@ -3,13 +3,17 @@ import type { Database } from "./index";
 import {
   auditLogs,
   cleaners,
+  commissionEntries,
+  commissionRules,
   groupPermissions,
   groups,
   jobs,
   leadActivities,
   leads,
+  notifications,
   payments,
   sequences,
+  serviceTypes,
   userGroups,
   users,
 } from "./schema";
@@ -110,6 +114,146 @@ export async function ensureSeeded(db: Database): Promise<void> {
         .where(eq(cleaners.id, cu.cleanerId));
     }
   }
+
+  // Always ensure default Service Types table & rows exist (idempotent & self-healing in dev)
+  await db.run(sql`
+    CREATE TABLE IF NOT EXISTS "service_types" (
+      "id" text PRIMARY KEY NOT NULL,
+      "name" text NOT NULL UNIQUE,
+      "default_price" real DEFAULT 0 NOT NULL,
+      "description" text,
+      "is_active" integer DEFAULT true NOT NULL,
+      "created_at" text NOT NULL
+    )
+  `);
+
+  const existingServiceTypes = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(serviceTypes);
+
+  if ((existingServiceTypes[0]?.count ?? 0) === 0) {
+    const defaultServices = [
+      {
+        id: "SVC-001",
+        name: "Standard Clean",
+        defaultPrice: 200,
+        description: "Regular upkeep cleaning for bedrooms, bathrooms, kitchen & living areas.",
+      },
+      {
+        id: "SVC-002",
+        name: "Deep Clean",
+        defaultPrice: 320,
+        description: "Thorough top-to-bottom cleaning including baseboards, vents & appliances.",
+      },
+      {
+        id: "SVC-003",
+        name: "Move-Out Clean",
+        defaultPrice: 450,
+        description: "Full empty-home turnover clean inside cabinets, closets, oven & fridge.",
+      },
+      {
+        id: "SVC-004",
+        name: "Post-Construction",
+        defaultPrice: 600,
+        description: "Heavy dust removal and detail clean after renovation or remodeling.",
+      },
+    ];
+    for (const s of defaultServices) {
+      await db
+        .insert(serviceTypes)
+        .values({ ...s, isActive: true, createdAt: iso(-72) })
+        .onConflictDoNothing();
+    }
+    await db
+      .insert(sequences)
+      .values({ key: "SERVICE_TYPE", prefix: "SVC-", padLength: 3, nextValue: 5 })
+      .onConflictDoNothing();
+  }
+
+  // Always ensure Phase 2 tables exist (self-healing in dev) & default approved commission rule
+  await db.run(sql`
+    CREATE TABLE IF NOT EXISTS "commission_rules" (
+      "id" text PRIMARY KEY NOT NULL,
+      "name" text NOT NULL,
+      "owner_share_pct" real DEFAULT 30 NOT NULL,
+      "converter_share_pct" real DEFAULT 50 NOT NULL,
+      "assistant_share_pct" real DEFAULT 20 NOT NULL,
+      "require_final_payment" integer DEFAULT true NOT NULL,
+      "is_approved" integer DEFAULT true NOT NULL,
+      "approved_by_id" text REFERENCES "users"("id"),
+      "approved_at" text,
+      "updated_at" text NOT NULL
+    )
+  `);
+
+  await db.run(sql`
+    CREATE TABLE IF NOT EXISTS "commission_entries" (
+      "id" text PRIMARY KEY NOT NULL,
+      "job_id" text NOT NULL REFERENCES "jobs"("id") ON DELETE cascade,
+      "lead_id" text NOT NULL REFERENCES "leads"("id"),
+      "user_id" text NOT NULL REFERENCES "users"("id"),
+      "role" text NOT NULL,
+      "share_pct" real NOT NULL,
+      "amount" real NOT NULL,
+      "status" text DEFAULT 'LOCKED_PENDING_PAYMENT' NOT NULL,
+      "paid_by_id" text REFERENCES "users"("id"),
+      "paid_at" text,
+      "created_at" text NOT NULL
+    )
+  `);
+
+  await db.run(sql`
+    CREATE TABLE IF NOT EXISTS "notifications" (
+      "id" text PRIMARY KEY NOT NULL,
+      "channel" text DEFAULT 'IN_APP' NOT NULL,
+      "recipient_user_id" text REFERENCES "users"("id"),
+      "recipient_contact" text,
+      "event_type" text NOT NULL,
+      "title" text NOT NULL,
+      "message" text NOT NULL,
+      "entity_type" text,
+      "entity_id" text,
+      "status" text DEFAULT 'SENT' NOT NULL,
+      "provider_response" text,
+      "created_at" text NOT NULL
+    )
+  `);
+
+  await db
+    .insert(commissionRules)
+    .values({
+      id: "DEFAULT",
+      name: "Standard Shared-Shift Commission Split",
+      ownerSharePct: 30,
+      converterSharePct: 50,
+      assistantSharePct: 20,
+      requireFinalPayment: true,
+      isApproved: true,
+      approvedById: "USR-001",
+      approvedAt: iso(-72),
+      updatedAt: iso(-72),
+    })
+    .onConflictDoNothing();
+
+  await db.run(sql`
+    CREATE TABLE IF NOT EXISTS "deletion_requests" (
+      "id" text PRIMARY KEY NOT NULL,
+      "entity_type" text NOT NULL,
+      "entity_id" text NOT NULL,
+      "entity_label" text NOT NULL,
+      "requested_by_id" text NOT NULL REFERENCES "users"("id"),
+      "target_role" text DEFAULT 'OWNER' NOT NULL,
+      "reason" text NOT NULL,
+      "status" text DEFAULT 'PENDING' NOT NULL,
+      "reviewed_by_id" text REFERENCES "users"("id"),
+      "reviewed_at" text,
+      "created_at" text NOT NULL
+    )
+  `);
+
+  // Keep reference so TypeScript doesn't flag unused imports
+  void commissionEntries;
+  void notifications;
 
   const existingCoreUsers = await db
     .select({ count: sql<number>`count(*)` })

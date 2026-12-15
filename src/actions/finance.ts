@@ -4,9 +4,10 @@ import { revalidatePath } from "next/cache";
 import { eq } from "drizzle-orm";
 import { getDb, type Database } from "@/db";
 import { nextRecordId } from "@/db/ids";
-import { jobs, payments } from "@/db/schema";
+import { commissionEntries, jobs, payments } from "@/db/schema";
 import { requirePermission } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
+import { syncJobCommissions } from "@/lib/commissions";
 
 async function recomputeJobPaymentStatus(db: Database, jobId: string) {
   const job = (
@@ -51,6 +52,9 @@ async function recomputeJobPaymentStatus(db: Database, jobId: string) {
       updatedAt: new Date().toISOString(),
     })
     .where(eq(jobs.id, jobId));
+
+  // Automatically unlock commission entries once job becomes FULLY_PAID
+  await syncJobCommissions(db, jobId);
 }
 
 export async function recordPaymentAction(formData: FormData) {
@@ -247,6 +251,52 @@ export async function markCommissionPaidAction(formData: FormData) {
     entityType: "JOB",
     entityId: jobId,
     details: { commissionAmount: job.commissionAmount },
+  });
+
+  revalidatePath("/finance");
+  revalidatePath("/dashboard");
+}
+
+export async function markCommissionEntryPaidAction(formData: FormData) {
+  const actor = await requirePermission("commissions:manage");
+  const db = await getDb();
+
+  const entryId = String(formData.get("entryId") || "").trim();
+  const entry = (
+    await db
+      .select()
+      .from(commissionEntries)
+      .where(eq(commissionEntries.id, entryId))
+      .limit(1)
+  )[0];
+  if (!entry) throw new Error("Commission entry not found.");
+  if (entry.status !== "ELIGIBLE") {
+    throw new Error(
+      "Commission is locked until final payment is checked / verified."
+    );
+  }
+
+  const now = new Date().toISOString();
+  await db
+    .update(commissionEntries)
+    .set({
+      status: "PAID",
+      paidById: actor.id,
+      paidAt: now,
+    })
+    .where(eq(commissionEntries.id, entryId));
+
+  await logAudit(db, {
+    actorId: actor.id,
+    action: "COMMISSION_ENTRY_PAID",
+    entityType: "JOB",
+    entityId: entry.jobId,
+    details: {
+      entryId,
+      userId: entry.userId,
+      role: entry.role,
+      amount: entry.amount,
+    },
   });
 
   revalidatePath("/finance");

@@ -199,7 +199,121 @@ export default async function CleanerPortalPage() {
           <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wide">
             My Accepted & Assigned Jobs ({acceptedJobs.length})
           </h2>
-          <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-x-auto">
+
+          {/* Mobile Card View (< md) */}
+          <div className="md:hidden space-y-3">
+            {acceptedJobs.map((job) => {
+              const stage = normalizeJobStatus(job.status);
+              return (
+                <div
+                  key={job.id}
+                  className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-3"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <span className="font-mono text-xs font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded">
+                        {job.id}
+                      </span>
+                      <div className="text-base font-bold text-slate-900 mt-1">
+                        {job.serviceType}
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <div className="text-sm font-bold text-emerald-700">
+                        {formatCurrency(job.cleanerPayoutAmount)}
+                      </div>
+                      <div className="text-[11px] text-slate-500">
+                        {job.scheduledDate} {job.scheduledTime || ""}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="text-xs text-slate-600 flex items-center gap-1.5">
+                    <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                    <span>{job.serviceAddress}</span>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                    <span
+                      className={`inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
+                        JOB_STATUS_COLORS[job.status] || ""
+                      }`}
+                    >
+                      {formatJobStatus(job.status)}
+                    </span>
+
+                    <div>
+                      {(stage === "BOOKING_CONFIRMED" ||
+                        stage === "CLEANER_ASSIGNED" ||
+                        stage === "CLEANER_NOTIFIED") && (
+                        <form action={cleanerUpdateJobProgressAction}>
+                          <input type="hidden" name="jobId" value={job.id} />
+                          <input
+                            type="hidden"
+                            name="status"
+                            value="CLEANER_ARRIVED"
+                          />
+                          <button
+                            type="submit"
+                            className="px-3 py-1.5 bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold rounded-lg cursor-pointer"
+                          >
+                            Mark Arrived
+                          </button>
+                        </form>
+                      )}
+                      {stage === "CLEANER_ARRIVED" && (
+                        <form action={cleanerUpdateJobProgressAction}>
+                          <input type="hidden" name="jobId" value={job.id} />
+                          <input
+                            type="hidden"
+                            name="status"
+                            value="CLEANING_IN_PROGRESS"
+                          />
+                          <button
+                            type="submit"
+                            className="px-3 py-1.5 bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold rounded-lg cursor-pointer"
+                          >
+                            Start Cleaning
+                          </button>
+                        </form>
+                      )}
+                      {stage === "CLEANING_IN_PROGRESS" && (
+                        <form action={cleanerUpdateJobProgressAction}>
+                          <input type="hidden" name="jobId" value={job.id} />
+                          <input
+                            type="hidden"
+                            name="status"
+                            value="JOB_COMPLETED"
+                          />
+                          <button
+                            type="submit"
+                            className="px-3 py-1.5 bg-teal-600 hover:bg-teal-500 text-white text-xs font-semibold rounded-lg cursor-pointer"
+                          >
+                            Mark Completed
+                          </button>
+                        </form>
+                      )}
+                      {(stage === "JOB_COMPLETED" ||
+                        stage === "FINAL_PAYMENT_CHECKED" ||
+                        stage === "JOB_CLOSED") && (
+                        <span className="text-xs text-slate-400">
+                          Awaiting office / closed
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+            {acceptedJobs.length === 0 && (
+              <div className="bg-white border border-slate-200 rounded-xl p-6 text-center text-sm text-slate-400">
+                No assigned jobs yet.
+              </div>
+            )}
+          </div>
+
+          {/* Desktop Table View (md and up) */}
+          <div className="hidden md:block bg-white border border-slate-200 rounded-xl shadow-sm overflow-x-auto">
             <table className="w-full text-sm text-left">
               <thead className="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-500">
                 <tr>

@@ -192,6 +192,88 @@ export const jobDispatchRequests = sqliteTable("job_dispatch_requests", {
   createdAt: text("created_at").notNull(),
 });
 
+export const serviceTypes = sqliteTable("service_types", {
+  id: text("id").primaryKey(), // SVC-001
+  name: text("name").notNull().unique(),
+  defaultPrice: real("default_price").notNull().default(0),
+  description: text("description"),
+  isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
+  createdAt: text("created_at").notNull(),
+});
+
+export const commissionRules = sqliteTable("commission_rules", {
+  id: text("id").primaryKey(), // DEFAULT
+  name: text("name").notNull(),
+  ownerSharePct: real("owner_share_pct").notNull().default(30),
+  converterSharePct: real("converter_share_pct").notNull().default(50),
+  assistantSharePct: real("assistant_share_pct").notNull().default(20),
+  requireFinalPayment: integer("require_final_payment", { mode: "boolean" })
+    .notNull()
+    .default(true),
+  isApproved: integer("is_approved", { mode: "boolean" })
+    .notNull()
+    .default(true),
+  approvedById: text("approved_by_id").references(() => users.id),
+  approvedAt: text("approved_at"),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export const commissionEntries = sqliteTable("commission_entries", {
+  id: text("id").primaryKey(), // COM-001
+  jobId: text("job_id")
+    .notNull()
+    .references(() => jobs.id, { onDelete: "cascade" }),
+  leadId: text("lead_id")
+    .notNull()
+    .references(() => leads.id),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id),
+  role: text("role").notNull(), // OWNER | CONVERTER | ASSISTANT
+  sharePct: real("share_pct").notNull(),
+  amount: real("amount").notNull(),
+  status: text("status").notNull().default("LOCKED_PENDING_PAYMENT"),
+  // LOCKED_PENDING_PAYMENT | ELIGIBLE | PAID
+  paidById: text("paid_by_id").references(() => users.id),
+  paidAt: text("paid_at"),
+  createdAt: text("created_at").notNull(),
+});
+
+export const notifications = sqliteTable("notifications", {
+  id: text("id").primaryKey(), // NTF-001
+  channel: text("channel").notNull().default("IN_APP"),
+  // IN_APP | SMS | WHATSAPP | EMAIL | WEBHOOK
+  recipientUserId: text("recipient_user_id").references(() => users.id),
+  recipientContact: text("recipient_contact"),
+  eventType: text("event_type").notNull(),
+  title: text("title").notNull(),
+  message: text("message").notNull(),
+  entityType: text("entity_type"),
+  entityId: text("entity_id"),
+  status: text("status").notNull().default("SENT"),
+  // SENT | QUEUED | READ | FAILED
+  providerResponse: text("provider_response"),
+  createdAt: text("created_at").notNull(),
+});
+
+export const deletionRequests = sqliteTable("deletion_requests", {
+  id: text("id").primaryKey(), // DEL-001
+  entityType: text("entity_type").notNull(), // LEAD | JOB | USER
+  entityId: text("entity_id").notNull(),
+  entityLabel: text("entity_label").notNull(),
+  requestedById: text("requested_by_id")
+    .notNull()
+    .references(() => users.id),
+  targetRole: text("target_role").notNull().default("OWNER"),
+  // OWNER | MANAGER_OR_OWNER
+  reason: text("reason").notNull(),
+  status: text("status").notNull().default("PENDING"),
+  // PENDING | APPROVED | REJECTED
+  reviewedById: text("reviewed_by_id").references(() => users.id),
+  reviewedAt: text("reviewed_at"),
+  createdAt: text("created_at").notNull(),
+});
+
 export const auditLogs = sqliteTable("audit_logs", {
   id: text("id").primaryKey(), // AUD-001
   actorId: text("actor_id")

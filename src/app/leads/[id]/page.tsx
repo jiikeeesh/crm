@@ -15,6 +15,10 @@ import {
   verifyDepositAndBookAction,
 } from "@/actions/leads";
 import {
+  directDeleteRecordAction,
+  requestDeletionAction,
+} from "@/actions/deletions";
+import {
   DEPOSIT_STATUS_COLORS,
   formatCurrency,
   formatDateTime,
@@ -56,6 +60,8 @@ export default async function LeadDetailPage({
   const userMap = new Map(allUsers.map((u) => [u.id, u.name]));
   const canVerifyDeposit = hasPermission(user, "deposit:verify");
   const canApproveException = hasPermission(user, "deposit:exception");
+  const canDirectDelete = hasPermission(user, "records:delete");
+  const canRequestDelete = hasPermission(user, "delete:request_lead");
 
   return (
     <AppShell user={user} activePath="/leads">
@@ -579,6 +585,63 @@ export default async function LeadDetailPage({
                 </>
               )}
             </div>
+
+            {/* Delete Lead (Admin) or Request Deletion (Manager / Sales Rep) */}
+            {(canDirectDelete || canRequestDelete) && (
+              <div className="bg-white border border-rose-200 rounded-xl p-5 shadow-sm space-y-3">
+                <h2 className="text-sm font-bold text-rose-900">
+                  {canDirectDelete
+                    ? "Admin: Delete Lead"
+                    : "Request Lead Deletion"}
+                </h2>
+                {canDirectDelete ? (
+                  <form action={directDeleteRecordAction} className="space-y-2">
+                    <input type="hidden" name="entityType" value="LEAD" />
+                    <input type="hidden" name="entityId" value={lead.id} />
+                    <input type="hidden" name="redirectAfter" value="true" />
+                    <p className="text-xs text-slate-500">
+                      Permanently deletes {lead.id} and any linked job/activity
+                      records (locked payment ledger rows are preserved).
+                    </p>
+                    <button
+                      type="submit"
+                      className="w-full py-2 bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold rounded-lg cursor-pointer"
+                    >
+                      Permanently Delete Lead
+                    </button>
+                  </form>
+                ) : (
+                  <form action={requestDeletionAction} className="space-y-2.5">
+                    <input type="hidden" name="entityType" value="LEAD" />
+                    <input type="hidden" name="entityId" value={lead.id} />
+                    <input
+                      type="hidden"
+                      name="entityLabel"
+                      value={`${lead.id} — ${lead.customerName}`}
+                    />
+                    <p className="text-xs text-slate-500">
+                      Send a deletion request to{" "}
+                      {user.groups.includes("MANAGER")
+                        ? "the Owner"
+                        : "a Manager or Owner"}
+                      .
+                    </p>
+                    <input
+                      name="reason"
+                      required
+                      placeholder="Reason for deletion (e.g. duplicate entry, spam)..."
+                      className="w-full px-3 py-1.5 text-xs border border-rose-300 rounded-lg"
+                    />
+                    <button
+                      type="submit"
+                      className="w-full py-2 bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold rounded-lg cursor-pointer"
+                    >
+                      Submit Delete Request
+                    </button>
+                  </form>
+                )}
+              </div>
+            )}
           </div>
         </div>
       </div>

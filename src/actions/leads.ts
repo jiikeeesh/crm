@@ -8,6 +8,8 @@ import { nextRecordId } from "@/db/ids";
 import { jobs, leadActivities, leads, payments, users } from "@/db/schema";
 import { requirePermission } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
+import { syncJobCommissions } from "@/lib/commissions";
+import { notifyManagersAndOwners, sendNotification } from "@/lib/notifications";
 
 const ALLOWED_MANUAL_STATUSES = [
   "NEW",
@@ -388,10 +390,30 @@ export async function verifyDepositAndBookAction(formData: FormData) {
     details: { depositAmount: finalAmount, reference: finalRef, jobId, paymentId: payId },
   });
 
+  // Phase 2 Automation: calculate approved commission splits & send booking confirmation notifications
+  await syncJobCommissions(db, jobId);
+  await sendNotification(db, {
+    channel: existing.email ? "EMAIL" : "SMS",
+    recipientContact: existing.email || existing.phone,
+    eventType: "BOOKING_CONFIRMED",
+    title: `Booking Confirmed: ${jobId} (${existing.serviceType})`,
+    message: `Hi ${existing.customerName}, your $100 deposit (${finalRef}) is verified and your ${existing.serviceType} is confirmed for ${scheduledDate || existing.preferredDate || now.slice(0, 10)} at ${scheduledTime}.`,
+    entityType: "JOB",
+    entityId: jobId,
+  });
+  await notifyManagersAndOwners(db, {
+    eventType: "BOOKING_CONFIRMED",
+    title: `New Confirmed Booking: ${jobId}`,
+    message: `${existing.customerName} (${leadId}) deposit verified. Ready to assign or offer to a cleaner.`,
+    entityType: "JOB",
+    entityId: jobId,
+  });
+
   revalidatePath(`/leads/${leadId}`);
   revalidatePath("/leads");
   revalidatePath("/jobs");
   revalidatePath("/finance");
+  revalidatePath("/notifications");
   revalidatePath("/dashboard");
 }
 
@@ -473,8 +495,20 @@ export async function approveDepositExceptionAndBookAction(formData: FormData) {
     details: { reason, jobId },
   });
 
+  await syncJobCommissions(db, jobId);
+  await sendNotification(db, {
+    channel: existing.email ? "EMAIL" : "SMS",
+    recipientContact: existing.email || existing.phone,
+    eventType: "BOOKING_CONFIRMED",
+    title: `Booking Confirmed: ${jobId} (${existing.serviceType})`,
+    message: `Hi ${existing.customerName}, your ${existing.serviceType} is confirmed for ${scheduledDate || existing.preferredDate || now.slice(0, 10)} at ${scheduledTime}.`,
+    entityType: "JOB",
+    entityId: jobId,
+  });
+
   revalidatePath(`/leads/${leadId}`);
   revalidatePath("/leads");
   revalidatePath("/jobs");
+  revalidatePath("/notifications");
   revalidatePath("/dashboard");
 }

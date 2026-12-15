@@ -147,7 +147,107 @@ export default async function JobsPage() {
           </div>
         )}
 
-        <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-x-auto">
+        {/* Mobile Card View (< md) */}
+        <div className="md:hidden space-y-3">
+          {allJobs.map((job) => {
+            const lead = leadMap.get(job.leadId);
+            const cleaner = job.cleanerId ? cleanerMap.get(job.cleanerId) : null;
+            const offeredCleaner = job.offeredCleanerId
+              ? cleanerMap.get(job.offeredCleanerId)
+              : null;
+            return (
+              <Link
+                key={job.id}
+                href={`/jobs/${job.id}`}
+                className="block bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-3 active:bg-slate-50"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-xs font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded">
+                        {job.id}
+                      </span>
+                      <span className="font-mono text-[11px] text-slate-400">
+                        {job.leadId}
+                      </span>
+                    </div>
+                    <div className="text-base font-bold text-slate-900 mt-1">
+                      {lead?.customerName || "Unknown"}
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <div className="text-sm font-bold text-slate-900">
+                      {formatCurrency(job.totalAmount)}
+                    </div>
+                    <div className="text-[11px] text-slate-500">
+                      {job.scheduledDate} {job.scheduledTime || ""}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="text-xs text-slate-600">
+                  <div className="font-medium text-slate-800">
+                    {job.serviceType}
+                  </div>
+                  <div className="text-slate-500">{job.serviceAddress}</div>
+                </div>
+
+                <div className="flex flex-wrap gap-1.5">
+                  <span
+                    className={`inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
+                      JOB_STATUS_COLORS[job.status] || ""
+                    }`}
+                  >
+                    {formatJobStatus(job.status)}
+                  </span>
+                  <span
+                    className={`inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
+                      PAYMENT_STATUS_COLORS[job.paymentStatus] || ""
+                    }`}
+                  >
+                    {job.paymentStatus.replaceAll("_", " ")}
+                  </span>
+                </div>
+
+                <div className="pt-2 border-t border-slate-100 text-xs">
+                  {cleaner ? (
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-medium text-slate-800">
+                        Cleaner: {cleaner.name}
+                      </span>
+                      {job.offerStatus === "ACCEPTED" && (
+                        <span className="text-[11px] text-emerald-700 font-semibold">
+                          Accepted
+                        </span>
+                      )}
+                    </div>
+                  ) : job.offerStatus === "PENDING_CLEANER" ? (
+                    <span className="text-amber-800 font-semibold">
+                      Offer sent to {offeredCleaner?.name} (Awaiting response)
+                    </span>
+                  ) : job.offerStatus === "DECLINED" ? (
+                    <span className="text-rose-700 font-semibold">
+                      Declined by {offeredCleaner?.name}
+                    </span>
+                  ) : (
+                    <span className="text-rose-700 font-semibold">
+                      Unassigned — tap to dispatch
+                    </span>
+                  )}
+                </div>
+              </Link>
+            );
+          })}
+          {allJobs.length === 0 && (
+            <div className="bg-white border border-slate-200 rounded-xl p-6 text-center text-sm text-slate-400">
+              No confirmed jobs yet. Verify a $100 deposit on a lead to generate
+              a job.
+            </div>
+          )}
+        </div>
+
+        {/* Desktop Table View (md and up) */}
+        <div className="hidden md:block bg-white border border-slate-200 rounded-xl shadow-sm overflow-x-auto">
           <table className="w-full text-sm text-left">
             <thead className="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-500">
               <tr>

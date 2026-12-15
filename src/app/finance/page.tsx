@@ -324,14 +324,63 @@ export default async function FinancePage() {
           )}
         </div>
 
-        {/* Locked Payment Ledger Table */}
-        <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-x-auto">
+        {/* Locked Payment Ledger */}
+        <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
           <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
             <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
               <Lock className="w-4 h-4 text-slate-500" />
               Payment Ledger (Locked Records)
             </h2>
           </div>
+
+          {/* Mobile Payment Cards (< md) */}
+          <div className="md:hidden divide-y divide-slate-100">
+            {allPayments.map((p) => (
+              <div key={p.id} className="p-4 space-y-2">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <span className="font-mono text-xs font-bold text-indigo-700">
+                      {p.id}
+                    </span>
+                    {p.jobId && (
+                      <Link
+                        href={`/jobs/${p.jobId}`}
+                        className="ml-2 font-mono text-xs text-slate-500 underline"
+                      >
+                        {p.jobId}
+                      </Link>
+                    )}
+                    <div className="text-xs text-slate-600 mt-0.5">
+                      {p.kind} • {p.method.replaceAll("_", " ")}
+                      {p.reference ? ` • ${p.reference}` : ""}
+                    </div>
+                  </div>
+                  <div
+                    className={`text-sm font-bold ${
+                      p.amount < 0 ? "text-rose-600" : "text-slate-900"
+                    }`}
+                  >
+                    {formatCurrency(p.amount)}
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span
+                    className={`inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold border ${
+                      PAYMENT_STATUS_COLORS[p.status] || ""
+                    }`}
+                  >
+                    {p.status.replaceAll("_", " ")}
+                  </span>
+                  <span className="text-[11px] text-slate-400">
+                    {userMap.get(p.recordedById)} • {formatDateTime(p.recordedAt)}
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Desktop Payment Table (md and up) */}
+          <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-sm text-left">
             <thead className="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-500">
               <tr>
@@ -419,16 +468,48 @@ export default async function FinancePage() {
               ))}
             </tbody>
           </table>
+          </div>
         </div>
 
         {/* Immutable Audit Trail */}
-        <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-x-auto">
+        <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
           <div className="px-5 py-3.5 border-b border-slate-200 flex items-center gap-2">
             <ShieldCheck className="w-4 h-4 text-indigo-600" />
             <h2 className="text-sm font-bold text-slate-900">
               Immutable Audit Trail (Latest 25 Events)
             </h2>
           </div>
+
+          {/* Mobile Audit Cards (< md) */}
+          <div className="md:hidden divide-y divide-slate-100">
+            {recentAudits.map((a) => (
+              <div key={a.id} className="p-4 space-y-1 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-indigo-700">
+                    {a.action}
+                  </span>
+                  <span className="font-mono text-[11px] text-slate-400">
+                    {a.id}
+                  </span>
+                </div>
+                <div className="text-slate-700">
+                  {userMap.get(a.actorId) || a.actorId} •{" "}
+                  <span className="font-mono">
+                    {a.entityType}:{a.entityId}
+                  </span>
+                </div>
+                <div className="text-[11px] text-slate-400">
+                  {formatDateTime(a.createdAt)}
+                </div>
+                <div className="font-mono text-[11px] text-slate-500 break-all bg-slate-50 p-2 rounded">
+                  {a.details}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Desktop Audit Table (md and up) */}
+          <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-xs text-left">
             <thead className="bg-slate-50 border-b border-slate-200 uppercase text-slate-500">
               <tr>
@@ -463,6 +544,7 @@ export default async function FinancePage() {
               ))}
             </tbody>
           </table>
+          </div>
         </div>
       </div>
     </AppShell>

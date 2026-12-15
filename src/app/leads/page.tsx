@@ -1,8 +1,8 @@
 import Link from "next/link";
-import { desc } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { ensureSeeded } from "@/db/seed";
-import { leadActivities, leads, users } from "@/db/schema";
+import { leadActivities, leads, serviceTypes, users } from "@/db/schema";
 import { requirePagePermission } from "@/lib/auth";
 import { AppShell } from "@/components/AppShell";
 import { addLeadActivityAction, createLeadAction } from "@/actions/leads";
@@ -25,15 +25,20 @@ export default async function LeadsPage({
   const db = await getDb();
   await ensureSeeded(db);
 
-  const [allLeads, allUsers, recentActivities] = await Promise.all([
-    db.select().from(leads).orderBy(desc(leads.updatedAt)),
-    db.select().from(users),
-    db
-      .select()
-      .from(leadActivities)
-      .orderBy(desc(leadActivities.createdAt))
-      .limit(8),
-  ]);
+  const [allLeads, allUsers, recentActivities, activeServiceTypes] =
+    await Promise.all([
+      db.select().from(leads).orderBy(desc(leads.updatedAt)),
+      db.select().from(users),
+      db
+        .select()
+        .from(leadActivities)
+        .orderBy(desc(leadActivities.createdAt))
+        .limit(8),
+      db
+        .select()
+        .from(serviceTypes)
+        .where(eq(serviceTypes.isActive, true)),
+    ]);
 
   const leadMap = new Map(allLeads.map((l) => [l.id, l]));
 
@@ -273,10 +278,11 @@ export default async function LeadsPage({
                 name="serviceType"
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
               >
-                <option value="Standard Clean">Standard Clean</option>
-                <option value="Deep Clean">Deep Clean</option>
-                <option value="Move-Out Clean">Move-Out Clean</option>
-                <option value="Post-Construction">Post-Construction</option>
+                {activeServiceTypes.map((st) => (
+                  <option key={st.id} value={st.name}>
+                    {st.name} ({formatCurrency(st.defaultPrice)})
+                  </option>
+                ))}
               </select>
             </div>
             <div>
@@ -367,8 +373,89 @@ export default async function LeadsPage({
           </form>
         </details>
 
-        {/* Leads Table */}
-        <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-x-auto">
+        {/* Mobile Card View (< md) */}
+        <div className="md:hidden space-y-3">
+          {filteredLeads.map((lead) => {
+            const overdue =
+              lead.status !== "BOOKED" &&
+              lead.status !== "LOST" &&
+              isOverdue(lead.nextFollowUpAt);
+            return (
+              <Link
+                key={lead.id}
+                href={`/leads/${lead.id}`}
+                className="block bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-3 active:bg-slate-50"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <span className="font-mono text-xs font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded">
+                      {lead.id}
+                    </span>
+                    <div className="text-base font-bold text-slate-900 mt-1">
+                      {lead.customerName}
+                    </div>
+                    <div className="text-xs text-slate-500">
+                      {lead.phone} • {lead.serviceArea}
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <div className="text-sm font-bold text-slate-900">
+                      {formatCurrency(lead.quotedAmount)}
+                    </div>
+                    <div className="text-[11px] text-slate-500">
+                      {lead.serviceType}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap gap-1.5">
+                  <span
+                    className={`inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
+                      LEAD_STATUS_COLORS[lead.status] ||
+                      "bg-slate-100 text-slate-700"
+                    }`}
+                  >
+                    {lead.status.replace("_", " ")}
+                  </span>
+                  <span
+                    className={`inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
+                      DEPOSIT_STATUS_COLORS[lead.depositStatus] ||
+                      "bg-slate-100 text-slate-700"
+                    }`}
+                  >
+                    Deposit: {lead.depositStatus.replace("_", " ")}
+                  </span>
+                </div>
+
+                <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+                  <div>
+                    <span className="text-slate-400">Owner:</span>{" "}
+                    {userMap.get(lead.leadOwnerId) || lead.leadOwnerId}
+                  </div>
+                  {lead.nextFollowUpAt && (
+                    <span
+                      className={`inline-flex items-center gap-1 font-medium ${
+                        overdue ? "text-rose-600" : "text-slate-600"
+                      }`}
+                    >
+                      <Clock className="w-3 h-3" />
+                      {formatDateTime(lead.nextFollowUpAt)}
+                      {overdue && " (Overdue)"}
+                    </span>
+                  )}
+                </div>
+              </Link>
+            );
+          })}
+          {filteredLeads.length === 0 && (
+            <div className="bg-white border border-slate-200 rounded-xl p-6 text-center text-sm text-slate-400">
+              No leads match this filter.
+            </div>
+          )}
+        </div>
+
+        {/* Desktop Leads Table (md and up) */}
+        <div className="hidden md:block bg-white border border-slate-200 rounded-xl shadow-sm overflow-x-auto">
           <table className="w-full text-sm text-left">
             <thead className="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-500">
               <tr>

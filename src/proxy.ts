@@ -5,7 +5,11 @@ import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth";
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  if (pathname === "/login" || pathname.startsWith("/api/health")) {
+  if (
+    pathname === "/login" ||
+    pathname.startsWith("/api/health") ||
+    pathname.startsWith("/api/cron/")
+  ) {
     return NextResponse.next();
   }
 
@@ -25,8 +29,12 @@ export async function proxy(request: NextRequest) {
   const isCleanerOnly =
     groups.includes("CLEANER") && !isOwner && !isManager && !isSales;
 
-  // Cleaners can only access the Cleaner Portal (/cleaner)
-  if (isCleanerOnly && !pathname.startsWith("/cleaner")) {
+  // Cleaners can only access the Cleaner Portal (/cleaner) and Alerts (/notifications)
+  if (
+    isCleanerOnly &&
+    !pathname.startsWith("/cleaner") &&
+    !pathname.startsWith("/notifications")
+  ) {
     return NextResponse.redirect(new URL("/cleaner", request.url));
   }
 

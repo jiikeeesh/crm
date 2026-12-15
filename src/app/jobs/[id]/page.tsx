@@ -22,6 +22,10 @@ import {
   updateJobStatusAction,
 } from "@/actions/jobs";
 import {
+  directDeleteRecordAction,
+  requestDeletionAction,
+} from "@/actions/deletions";
+import {
   formatCurrency,
   formatDateTime,
   formatJobStatus,
@@ -50,6 +54,8 @@ export default async function JobDetailPage({
   const canDispatch = hasPermission(user, "jobs:dispatch");
   const canRequestDispatch = hasPermission(user, "jobs:request_dispatch");
   const canFinance = hasPermission(user, "finance:view");
+  const canDirectDelete = hasPermission(user, "records:delete");
+  const canRequestDeleteJob = hasPermission(user, "delete:request_all");
   const { id } = await params;
 
   const db = await getDb();
@@ -584,6 +590,52 @@ export default async function JobDetailPage({
                 </div>
               ))}
             </div>
+
+            {/* Delete Job (Admin) or Request Deletion (Manager -> Owner) */}
+            {(canDirectDelete || canRequestDeleteJob) && (
+              <div className="pt-4 border-t border-rose-200 space-y-2.5">
+                <div className="text-xs font-bold text-rose-900">
+                  {canDirectDelete
+                    ? "Admin: Delete Job"
+                    : "Request Owner to Delete Job"}
+                </div>
+                {canDirectDelete ? (
+                  <form action={directDeleteRecordAction}>
+                    <input type="hidden" name="entityType" value="JOB" />
+                    <input type="hidden" name="entityId" value={job.id} />
+                    <input type="hidden" name="redirectAfter" value="true" />
+                    <button
+                      type="submit"
+                      className="w-full py-2 bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold rounded-lg cursor-pointer"
+                    >
+                      Permanently Delete Job
+                    </button>
+                  </form>
+                ) : (
+                  <form action={requestDeletionAction} className="space-y-2">
+                    <input type="hidden" name="entityType" value="JOB" />
+                    <input type="hidden" name="entityId" value={job.id} />
+                    <input
+                      type="hidden"
+                      name="entityLabel"
+                      value={`${job.id} — ${lead?.customerName || job.serviceType}`}
+                    />
+                    <input
+                      name="reason"
+                      required
+                      placeholder="Reason for Owner to delete this job..."
+                      className="w-full px-2.5 py-1.5 text-xs border border-rose-300 rounded-lg"
+                    />
+                    <button
+                      type="submit"
+                      className="w-full py-2 bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold rounded-lg cursor-pointer"
+                    >
+                      Request Job Deletion
+                    </button>
+                  </form>
+                )}
+              </div>
+            )}
           </div>
         </div>
       </div>

@@ -21,6 +21,9 @@ export const ALL_PERMISSIONS = [
   "commissions:manage",
   "admin:manage",
   "audit:read",
+  "records:delete",
+  "delete:request_all",
+  "delete:request_lead",
 ] as const;
 
 export type Permission = (typeof ALL_PERMISSIONS)[number];
@@ -46,6 +49,8 @@ export const DEFAULT_GROUP_PERMISSIONS: Record<GroupId, Permission[]> = {
     "dashboard:management",
     "commissions:manage",
     "audit:read",
+    "delete:request_all",
+    "delete:request_lead",
   ],
   SALES_REP: [
     "leads:read",
@@ -54,6 +59,7 @@ export const DEFAULT_GROUP_PERMISSIONS: Record<GroupId, Permission[]> = {
     "jobs:read",
     "jobs:request_dispatch",
     "cleaners:read",
+    "delete:request_lead",
   ],
   CLEANER: ["cleaner:portal"],
 };

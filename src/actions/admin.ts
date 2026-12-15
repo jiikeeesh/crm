@@ -4,7 +4,13 @@ import { revalidatePath } from "next/cache";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { nextRecordId } from "@/db/ids";
-import { cleaners, userGroups, users } from "@/db/schema";
+import {
+  cleaners,
+  commissionRules,
+  serviceTypes,
+  userGroups,
+  users,
+} from "@/db/schema";
 import { hashPassword, requirePermission } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
 import type { GroupId } from "@/lib/rbac";
@@ -103,4 +109,244 @@ export async function updateUserGroupsAction(formData: FormData) {
   });
 
   revalidatePath("/admin");
+}
+
+export async function updateUserAction(formData: FormData) {
+  const actor = await requirePermission("admin:manage");
+  const db = await getDb();
+
+  const userId = String(formData.get("userId") || "").trim();
+  const name = String(formData.get("name") || "").trim();
+  const email = String(formData.get("email") || "")
+    .trim()
+    .toLowerCase();
+  const commissionRate = Number(formData.get("commissionRate") || 0);
+  const newPassword = String(formData.get("newPassword") || "").trim();
+  const isActive = formData.get("isActive") === "on";
+  const selectedGroups = formData
+    .getAll("groups")
+    .map((g) => String(g) as GroupId)
+    .filter((g) => VALID_GROUPS.includes(g));
+
+  if (!userId || !name || !email) {
+    throw new Error("User ID, name, and email are required.");
+  }
+  if (selectedGroups.length === 0) {
+    throw new Error("A user must belong to at least one role group.");
+  }
+  if (newPassword && newPassword.length < 6) {
+    throw new Error("New password must be at least 6 characters.");
+  }
+  if (userId === actor.id && !isActive) {
+    throw new Error("You cannot deactivate your own active Owner account.");
+  }
+
+  const existing = (
+    await db.select().from(users).where(eq(users.id, userId)).limit(1)
+  )[0];
+  if (!existing) throw new Error("User not found.");
+
+  const updateData: {
+    name: string;
+    email: string;
+    commissionRate: number;
+    isActive: boolean;
+    passwordHash?: string;
+  } = {
+    name,
+    email,
+    commissionRate: Number.isFinite(commissionRate) ? commissionRate : existing.commissionRate,
+    isActive,
+  };
+
+  if (newPassword) {
+    updateData.passwordHash = await hashPassword(newPassword);
+  }
+
+  await db.update(users).set(updateData).where(eq(users.id, userId));
+
+  // Sync groups
+  await db.delete(userGroups).where(eq(userGroups.userId, userId));
+  for (const g of selectedGroups) {
+    await db.insert(userGroups).values({ userId, groupId: g });
+  }
+
+  // If CLEANER role added and no linked cleaner profile exists, auto-create one
+  if (selectedGroups.includes("CLEANER")) {
+    const linked = await db
+      .select({ id: cleaners.id })
+      .from(cleaners)
+      .where(eq(cleaners.userId, userId))
+      .limit(1);
+    if (linked.length === 0) {
+      const cleanerId = await nextRecordId(db, "CLEANER");
+      await db.insert(cleaners).values({
+        id: cleanerId,
+        userId,
+        name,
+        phone: "Pending phone",
+        email,
+        serviceAreas: "All Areas",
+        availability: "Mon-Sat",
+        agreedRate: 120,
+        rateType: "FLAT",
+        isActive: true,
+        notes: "Auto-created when CLEANER role was assigned",
+        createdAt: new Date().toISOString(),
+      });
+    }
+  }
+
+  await logAudit(db, {
+    actorId: actor.id,
+    action: "USER_UPDATED",
+    entityType: "USER",
+    entityId: userId,
+    details: {
+      name,
+      email,
+      commissionRate: updateData.commissionRate,
+      isActive,
+      passwordReset: Boolean(newPassword),
+      groups: selectedGroups,
+    },
+  });
+
+  revalidatePath("/admin");
+  revalidatePath("/cleaners");
+  revalidatePath("/dashboard");
+}
+
+export async function createServiceTypeAction(formData: FormData) {
+  const actor = await requirePermission("admin:manage");
+  const db = await getDb();
+
+  const name = String(formData.get("name") || "").trim();
+  const defaultPrice = Number(formData.get("defaultPrice") || 0);
+  const description = String(formData.get("description") || "").trim() || null;
+
+  if (!name) {
+    throw new Error("Service type name is required.");
+  }
+
+  const id = await nextRecordId(db, "SERVICE_TYPE");
+  const now = new Date().toISOString();
+
+  await db.insert(serviceTypes).values({
+    id,
+    name,
+    defaultPrice: Number.isFinite(defaultPrice) && defaultPrice >= 0 ? defaultPrice : 0,
+    description,
+    isActive: true,
+    createdAt: now,
+  });
+
+  await logAudit(db, {
+    actorId: actor.id,
+    action: "SERVICE_TYPE_CREATED",
+    entityType: "GROUP",
+    entityId: id,
+    details: { name, defaultPrice, description },
+  });
+
+  revalidatePath("/admin");
+  revalidatePath("/leads");
+}
+
+export async function toggleServiceTypeActiveAction(formData: FormData) {
+  const actor = await requirePermission("admin:manage");
+  const db = await getDb();
+
+  const id = String(formData.get("serviceTypeId") || "").trim();
+  const existing = (
+    await db.select().from(serviceTypes).where(eq(serviceTypes.id, id)).limit(1)
+  )[0];
+  if (!existing) throw new Error("Service type not found.");
+
+  const nextActive = !existing.isActive;
+  await db
+    .update(serviceTypes)
+    .set({ isActive: nextActive })
+    .where(eq(serviceTypes.id, id));
+
+  await logAudit(db, {
+    actorId: actor.id,
+    action: "SERVICE_TYPE_TOGGLED",
+    entityType: "GROUP",
+    entityId: id,
+    details: { name: existing.name, isActive: nextActive },
+  });
+
+  revalidatePath("/admin");
+  revalidatePath("/leads");
+}
+
+export async function updateCommissionRulesAction(formData: FormData) {
+  const actor = await requirePermission("admin:manage");
+  const db = await getDb();
+
+  const name =
+    String(formData.get("name") || "").trim() ||
+    "Standard Shared-Shift Commission Split";
+  const ownerSharePct = Number(formData.get("ownerSharePct") || 30);
+  const converterSharePct = Number(formData.get("converterSharePct") || 50);
+  const assistantSharePct = Number(formData.get("assistantSharePct") || 20);
+  const requireFinalPayment = formData.get("requireFinalPayment") === "on";
+  const isApproved = formData.get("isApproved") === "on";
+
+  const sum = ownerSharePct + converterSharePct + assistantSharePct;
+  if (Math.abs(sum - 100) > 0.01) {
+    throw new Error(
+      `Commission shares must add up to 100% (currently ${sum}%).`
+    );
+  }
+
+  const now = new Date().toISOString();
+
+  await db
+    .insert(commissionRules)
+    .values({
+      id: "DEFAULT",
+      name,
+      ownerSharePct,
+      converterSharePct,
+      assistantSharePct,
+      requireFinalPayment,
+      isApproved,
+      approvedById: isApproved ? actor.id : null,
+      approvedAt: isApproved ? now : null,
+      updatedAt: now,
+    })
+    .onConflictDoUpdate({
+      target: commissionRules.id,
+      set: {
+        name,
+        ownerSharePct,
+        converterSharePct,
+        assistantSharePct,
+        requireFinalPayment,
+        isApproved,
+        approvedById: isApproved ? actor.id : null,
+        approvedAt: isApproved ? now : null,
+        updatedAt: now,
+      },
+    });
+
+  await logAudit(db, {
+    actorId: actor.id,
+    action: "COMMISSION_RULES_UPDATED",
+    entityType: "GROUP",
+    entityId: "DEFAULT",
+    details: {
+      name,
+      ownerSharePct,
+      converterSharePct,
+      assistantSharePct,
+      requireFinalPayment,
+      isApproved,
+    },
+  });
+
+  revalidatePath("/admin");
+  revalidatePath("/dashboard");
 }

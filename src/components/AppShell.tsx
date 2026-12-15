@@ -8,6 +8,7 @@ import {
   Shield,
   LogOut,
   ClipboardCheck,
+  Bell,
 } from "lucide-react";
 import { hasPermission, type AuthUser, type Permission } from "@/lib/rbac";
 import { logoutAction } from "@/actions/auth";
@@ -17,7 +18,7 @@ interface NavItem {
   label: string;
   shortLabel: string;
   icon: React.ComponentType<{ className?: string }>;
-  permission: Permission;
+  permission?: Permission;
 }
 
 const NAV_ITEMS: NavItem[] = [
@@ -57,6 +58,12 @@ const NAV_ITEMS: NavItem[] = [
     permission: "cleaner:portal",
   },
   {
+    href: "/notifications",
+    label: "Alerts & Reminders",
+    shortLabel: "Alerts",
+    icon: Bell,
+  },
+  {
     href: "/finance",
     label: "Finance & Handover",
     shortLabel: "Finance",
@@ -81,8 +88,8 @@ export function AppShell({
   activePath: string;
   children: React.ReactNode;
 }) {
-  const visibleNav = NAV_ITEMS.filter((item) =>
-    hasPermission(user, item.permission)
+  const visibleNav = NAV_ITEMS.filter(
+    (item) => !item.permission || hasPermission(user, item.permission)
   );
 
   return (

@@ -10,7 +10,11 @@ export type SequenceKey =
   | "JOB"
   | "PAYMENT"
   | "AUDIT"
-  | "DISPATCH_REQ";
+  | "DISPATCH_REQ"
+  | "SERVICE_TYPE"
+  | "COMMISSION"
+  | "NOTIFICATION"
+  | "DELETION_REQ";
 
 const DEFAULTS: Record<SequenceKey, { prefix: string; padLength: number }> = {
   USER: { prefix: "USR-", padLength: 3 },
@@ -21,6 +25,10 @@ const DEFAULTS: Record<SequenceKey, { prefix: string; padLength: number }> = {
   PAYMENT: { prefix: "PAY-", padLength: 3 },
   AUDIT: { prefix: "AUD-", padLength: 4 },
   DISPATCH_REQ: { prefix: "REQ-", padLength: 3 },
+  SERVICE_TYPE: { prefix: "SVC-", padLength: 3 },
+  COMMISSION: { prefix: "COM-", padLength: 3 },
+  NOTIFICATION: { prefix: "NTF-", padLength: 4 },
+  DELETION_REQ: { prefix: "DEL-", padLength: 3 },
 };
 
 export async function nextRecordId(

@@ -7,6 +7,8 @@ import { nextRecordId } from "@/db/ids";
 import { cleaners, jobDispatchRequests, jobs } from "@/db/schema";
 import { requirePermission } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
+import { syncJobCommissions } from "@/lib/commissions";
+import { notifyManagersAndOwners, sendNotification } from "@/lib/notifications";
 
 const VALID_JOB_STATUSES = [
   "BOOKING_CONFIRMED",
@@ -180,6 +182,9 @@ export async function updateJobStatusAction(formData: FormData) {
     details: { fromStatus: existing.status, toStatus: status },
   });
 
+  // Unlock commissions if job reached Final payment checked / Job closed
+  await syncJobCommissions(db, jobId);
+
   revalidatePath(`/jobs/${jobId}`);
   revalidatePath("/jobs");
   revalidatePath("/dashboard");
@@ -219,6 +224,14 @@ export async function requestJobDispatchAction(formData: FormData) {
     entityType: "JOB",
     entityId: jobId,
     details: { requestId: reqId, preferredCleanerId, notes },
+  });
+
+  await notifyManagersAndOwners(db, {
+    eventType: "DISPATCH_REQUEST",
+    title: `Dispatch Request ${reqId} for ${jobId}`,
+    message: `${actor.name} requested cleaner dispatch for ${jobId}${notes ? `: "${notes}"` : "."}`,
+    entityType: "JOB",
+    entityId: jobId,
   });
 
   revalidatePath(`/jobs/${jobId}`);
@@ -312,9 +325,32 @@ export async function sendJobOfferToCleanerAction(formData: FormData) {
     details: { cleanerId, cleanerName: cln.name, payout, requestId },
   });
 
+  // Automated Cleaner Notifications (In-App + WhatsApp/SMS queue)
+  if (cln.userId) {
+    await sendNotification(db, {
+      channel: "IN_APP",
+      recipientUserId: cln.userId,
+      eventType: "CLEANER_JOB_OFFER",
+      title: `New Job Offer: ${jobId} (${job.serviceType})`,
+      message: `${job.scheduledDate} ${job.scheduledTime || ""} at ${job.serviceAddress}. Payout: $${Number(payout).toFixed(2)}. Open Cleaner Portal to Accept or Decline.`,
+      entityType: "JOB",
+      entityId: jobId,
+    });
+  }
+  await sendNotification(db, {
+    channel: "WHATSAPP",
+    recipientContact: cln.phone,
+    eventType: "CLEANER_JOB_OFFER",
+    title: `New Job Offer: ${jobId}`,
+    message: `Hi ${cln.name}, you have a new ${job.serviceType} offer on ${job.scheduledDate} at ${job.serviceAddress} ($${Number(payout).toFixed(2)}). Reply or open the Cleaner Portal to Accept/Decline.`,
+    entityType: "JOB",
+    entityId: jobId,
+  });
+
   revalidatePath(`/jobs/${jobId}`);
   revalidatePath("/jobs");
   revalidatePath("/cleaner");
+  revalidatePath("/notifications");
   revalidatePath("/dashboard");
 }
 
@@ -418,6 +454,14 @@ export async function respondToJobOfferAction(formData: FormData) {
       entityId: jobId,
       details: { cleanerId: myCleaner.id, cleanerName: myCleaner.name },
     });
+
+    await notifyManagersAndOwners(db, {
+      eventType: "CLEANER_ACCEPTED",
+      title: `Cleaner Accepted ${jobId}`,
+      message: `${myCleaner.name} accepted ${jobId} (${job.scheduledDate}).`,
+      entityType: "JOB",
+      entityId: jobId,
+    });
   } else {
     await db
       .update(jobs)
@@ -440,6 +484,14 @@ export async function respondToJobOfferAction(formData: FormData) {
         cleanerName: myCleaner.name,
         reason: declineReason || "Declined by cleaner",
       },
+    });
+
+    await notifyManagersAndOwners(db, {
+      eventType: "CLEANER_DECLINED",
+      title: `Cleaner Declined ${jobId}`,
+      message: `${myCleaner.name} declined ${jobId}. Reason: ${declineReason || "None given"}. Please offer to another cleaner.`,
+      entityType: "JOB",
+      entityId: jobId,
     });
   }
 
