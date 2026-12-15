@@ -136,7 +136,7 @@ export const jobs = sqliteTable("jobs", {
   serviceType: text("service_type").notNull(),
   totalAmount: real("total_amount").notNull(),
   status: text("status").notNull().default("BOOKING_CONFIRMED"),
-  // BOOKING_CONFIRMED | CLEANER_ASSIGNED | CLEANER_NOTIFIED | IN_PROGRESS | COMPLETED | JOB_CLOSED
+  // BOOKING_CONFIRMED | CLEANER_ASSIGNED | CLEANER_NOTIFIED | CLEANER_ARRIVED | CLEANING_IN_PROGRESS | JOB_COMPLETED | FINAL_PAYMENT_CHECKED | JOB_CLOSED
   paymentStatus: text("payment_status").notNull().default("DEPOSIT_PAID"),
   // UNPAID | DEPOSIT_PAID | PARTIAL | CASH_HELD_BY_CLEANER | REMITTANCE_PENDING | FULLY_PAID
   cleanerNotifiedAt: text("cleaner_notified_at"),

@@ -402,7 +402,7 @@ export async function ensureSeeded(db: Database): Promise<void> {
       serviceAddress: "412 Maplewood Ave, Apt 4B",
       serviceType: "Deep Clean",
       totalAmount: 360,
-      status: "COMPLETED",
+      status: "JOB_COMPLETED",
       paymentStatus: "CASH_HELD_BY_CLEANER",
       cleanerNotifiedAt: iso(-16),
       cleanerNotifiedById: "USR-002",

@@ -24,7 +24,10 @@ import {
 import {
   formatCurrency,
   formatDateTime,
+  formatJobStatus,
+  JOB_LIFECYCLE_STAGES,
   JOB_STATUS_COLORS,
+  normalizeJobStatus,
   PAYMENT_STATUS_COLORS,
 } from "@/lib/format";
 import {
@@ -80,6 +83,14 @@ export default async function JobDetailPage({
   const offeredCleaner = job.offeredCleanerId
     ? cleanerMap.get(job.offeredCleanerId)
     : null;
+  const normalizedStatus = normalizeJobStatus(job.status);
+  const currentStageIndex = JOB_LIFECYCLE_STAGES.findIndex(
+    (s) => s.value === normalizedStatus
+  );
+  const nextStage =
+    currentStageIndex >= 0 && currentStageIndex < JOB_LIFECYCLE_STAGES.length - 1
+      ? JOB_LIFECYCLE_STAGES[currentStageIndex + 1]
+      : null;
 
   return (
     <AppShell user={user} activePath="/jobs">
@@ -103,7 +114,7 @@ export default async function JobDetailPage({
                   JOB_STATUS_COLORS[job.status] || ""
                 }`}
               >
-                {job.status.replaceAll("_", " ")}
+                {formatJobStatus(job.status)}
               </span>
               <span
                 className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border ${
@@ -135,6 +146,54 @@ export default async function JobDetailPage({
               Manage Payments in Finance
             </Link>
           )}
+        </div>
+
+        {/* 8-Stage Job Workflow Stepper */}
+        <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-xs font-bold uppercase tracking-wide text-slate-500">
+              Job Workflow Progress ({currentStageIndex + 1} /{" "}
+              {JOB_LIFECYCLE_STAGES.length})
+            </h2>
+            {canManage && nextStage && (
+              <form action={updateJobStatusAction}>
+                <input type="hidden" name="jobId" value={job.id} />
+                <input type="hidden" name="status" value={nextStage.value} />
+                <input type="hidden" name="notes" value={job.notes || ""} />
+                <button
+                  type="submit"
+                  className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold rounded-lg cursor-pointer"
+                >
+                  Advance → {nextStage.label}
+                </button>
+              </form>
+            )}
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
+            {JOB_LIFECYCLE_STAGES.map((stage, idx) => {
+              const isDone = idx < currentStageIndex;
+              const isCurrent = idx === currentStageIndex;
+              return (
+                <div
+                  key={stage.value}
+                  className={`p-2.5 rounded-lg border text-center transition ${
+                    isCurrent
+                      ? "bg-indigo-600 text-white border-indigo-600 shadow-sm"
+                      : isDone
+                        ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                        : "bg-slate-50 text-slate-400 border-slate-200"
+                  }`}
+                >
+                  <div className="text-[10px] font-bold opacity-80">
+                    Step {idx + 1}
+                  </div>
+                  <div className="text-[11px] font-semibold mt-0.5 leading-tight">
+                    {stage.label}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -417,7 +476,7 @@ export default async function JobDetailPage({
             {/* Job Lifecycle */}
             <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">
               <h2 className="text-sm font-bold text-slate-900">
-                Job Lifecycle (Booking Confirmed → Job Closed)
+                Job Lifecycle (Booking confirmed → Job closed)
               </h2>
               {canManage ? (
                 <form action={updateJobStatusAction} className="space-y-3">
@@ -429,21 +488,14 @@ export default async function JobDetailPage({
                       </label>
                       <select
                         name="status"
-                        defaultValue={job.status}
+                        defaultValue={normalizedStatus}
                         className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
                       >
-                        <option value="BOOKING_CONFIRMED">
-                          1. Booking Confirmed
-                        </option>
-                        <option value="CLEANER_ASSIGNED">
-                          2. Cleaner Assigned
-                        </option>
-                        <option value="CLEANER_NOTIFIED">
-                          3. Cleaner Notified
-                        </option>
-                        <option value="IN_PROGRESS">4. In Progress</option>
-                        <option value="COMPLETED">5. Completed</option>
-                        <option value="JOB_CLOSED">6. Job Closed</option>
+                        {JOB_LIFECYCLE_STAGES.map((stage, idx) => (
+                          <option key={stage.value} value={stage.value}>
+                            {idx + 1}. {stage.label}
+                          </option>
+                        ))}
                       </select>
                     </div>
                     <div>
@@ -466,7 +518,7 @@ export default async function JobDetailPage({
                 </form>
               ) : (
                 <p className="text-sm text-slate-600">
-                  Current stage: <strong>{job.status}</strong>
+                  Current stage: <strong>{formatJobStatus(job.status)}</strong>
                 </p>
               )}
             </div>

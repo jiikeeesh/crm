@@ -43,12 +43,44 @@ export const DEPOSIT_STATUS_COLORS: Record<string, string> = {
   EXCEPTION_APPROVED: "bg-indigo-100 text-indigo-800 border-indigo-200",
 };
 
+export const JOB_LIFECYCLE_STAGES = [
+  { value: "BOOKING_CONFIRMED", label: "Booking confirmed" },
+  { value: "CLEANER_ASSIGNED", label: "Cleaner assigned" },
+  { value: "CLEANER_NOTIFIED", label: "Cleaner notified" },
+  { value: "CLEANER_ARRIVED", label: "Cleaner arrives" },
+  { value: "CLEANING_IN_PROGRESS", label: "Cleaning in progress" },
+  { value: "JOB_COMPLETED", label: "Job completed" },
+  { value: "FINAL_PAYMENT_CHECKED", label: "Final payment checked" },
+  { value: "JOB_CLOSED", label: "Job closed" },
+] as const;
+
+export type JobLifecycleStage = (typeof JOB_LIFECYCLE_STAGES)[number]["value"];
+
+export function normalizeJobStatus(status: string): JobLifecycleStage {
+  if (status === "IN_PROGRESS") return "CLEANING_IN_PROGRESS";
+  if (status === "COMPLETED") return "JOB_COMPLETED";
+  const found = JOB_LIFECYCLE_STAGES.find((s) => s.value === status);
+  return found ? found.value : "BOOKING_CONFIRMED";
+}
+
+export function formatJobStatus(status: string): string {
+  const normalized = normalizeJobStatus(status);
+  return (
+    JOB_LIFECYCLE_STAGES.find((s) => s.value === normalized)?.label ||
+    status.replaceAll("_", " ")
+  );
+}
+
 export const JOB_STATUS_COLORS: Record<string, string> = {
   BOOKING_CONFIRMED: "bg-sky-100 text-sky-800 border-sky-200",
   CLEANER_ASSIGNED: "bg-indigo-100 text-indigo-800 border-indigo-200",
   CLEANER_NOTIFIED: "bg-purple-100 text-purple-800 border-purple-200",
+  CLEANER_ARRIVED: "bg-cyan-100 text-cyan-800 border-cyan-200",
+  CLEANING_IN_PROGRESS: "bg-amber-100 text-amber-800 border-amber-200",
   IN_PROGRESS: "bg-amber-100 text-amber-800 border-amber-200",
+  JOB_COMPLETED: "bg-teal-100 text-teal-800 border-teal-200",
   COMPLETED: "bg-teal-100 text-teal-800 border-teal-200",
+  FINAL_PAYMENT_CHECKED: "bg-lime-100 text-lime-800 border-lime-200",
   JOB_CLOSED: "bg-emerald-100 text-emerald-800 border-emerald-200",
 };
 

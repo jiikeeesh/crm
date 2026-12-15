@@ -19,6 +19,7 @@ import {
 import {
   formatCurrency,
   formatDateTime,
+  formatJobStatus,
   JOB_STATUS_COLORS,
   PAYMENT_STATUS_COLORS,
 } from "@/lib/format";
@@ -242,7 +243,7 @@ export default async function JobsPage() {
                           JOB_STATUS_COLORS[job.status] || ""
                         }`}
                       >
-                        {job.status.replaceAll("_", " ")}
+                        {formatJobStatus(job.status)}
                       </span>
                     </td>
                     <td className="px-4 py-3">

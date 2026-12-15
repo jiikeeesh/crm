@@ -12,9 +12,17 @@ const VALID_JOB_STATUSES = [
   "BOOKING_CONFIRMED",
   "CLEANER_ASSIGNED",
   "CLEANER_NOTIFIED",
-  "IN_PROGRESS",
-  "COMPLETED",
+  "CLEANER_ARRIVED",
+  "CLEANING_IN_PROGRESS",
+  "JOB_COMPLETED",
+  "FINAL_PAYMENT_CHECKED",
   "JOB_CLOSED",
+] as const;
+
+const CLEANER_ALLOWED_STAGES = [
+  "CLEANER_ARRIVED",
+  "CLEANING_IN_PROGRESS",
+  "JOB_COMPLETED",
 ] as const;
 
 export async function assignCleanerAction(formData: FormData) {
@@ -143,14 +151,14 @@ export async function updateJobStatusAction(formData: FormData) {
   )[0];
   if (!existing) throw new Error("Job not found.");
 
-  // Enforce accounting rule: cannot close a job while cleaner still holds unremitted cash
+  // Enforce accounting rule: cannot verify final payment or close a job while cleaner still holds unremitted cash
   if (
-    status === "JOB_CLOSED" &&
+    (status === "FINAL_PAYMENT_CHECKED" || status === "JOB_CLOSED") &&
     (existing.paymentStatus === "CASH_HELD_BY_CLEANER" ||
       existing.paymentStatus === "REMITTANCE_PENDING")
   ) {
     throw new Error(
-      "Cannot close job while cash is still held by cleaner. Verify daily handover in Finance first."
+      "Cannot mark final payment checked or close job while cash is still held by cleaner. Verify daily handover in Finance first."
     );
   }
 
@@ -434,6 +442,63 @@ export async function respondToJobOfferAction(formData: FormData) {
       },
     });
   }
+
+  revalidatePath("/cleaner");
+  revalidatePath(`/jobs/${jobId}`);
+  revalidatePath("/jobs");
+  revalidatePath("/dashboard");
+}
+
+// 5. Cleaner updates on-site progress (Cleaner arrives -> Cleaning in progress -> Job completed)
+export async function cleanerUpdateJobProgressAction(formData: FormData) {
+  const actor = await requirePermission("cleaner:portal");
+  const db = await getDb();
+
+  const jobId = String(formData.get("jobId") || "").trim();
+  const nextStatus = String(formData.get("status") || "").trim();
+
+  if (!(CLEANER_ALLOWED_STAGES as readonly string[]).includes(nextStatus)) {
+    throw new Error("Invalid cleaner progress stage.");
+  }
+
+  const myCleaner = (
+    await db
+      .select()
+      .from(cleaners)
+      .where(eq(cleaners.userId, actor.id))
+      .limit(1)
+  )[0];
+  if (!myCleaner) {
+    throw new Error("No cleaner profile is linked to your account.");
+  }
+
+  const job = (
+    await db.select().from(jobs).where(eq(jobs.id, jobId)).limit(1)
+  )[0];
+  if (!job || job.cleanerId !== myCleaner.id) {
+    throw new Error("This job is not assigned to you.");
+  }
+
+  const now = new Date().toISOString();
+  await db
+    .update(jobs)
+    .set({
+      status: nextStatus,
+      updatedAt: now,
+    })
+    .where(eq(jobs.id, jobId));
+
+  await logAudit(db, {
+    actorId: actor.id,
+    action: "CLEANER_JOB_STAGE_UPDATED",
+    entityType: "JOB",
+    entityId: jobId,
+    details: {
+      cleanerId: myCleaner.id,
+      fromStatus: job.status,
+      toStatus: nextStatus,
+    },
+  });
 
   revalidatePath("/cleaner");
   revalidatePath(`/jobs/${jobId}`);

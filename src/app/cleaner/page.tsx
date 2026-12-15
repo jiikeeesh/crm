@@ -4,11 +4,16 @@ import { ensureSeeded } from "@/db/seed";
 import { cleaners, jobs, leads, users } from "@/db/schema";
 import { requirePagePermission } from "@/lib/auth";
 import { AppShell } from "@/components/AppShell";
-import { respondToJobOfferAction } from "@/actions/jobs";
+import {
+  cleanerUpdateJobProgressAction,
+  respondToJobOfferAction,
+} from "@/actions/jobs";
 import {
   formatCurrency,
   formatDateTime,
+  formatJobStatus,
   JOB_STATUS_COLORS,
+  normalizeJobStatus,
 } from "@/lib/format";
 import {
   CheckCircle2,
@@ -202,44 +207,109 @@ export default async function CleanerPortalPage() {
                   <th className="px-4 py-3">Date & Time</th>
                   <th className="px-4 py-3">Service & Address</th>
                   <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3">Update On-Site Progress</th>
                   <th className="px-4 py-3">Payout</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {acceptedJobs.map((job) => (
-                  <tr key={job.id}>
-                    <td className="px-4 py-3 font-mono font-semibold text-indigo-700">
-                      {job.id}
-                    </td>
-                    <td className="px-4 py-3">
-                      {job.scheduledDate} {job.scheduledTime || ""}
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="font-medium text-slate-900">
-                        {job.serviceType}
-                      </div>
-                      <div className="text-xs text-slate-500">
-                        {job.serviceAddress}
-                      </div>
-                    </td>
-                    <td className="px-4 py-3">
-                      <span
-                        className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold border ${
-                          JOB_STATUS_COLORS[job.status] || ""
-                        }`}
-                      >
-                        {job.status.replaceAll("_", " ")}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 font-bold text-emerald-700">
-                      {formatCurrency(job.cleanerPayoutAmount)}
-                    </td>
-                  </tr>
-                ))}
+                {acceptedJobs.map((job) => {
+                  const stage = normalizeJobStatus(job.status);
+                  return (
+                    <tr key={job.id}>
+                      <td className="px-4 py-3 font-mono font-semibold text-indigo-700">
+                        {job.id}
+                      </td>
+                      <td className="px-4 py-3">
+                        {job.scheduledDate} {job.scheduledTime || ""}
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="font-medium text-slate-900">
+                          {job.serviceType}
+                        </div>
+                        <div className="text-xs text-slate-500">
+                          {job.serviceAddress}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3">
+                        <span
+                          className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold border ${
+                            JOB_STATUS_COLORS[job.status] || ""
+                          }`}
+                        >
+                          {formatJobStatus(job.status)}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex flex-wrap gap-1.5">
+                          {(stage === "BOOKING_CONFIRMED" ||
+                            stage === "CLEANER_ASSIGNED" ||
+                            stage === "CLEANER_NOTIFIED") && (
+                            <form action={cleanerUpdateJobProgressAction}>
+                              <input type="hidden" name="jobId" value={job.id} />
+                              <input
+                                type="hidden"
+                                name="status"
+                                value="CLEANER_ARRIVED"
+                              />
+                              <button
+                                type="submit"
+                                className="px-2.5 py-1 bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold rounded cursor-pointer"
+                              >
+                                Mark Arrived
+                              </button>
+                            </form>
+                          )}
+                          {stage === "CLEANER_ARRIVED" && (
+                            <form action={cleanerUpdateJobProgressAction}>
+                              <input type="hidden" name="jobId" value={job.id} />
+                              <input
+                                type="hidden"
+                                name="status"
+                                value="CLEANING_IN_PROGRESS"
+                              />
+                              <button
+                                type="submit"
+                                className="px-2.5 py-1 bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold rounded cursor-pointer"
+                              >
+                                Start Cleaning
+                              </button>
+                            </form>
+                          )}
+                          {stage === "CLEANING_IN_PROGRESS" && (
+                            <form action={cleanerUpdateJobProgressAction}>
+                              <input type="hidden" name="jobId" value={job.id} />
+                              <input
+                                type="hidden"
+                                name="status"
+                                value="JOB_COMPLETED"
+                              />
+                              <button
+                                type="submit"
+                                className="px-2.5 py-1 bg-teal-600 hover:bg-teal-500 text-white text-xs font-semibold rounded cursor-pointer"
+                              >
+                                Mark Completed
+                              </button>
+                            </form>
+                          )}
+                          {(stage === "JOB_COMPLETED" ||
+                            stage === "FINAL_PAYMENT_CHECKED" ||
+                            stage === "JOB_CLOSED") && (
+                            <span className="text-xs text-slate-400">
+                              Awaiting office / closed
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 font-bold text-emerald-700">
+                        {formatCurrency(job.cleanerPayoutAmount)}
+                      </td>
+                    </tr>
+                  );
+                })}
                 {acceptedJobs.length === 0 && (
                   <tr>
                     <td
-                      colSpan={5}
+                      colSpan={6}
                       className="px-4 py-6 text-center text-slate-400"
                     >
                       No assigned jobs yet.
