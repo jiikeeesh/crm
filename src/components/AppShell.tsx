@@ -19,12 +19,14 @@ interface NavItem {
   shortLabel: string;
   icon: React.ComponentType<{ className?: string }>;
   permission?: Permission;
+  cleanerOnly?: boolean;
+  mobileSecondary?: boolean;
 }
 
 const NAV_ITEMS: NavItem[] = [
   {
     href: "/dashboard",
-    label: "Management Dashboard",
+    label: "Dashboard",
     shortLabel: "Home",
     icon: LayoutDashboard,
     permission: "dashboard:management",
@@ -45,10 +47,11 @@ const NAV_ITEMS: NavItem[] = [
   },
   {
     href: "/cleaners",
-    label: "Cleaners Directory",
+    label: "Cleaners",
     shortLabel: "Cleaners",
     icon: Sparkles,
     permission: "cleaners:read",
+    mobileSecondary: true,
   },
   {
     href: "/cleaner",
@@ -56,23 +59,25 @@ const NAV_ITEMS: NavItem[] = [
     shortLabel: "Portal",
     icon: ClipboardCheck,
     permission: "cleaner:portal",
-  },
-  {
-    href: "/notifications",
-    label: "Alerts & Reminders",
-    shortLabel: "Alerts",
-    icon: Bell,
+    cleanerOnly: true,
   },
   {
     href: "/finance",
-    label: "Finance & Handover",
+    label: "Finance",
     shortLabel: "Finance",
     icon: Wallet,
     permission: "finance:view",
   },
   {
+    href: "/notifications",
+    label: "Alerts",
+    shortLabel: "Alerts",
+    icon: Bell,
+    mobileSecondary: true,
+  },
+  {
     href: "/admin",
-    label: "Admin & RBAC",
+    label: "Admin",
     shortLabel: "Admin",
     icon: Shield,
     permission: "admin:manage",
@@ -88,9 +93,22 @@ export function AppShell({
   activePath: string;
   children: React.ReactNode;
 }) {
-  const visibleNav = NAV_ITEMS.filter(
-    (item) => !item.permission || hasPermission(user, item.permission)
-  );
+  const isCleaner = user.groups.includes("CLEANER");
+
+  const visibleNav = NAV_ITEMS.filter((item) => {
+    if (item.cleanerOnly && !isCleaner) return false;
+    return !item.permission || hasPermission(user, item.permission);
+  });
+
+  // Keep mobile bottom bar crisp (max 5 items like Instagram):
+  // If user has > 5 nav items (e.g. Owner/Manager), move Cleaners & Alerts icons to the top bar.
+  const useCompactBottomNav = visibleNav.length > 5;
+  const bottomNavItems = useCompactBottomNav
+    ? visibleNav.filter((item) => !item.mobileSecondary)
+    : visibleNav;
+  const topBarShortcuts = useCompactBottomNav
+    ? visibleNav.filter((item) => item.mobileSecondary)
+    : [];
 
   return (
     <div className="min-h-screen flex flex-col lg:flex-row bg-[#f4f7fb] text-slate-900">
@@ -162,12 +180,12 @@ export function AppShell({
       </aside>
 
       {/* Mobile & Tablet Compact Top Bar (below lg) */}
-      <header className="lg:hidden sticky top-0 z-40 bg-[#0f1f38]/95 backdrop-blur-md text-white border-b border-[#1e3a5f] px-4 h-14 flex items-center justify-between gap-3">
+      <header className="lg:hidden sticky top-0 z-40 bg-[#0f1f38]/95 backdrop-blur-md text-white border-b border-[#1e3a5f] px-4 h-14 flex items-center justify-between gap-2">
         <div className="min-w-0">
           <div className="flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full bg-[#00d084] shrink-0" />
             <div className="text-sm font-bold tracking-tight truncate">
-              Squeaky Kleaners CRM
+              Squeaky Kleaners
             </div>
           </div>
           <div className="flex items-center gap-1.5 text-[10px] text-sky-200/80 truncate">
@@ -175,24 +193,47 @@ export function AppShell({
               {user.staffCode || user.id}
             </span>
             <span>•</span>
-            <span className="truncate">{user.name}</span>
-            <span>•</span>
             <span className="text-[#00d084] font-semibold">
               {user.groups.join(", ")}
             </span>
           </div>
         </div>
 
-        <form action={logoutAction} className="shrink-0">
-          <button
-            type="submit"
-            aria-label="Sign Out"
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#1a3154] hover:bg-[#23416e] text-xs font-medium text-sky-100 transition cursor-pointer"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Sign Out</span>
-          </button>
-        </form>
+        <div className="flex items-center gap-1.5 shrink-0">
+          {topBarShortcuts.map((item) => {
+            const Icon = item.icon;
+            const active =
+              activePath === item.href ||
+              activePath.startsWith(item.href + "/");
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                aria-label={item.label}
+                title={item.label}
+                className={`inline-flex items-center justify-center w-9 h-9 rounded-lg transition ${
+                  active
+                    ? "bg-[#046bd2] text-white"
+                    : "bg-[#1a3154] text-sky-100 hover:bg-[#23416e]"
+                }`}
+              >
+                <Icon className="w-4 h-4" />
+              </Link>
+            );
+          })}
+
+          <form action={logoutAction}>
+            <button
+              type="submit"
+              aria-label="Sign Out"
+              title="Sign Out"
+              className="inline-flex items-center justify-center w-9 h-9 sm:w-auto sm:px-2.5 gap-1.5 rounded-lg bg-[#1a3154] hover:bg-[#23416e] text-xs font-medium text-sky-100 transition cursor-pointer"
+            >
+              <LogOut className="w-4 h-4" />
+              <span className="hidden sm:inline">Sign Out</span>
+            </button>
+          </form>
+        </div>
       </header>
 
       {/* Main Content Area (padded at bottom on mobile/tablet so bottom nav never overlaps) */}
@@ -202,14 +243,14 @@ export function AppShell({
         </div>
       </main>
 
-      {/* Mobile & Tablet Instagram-Style Bottom Navigation Bar (below lg) */}
+      {/* Mobile & Tablet Clean 5-Tab Instagram-Style Bottom Navigation Bar (below lg) */}
       <nav
         aria-label="Mobile Navigation"
         className="lg:hidden fixed bottom-0 inset-x-0 z-50 bg-white/95 backdrop-blur-md border-t border-slate-200/90 shadow-[0_-4px_20px_rgba(15,23,42,0.06)]"
         style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
       >
-        <div className="flex items-stretch justify-around max-w-2xl mx-auto h-[68px] px-1.5">
-          {visibleNav.map((item) => {
+        <div className="flex items-stretch justify-around max-w-xl mx-auto h-[68px] px-2">
+          {bottomNavItems.map((item) => {
             const Icon = item.icon;
             const active =
               activePath === item.href ||
@@ -225,13 +266,13 @@ export function AppShell({
                 }`}
               >
                 <span
-                  className={`flex items-center justify-center w-9 h-7 rounded-full transition ${
+                  className={`flex items-center justify-center w-10 h-7 rounded-full transition ${
                     active ? "bg-indigo-50" : ""
                   }`}
                 >
-                  <Icon className="w-[19px] h-[19px] shrink-0" />
+                  <Icon className="w-5 h-5 shrink-0" />
                 </span>
-                <span className="text-[11px] font-semibold truncate max-w-full leading-none">
+                <span className="text-[11px] font-semibold leading-none">
                   {item.shortLabel}
                 </span>
               </Link>

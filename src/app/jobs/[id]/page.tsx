@@ -5,9 +5,11 @@ import { getDb } from "@/db";
 import { ensureSeeded } from "@/db/seed";
 import {
   cleaners,
+  integrationSettings,
   jobDispatchRequests,
   jobs,
   leads,
+  paymentLinks,
   payments,
   users,
 } from "@/db/schema";
@@ -25,6 +27,7 @@ import {
   directDeleteRecordAction,
   requestDeletionAction,
 } from "@/actions/deletions";
+import { createPaymentLinkAction } from "@/actions/integrations";
 import {
   formatCurrency,
   formatDateTime,
@@ -64,22 +67,41 @@ export default async function JobDetailPage({
   const job = (await db.select().from(jobs).where(eq(jobs.id, id)).limit(1))[0];
   if (!job) notFound();
 
-  const [leadRows, allCleaners, jobPayments, allUsers, dispatchRequests] =
-    await Promise.all([
-      db.select().from(leads).where(eq(leads.id, job.leadId)).limit(1),
-      db.select().from(cleaners).where(eq(cleaners.isActive, true)),
-      db
-        .select()
-        .from(payments)
-        .where(eq(payments.jobId, job.id))
-        .orderBy(desc(payments.recordedAt)),
-      db.select().from(users),
-      db
-        .select()
-        .from(jobDispatchRequests)
-        .where(eq(jobDispatchRequests.jobId, job.id))
-        .orderBy(desc(jobDispatchRequests.createdAt)),
-    ]);
+  const [
+    leadRows,
+    allCleaners,
+    jobPayments,
+    allUsers,
+    dispatchRequests,
+    jobPaymentLinks,
+    integrationRows,
+  ] = await Promise.all([
+    db.select().from(leads).where(eq(leads.id, job.leadId)).limit(1),
+    db.select().from(cleaners).where(eq(cleaners.isActive, true)),
+    db
+      .select()
+      .from(payments)
+      .where(eq(payments.jobId, job.id))
+      .orderBy(desc(payments.recordedAt)),
+    db.select().from(users),
+    db
+      .select()
+      .from(jobDispatchRequests)
+      .where(eq(jobDispatchRequests.jobId, job.id))
+      .orderBy(desc(jobDispatchRequests.createdAt)),
+    db
+      .select()
+      .from(paymentLinks)
+      .where(eq(paymentLinks.jobId, job.id))
+      .orderBy(desc(paymentLinks.createdAt)),
+    db.select().from(integrationSettings).limit(1),
+  ]);
+
+  const paymentCfg = integrationRows[0];
+  const paymentLinksEnabled = Boolean(
+    paymentCfg?.paymentProviderApproved &&
+      paymentCfg.paymentProvider !== "NONE"
+  );
 
   const lead = leadRows[0];
   const userMap = new Map(allUsers.map((u) => [u.id, u.name]));
@@ -455,12 +477,12 @@ export default async function JobDetailPage({
                     {job.cleanerId && (
                       <form
                         action={logCleanerNotificationAction}
-                        className="flex items-center gap-2"
+                        className="w-full sm:w-auto flex flex-col sm:flex-row sm:items-center gap-2"
                       >
                         <input type="hidden" name="jobId" value={job.id} />
                         <select
                           name="channel"
-                          className="px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                          className="w-full sm:w-auto px-2.5 py-2 text-xs border border-slate-300 rounded-lg bg-white"
                         >
                           <option value="WhatsApp">WhatsApp</option>
                           <option value="SMS">SMS</option>
@@ -468,7 +490,7 @@ export default async function JobDetailPage({
                         </select>
                         <button
                           type="submit"
-                          className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold rounded-lg cursor-pointer"
+                          className="w-full sm:w-auto px-3 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold rounded-lg cursor-pointer"
                         >
                           Log Cleaner Notified
                         </button>
@@ -564,6 +586,60 @@ export default async function JobDetailPage({
                 </span>
               </div>
             </div>
+
+            {/* Balance Payment Link Generator (when approved provider is active) */}
+            {paymentLinksEnabled && balanceRemaining > 0 && canFinance && (
+              <div className="pt-3 border-t border-slate-100 space-y-2">
+                <div className="text-xs font-bold text-slate-800">
+                  Send Balance Payment Link ({paymentCfg?.paymentProvider})
+                </div>
+                <form action={createPaymentLinkAction} className="space-y-2">
+                  <input type="hidden" name="jobId" value={job.id} />
+                  <input type="hidden" name="leadId" value={job.leadId} />
+                  <input type="hidden" name="purpose" value="BALANCE" />
+                  <input
+                    type="hidden"
+                    name="amount"
+                    value={balanceRemaining.toFixed(2)}
+                  />
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-slate-700">
+                    <label className="inline-flex items-center gap-1.5">
+                      <input
+                        type="checkbox"
+                        name="sendToCustomer"
+                        defaultChecked
+                      />
+                      Send via
+                    </label>
+                    <select
+                      name="sendChannel"
+                      className="px-2 py-1 text-xs border border-slate-300 rounded bg-white"
+                    >
+                      <option value="WHATSAPP">WhatsApp</option>
+                      <option value="SMS">SMS</option>
+                    </select>
+                  </div>
+                  <button
+                    type="submit"
+                    className="w-full py-2 bg-[#046bd2] hover:bg-[#045cb4] text-white text-xs font-semibold rounded-lg cursor-pointer"
+                  >
+                    Generate Link ({formatCurrency(balanceRemaining)})
+                  </button>
+                </form>
+                {jobPaymentLinks.map((pl) => (
+                  <div
+                    key={pl.id}
+                    className="p-2 rounded bg-indigo-50/60 border border-indigo-100 text-[11px] break-all"
+                  >
+                    <div className="flex justify-between font-semibold">
+                      <span className="font-mono text-[#046bd2]">{pl.id}</span>
+                      <span>{pl.status}</span>
+                    </div>
+                    <div className="text-slate-600 mt-0.5">{pl.url}</div>
+                  </div>
+                ))}
+              </div>
+            )}
 
             <div className="pt-3 border-t border-slate-100 space-y-2">
               <div className="text-xs font-semibold text-slate-700 flex items-center gap-1">

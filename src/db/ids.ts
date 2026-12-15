@@ -18,7 +18,8 @@ export type SequenceKey =
   | "SERVICE_TYPE"
   | "COMMISSION"
   | "NOTIFICATION"
-  | "DELETION_REQ";
+  | "DELETION_REQ"
+  | "PAYMENT_LINK";
 
 const DEFAULTS: Record<SequenceKey, { prefix: string; padLength: number }> = {
   USER: { prefix: "USR-", padLength: 3 },
@@ -37,6 +38,7 @@ const DEFAULTS: Record<SequenceKey, { prefix: string; padLength: number }> = {
   COMMISSION: { prefix: "COM-", padLength: 3 },
   NOTIFICATION: { prefix: "NTF-", padLength: 4 },
   DELETION_REQ: { prefix: "DEL-", padLength: 3 },
+  PAYMENT_LINK: { prefix: "PLK-", padLength: 3 },
 };
 
 export async function nextRecordId(

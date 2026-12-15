@@ -78,9 +78,9 @@ export default async function JobsPage() {
                 return (
                   <div
                     key={req.id}
-                    className="bg-white border border-indigo-200 rounded-lg p-4 flex flex-wrap items-center justify-between gap-4"
+                    className="bg-white border border-indigo-200 rounded-xl p-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3"
                   >
-                    <div>
+                    <div className="min-w-0">
                       <div className="text-sm font-bold text-slate-900">
                         <span className="font-mono text-indigo-700 mr-2">
                           {req.id}
@@ -93,7 +93,7 @@ export default async function JobsPage() {
                         </Link>{" "}
                         — {lead?.customerName} ({job?.serviceType})
                       </div>
-                      <div className="text-xs text-slate-600 mt-0.5">
+                      <div className="text-xs text-slate-600 mt-0.5 break-words">
                         Requested by{" "}
                         <strong>{userMap.get(req.requestedById)}</strong> •{" "}
                         {formatDateTime(req.createdAt)}
@@ -101,10 +101,10 @@ export default async function JobsPage() {
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="w-full lg:w-auto flex flex-col sm:flex-row sm:items-center gap-2 min-w-0">
                       <form
                         action={sendJobOfferToCleanerAction}
-                        className="flex items-center gap-2"
+                        className="w-full sm:w-auto flex flex-col sm:flex-row sm:items-center gap-2 min-w-0"
                       >
                         <input type="hidden" name="jobId" value={req.jobId} />
                         <input type="hidden" name="requestId" value={req.id} />
@@ -112,7 +112,7 @@ export default async function JobsPage() {
                           name="cleanerId"
                           required
                           defaultValue={req.preferredCleanerId || ""}
-                          className="px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                          className="w-full sm:max-w-[260px] min-w-0 px-2.5 py-2 text-xs border border-slate-300 rounded-lg bg-white"
                         >
                           <option value="">Select Cleaner...</option>
                           {activeCleaners.map((c) => (
@@ -123,18 +123,21 @@ export default async function JobsPage() {
                         </select>
                         <button
                           type="submit"
-                          className="inline-flex items-center gap-1 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold rounded-lg cursor-pointer"
+                          className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-[#046bd2] hover:bg-[#045cb4] text-white text-xs font-semibold rounded-lg shrink-0 cursor-pointer"
                         >
                           <Send className="w-3.5 h-3.5" />
                           Send Job to Cleaner
                         </button>
                       </form>
 
-                      <form action={rejectDispatchRequestAction}>
+                      <form
+                        action={rejectDispatchRequestAction}
+                        className="w-full sm:w-auto"
+                      >
                         <input type="hidden" name="requestId" value={req.id} />
                         <button
                           type="submit"
-                          className="px-2.5 py-1.5 bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-semibold rounded-lg cursor-pointer"
+                          className="w-full sm:w-auto px-3 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-semibold rounded-lg cursor-pointer"
                         >
                           Dismiss
                         </button>

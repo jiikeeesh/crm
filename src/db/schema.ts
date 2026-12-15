@@ -196,8 +196,8 @@ export const jobDispatchRequests = sqliteTable("job_dispatch_requests", {
 
 export const serviceTypes = sqliteTable("service_types", {
   id: text("id").primaryKey(), // SVC-001
+  category: text("category").notNull().default("End of Lease & Residential"),
   name: text("name").notNull().unique(),
-  defaultPrice: real("default_price").notNull().default(0),
   description: text("description"),
   isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
   createdAt: text("created_at").notNull(),
@@ -274,6 +274,48 @@ export const deletionRequests = sqliteTable("deletion_requests", {
   reviewedById: text("reviewed_by_id").references(() => users.id),
   reviewedAt: text("reviewed_at"),
   createdAt: text("created_at").notNull(),
+});
+
+export const integrationSettings = sqliteTable("integration_settings", {
+  id: text("id").primaryKey(), // DEFAULT
+  messagingProvider: text("messaging_provider").notNull().default("NONE"),
+  // NONE | TWILIO | WHATSAPP_CLOUD | WEBHOOK
+  messagingFrom: text("messaging_from"), // Twilio phone or Meta Phone Number ID
+  messagingWebhookUrl: text("messaging_webhook_url"),
+  notifyCustomerBooking: integer("notify_customer_booking", { mode: "boolean" })
+    .notNull()
+    .default(true),
+  notifyCleanerDispatch: integer("notify_cleaner_dispatch", { mode: "boolean" })
+    .notNull()
+    .default(true),
+  paymentProvider: text("payment_provider").notNull().default("PAYID_MANUAL"),
+  // NONE | STRIPE | SQUARE | PAYID_MANUAL | CUSTOM_LINK
+  paymentProviderApproved: integer("payment_provider_approved", {
+    mode: "boolean",
+  })
+    .notNull()
+    .default(true),
+  paymentLinkBaseUrl: text("payment_link_base_url"),
+  payIdIdentifier: text("pay_id_identifier"),
+  updatedById: text("updated_by_id").references(() => users.id),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export const paymentLinks = sqliteTable("payment_links", {
+  id: text("id").primaryKey(), // PLK-001
+  leadId: text("lead_id").references(() => leads.id, { onDelete: "cascade" }),
+  jobId: text("job_id").references(() => jobs.id, { onDelete: "cascade" }),
+  purpose: text("purpose").notNull(), // DEPOSIT | BALANCE
+  provider: text("provider").notNull(),
+  amount: real("amount").notNull(),
+  url: text("url").notNull(),
+  providerTransactionId: text("provider_transaction_id"),
+  status: text("status").notNull().default("PENDING"), // PENDING | PAID | EXPIRED
+  createdById: text("created_by_id")
+    .notNull()
+    .references(() => users.id),
+  createdAt: text("created_at").notNull(),
+  paidAt: text("paid_at"),
 });
 
 export const auditLogs = sqliteTable("audit_logs", {

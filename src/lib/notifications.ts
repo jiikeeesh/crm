@@ -1,7 +1,7 @@
-import { inArray } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import type { Database } from "@/db";
 import { nextRecordId } from "@/db/ids";
-import { notifications, userGroups } from "@/db/schema";
+import { integrationSettings, notifications, userGroups } from "@/db/schema";
 
 export type NotificationChannel =
   | "IN_APP"
@@ -27,105 +27,162 @@ export async function sendNotification(
   const channel = params.channel ?? "IN_APP";
   const now = new Date().toISOString();
 
+  // Load admin-configured messaging settings
+  const cfg = (
+    await db
+      .select()
+      .from(integrationSettings)
+      .where(eq(integrationSettings.id, "DEFAULT"))
+      .limit(1)
+  )[0];
+
   let status: "SENT" | "QUEUED" | "FAILED" = "SENT";
   let providerResponse: string | null = null;
 
-  // Optional outbound webhook (Zapier / Make / n8n / custom WhatsApp bridge)
-  const webhookUrl = process.env.NOTIFICATION_WEBHOOK_URL;
-  if (channel !== "IN_APP" && webhookUrl) {
-    try {
-      const res = await fetch(webhookUrl, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          id,
-          channel,
-          recipientContact: params.recipientContact,
-          eventType: params.eventType,
-          title: params.title,
-          message: params.message,
-          entityType: params.entityType,
-          entityId: params.entityId,
-          createdAt: now,
-        }),
-      });
-      status = res.ok ? "SENT" : "FAILED";
-      providerResponse = `Webhook HTTP ${res.status}`;
-    } catch (err) {
-      status = "FAILED";
-      providerResponse = err instanceof Error ? err.message : "Webhook error";
-    }
-  } else if (
-    channel === "EMAIL" &&
-    process.env.RESEND_API_KEY &&
-    params.recipientContact
-  ) {
-    try {
-      const res = await fetch("https://api.resend.com/emails", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          from:
-            process.env.EMAIL_FROM || "Squeakykleaners CRM <onboarding@resend.dev>",
-          to: [params.recipientContact],
-          subject: params.title,
-          text: params.message,
-        }),
-      });
-      status = res.ok ? "SENT" : "FAILED";
-      providerResponse = `Resend HTTP ${res.status}`;
-    } catch (err) {
-      status = "FAILED";
-      providerResponse = err instanceof Error ? err.message : "Resend error";
-    }
-  } else if (
-    (channel === "SMS" || channel === "WHATSAPP") &&
-    process.env.TWILIO_ACCOUNT_SID &&
-    process.env.TWILIO_AUTH_TOKEN &&
-    process.env.TWILIO_FROM_NUMBER &&
-    params.recipientContact
-  ) {
-    try {
-      const sid = process.env.TWILIO_ACCOUNT_SID;
-      const auth = btoa(`${sid}:${process.env.TWILIO_AUTH_TOKEN}`);
-      const to =
-        channel === "WHATSAPP"
-          ? `whatsapp:${params.recipientContact}`
-          : params.recipientContact;
-      const from =
-        channel === "WHATSAPP"
-          ? `whatsapp:${process.env.TWILIO_FROM_NUMBER}`
-          : process.env.TWILIO_FROM_NUMBER;
+  const isBookingEvent = params.eventType === "BOOKING_CONFIRMED";
+  const isCleanerEvent = params.eventType === "CLEANER_JOB_OFFER";
 
-      const body = new URLSearchParams({
-        To: to,
-        From: from,
-        Body: `${params.title}\n${params.message}`,
-      });
-      const res = await fetch(
-        `https://api.twilio.com/2010-04-01/Accounts/${sid}/Messages.json`,
-        {
-          method: "POST",
-          headers: {
-            Authorization: `Basic ${auth}`,
-            "Content-Type": "application/x-www-form-urlencoded",
-          },
-          body: body.toString(),
+  if (channel !== "IN_APP") {
+    if (isBookingEvent && cfg && !cfg.notifyCustomerBooking) {
+      status = "QUEUED";
+      providerResponse = "Customer booking outbound notifications paused in Admin → Integrations";
+    } else if (isCleanerEvent && cfg && !cfg.notifyCleanerDispatch) {
+      status = "QUEUED";
+      providerResponse = "Cleaner dispatch outbound notifications paused in Admin → Integrations";
+    } else {
+      const provider = cfg?.messagingProvider || "NONE";
+      const webhookUrl =
+        cfg?.messagingWebhookUrl || process.env.NOTIFICATION_WEBHOOK_URL;
+      const fromId = cfg?.messagingFrom || process.env.TWILIO_FROM_NUMBER;
+
+      if (
+        (provider === "WEBHOOK" || (!cfg && webhookUrl)) &&
+        webhookUrl
+      ) {
+        try {
+          const res = await fetch(webhookUrl, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              id,
+              channel,
+              recipientContact: params.recipientContact,
+              eventType: params.eventType,
+              title: params.title,
+              message: params.message,
+              entityType: params.entityType,
+              entityId: params.entityId,
+              createdAt: now,
+            }),
+          });
+          status = res.ok ? "SENT" : "FAILED";
+          providerResponse = `Webhook HTTP ${res.status}`;
+        } catch (err) {
+          status = "FAILED";
+          providerResponse = err instanceof Error ? err.message : "Webhook error";
         }
-      );
-      status = res.ok ? "SENT" : "FAILED";
-      providerResponse = `Twilio HTTP ${res.status}`;
-    } catch (err) {
-      status = "FAILED";
-      providerResponse = err instanceof Error ? err.message : "Twilio error";
+      } else if (
+        provider === "WHATSAPP_CLOUD" &&
+        process.env.WHATSAPP_ACCESS_TOKEN &&
+        fromId &&
+        params.recipientContact
+      ) {
+        try {
+          const cleanPhone = params.recipientContact.replace(/[^0-9]/g, "");
+          const res = await fetch(
+            `https://graph.facebook.com/v21.0/${fromId}/messages`,
+            {
+              method: "POST",
+              headers: {
+                Authorization: `Bearer ${process.env.WHATSAPP_ACCESS_TOKEN}`,
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify({
+                messaging_product: "whatsapp",
+                to: cleanPhone,
+                type: "text",
+                text: { body: `${params.title}\n${params.message}` },
+              }),
+            }
+          );
+          status = res.ok ? "SENT" : "FAILED";
+          providerResponse = `WhatsApp Cloud HTTP ${res.status}`;
+        } catch (err) {
+          status = "FAILED";
+          providerResponse =
+            err instanceof Error ? err.message : "WhatsApp Cloud error";
+        }
+      } else if (
+        (provider === "TWILIO" || channel === "SMS" || channel === "WHATSAPP") &&
+        process.env.TWILIO_ACCOUNT_SID &&
+        process.env.TWILIO_AUTH_TOKEN &&
+        fromId &&
+        params.recipientContact
+      ) {
+        try {
+          const sid = process.env.TWILIO_ACCOUNT_SID;
+          const auth = btoa(`${sid}:${process.env.TWILIO_AUTH_TOKEN}`);
+          const to =
+            channel === "WHATSAPP"
+              ? `whatsapp:${params.recipientContact}`
+              : params.recipientContact;
+          const from =
+            channel === "WHATSAPP" ? `whatsapp:${fromId}` : fromId;
+
+          const body = new URLSearchParams({
+            To: to,
+            From: from,
+            Body: `${params.title}\n${params.message}`,
+          });
+          const res = await fetch(
+            `https://api.twilio.com/2010-04-01/Accounts/${sid}/Messages.json`,
+            {
+              method: "POST",
+              headers: {
+                Authorization: `Basic ${auth}`,
+                "Content-Type": "application/x-www-form-urlencoded",
+              },
+              body: body.toString(),
+            }
+          );
+          status = res.ok ? "SENT" : "FAILED";
+          providerResponse = `Twilio HTTP ${res.status}`;
+        } catch (err) {
+          status = "FAILED";
+          providerResponse = err instanceof Error ? err.message : "Twilio error";
+        }
+      } else if (
+        channel === "EMAIL" &&
+        process.env.RESEND_API_KEY &&
+        params.recipientContact
+      ) {
+        try {
+          const res = await fetch("https://api.resend.com/emails", {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              from:
+                process.env.EMAIL_FROM ||
+                "Squeaky Kleaners CRM <onboarding@resend.dev>",
+              to: [params.recipientContact],
+              subject: params.title,
+              text: params.message,
+            }),
+          });
+          status = res.ok ? "SENT" : "FAILED";
+          providerResponse = `Resend HTTP ${res.status}`;
+        } catch (err) {
+          status = "FAILED";
+          providerResponse = err instanceof Error ? err.message : "Resend error";
+        }
+      } else {
+        status = "QUEUED";
+        providerResponse = `Queued (${provider}) — add provider secret in Cloudflare Workers to send live`;
+      }
     }
-  } else if (channel !== "IN_APP") {
-    status = "QUEUED";
-    providerResponse =
-      "Queued in-app (set NOTIFICATION_WEBHOOK_URL, RESEND_API_KEY, or TWILIO_* env vars for live outbound delivery)";
   }
 
   await db.insert(notifications).values({

@@ -3,7 +3,14 @@ import { notFound } from "next/navigation";
 import { desc, eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { ensureSeeded } from "@/db/seed";
-import { jobs, leadActivities, leads, users } from "@/db/schema";
+import {
+  integrationSettings,
+  jobs,
+  leadActivities,
+  leads,
+  paymentLinks,
+  users,
+} from "@/db/schema";
 import { requirePagePermission } from "@/lib/auth";
 import { hasPermission } from "@/lib/rbac";
 import { AppShell } from "@/components/AppShell";
@@ -18,6 +25,7 @@ import {
   directDeleteRecordAction,
   requestDeletionAction,
 } from "@/actions/deletions";
+import { createPaymentLinkAction } from "@/actions/integrations";
 import {
   DEPOSIT_STATUS_COLORS,
   formatCurrency,
@@ -42,7 +50,14 @@ export default async function LeadDetailPage({
   const db = await getDb();
   await ensureSeeded(db);
 
-  const [leadRows, activities, allUsers, linkedJobs] = await Promise.all([
+  const [
+    leadRows,
+    activities,
+    allUsers,
+    linkedJobs,
+    leadPaymentLinks,
+    integrationRows,
+  ] = await Promise.all([
     db.select().from(leads).where(eq(leads.id, id)).limit(1),
     db
       .select()
@@ -51,7 +66,19 @@ export default async function LeadDetailPage({
       .orderBy(desc(leadActivities.createdAt)),
     db.select().from(users),
     db.select().from(jobs).where(eq(jobs.leadId, id)).limit(1),
+    db
+      .select()
+      .from(paymentLinks)
+      .where(eq(paymentLinks.leadId, id))
+      .orderBy(desc(paymentLinks.createdAt)),
+    db.select().from(integrationSettings).limit(1),
   ]);
+
+  const paymentCfg = integrationRows[0];
+  const paymentLinksEnabled = Boolean(
+    paymentCfg?.paymentProviderApproved &&
+      paymentCfg.paymentProvider !== "NONE"
+  );
 
   const lead = leadRows[0];
   if (!lead) notFound();
@@ -401,6 +428,65 @@ export default async function LeadDetailPage({
                 </div>
               ) : (
                 <>
+                  {/* Optional: Generate $100 Deposit Payment Link & Send via SMS/WhatsApp */}
+                  {paymentLinksEnabled && (
+                    <div className="p-4 rounded-lg bg-indigo-50/70 border border-indigo-200 space-y-2.5">
+                      <div className="text-xs font-bold text-indigo-950">
+                        Generate $100 Deposit Link ({paymentCfg?.paymentProvider})
+                      </div>
+                      <form action={createPaymentLinkAction} className="space-y-2">
+                        <input type="hidden" name="leadId" value={lead.id} />
+                        <input type="hidden" name="purpose" value="DEPOSIT" />
+                        <input type="hidden" name="amount" value="100" />
+                        <div className="flex flex-wrap items-center gap-3 text-xs text-slate-700">
+                          <label className="inline-flex items-center gap-1.5">
+                            <input
+                              type="checkbox"
+                              name="sendToCustomer"
+                              defaultChecked
+                            />
+                            Send to customer via
+                          </label>
+                          <select
+                            name="sendChannel"
+                            className="px-2 py-1 text-xs border border-slate-300 rounded bg-white"
+                          >
+                            <option value="WHATSAPP">WhatsApp</option>
+                            <option value="SMS">SMS</option>
+                          </select>
+                        </div>
+                        <button
+                          type="submit"
+                          className="w-full py-2 bg-[#046bd2] hover:bg-[#045cb4] text-white text-xs font-semibold rounded-lg cursor-pointer"
+                        >
+                          Generate & Send $100 Payment Link
+                        </button>
+                      </form>
+                      {leadPaymentLinks.length > 0 && (
+                        <div className="space-y-1.5 pt-1">
+                          {leadPaymentLinks.map((pl) => (
+                            <div
+                              key={pl.id}
+                              className="p-2 rounded bg-white border border-indigo-100 text-[11px] break-all"
+                            >
+                              <div className="flex justify-between font-semibold">
+                                <span className="font-mono text-[#046bd2]">
+                                  {pl.id} ({pl.provider})
+                                </span>
+                                <span className="text-emerald-700">
+                                  {pl.status}
+                                </span>
+                              </div>
+                              <div className="text-slate-600 mt-0.5">
+                                {pl.url}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   {/* Step 1: Rep submits deposit proof */}
                   <form
                     action={submitDepositAction}

@@ -44,6 +44,8 @@
   input:not([type="checkbox"]):not([type="radio"]),
   select,
   textarea {
+    max-width: 100%;
+    min-width: 0;
     transition: border-color 150ms ease, box-shadow 150ms ease;
   }
 

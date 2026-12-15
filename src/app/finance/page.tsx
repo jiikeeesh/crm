@@ -133,17 +133,17 @@ export default async function FinancePage() {
                     {canReconcile && (
                       <form
                         action={verifyCashHandoverAction}
-                        className="flex flex-wrap items-center gap-2"
+                        className="w-full sm:w-auto flex flex-col sm:flex-row sm:items-center gap-2"
                       >
                         <input type="hidden" name="paymentId" value={p.id} />
                         <input
                           name="handoverNote"
                           placeholder="Handover receipt / note"
-                          className="px-3 py-1.5 text-xs border border-slate-300 rounded-lg"
+                          className="w-full sm:w-48 px-3 py-2 text-xs border border-slate-300 rounded-lg"
                         />
                         <button
                           type="submit"
-                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold rounded-lg cursor-pointer"
+                          className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold rounded-lg shrink-0 cursor-pointer"
                         >
                           <CheckCircle2 className="w-3.5 h-3.5" />
                           Verify Daily Handover

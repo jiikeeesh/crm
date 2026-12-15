@@ -1,0 +1,1 @@
+ALTER TABLE `service_types` ADD `category` text DEFAULT 'End of Lease & Residential' NOT NULL;

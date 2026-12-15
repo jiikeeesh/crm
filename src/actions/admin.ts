@@ -253,8 +253,10 @@ export async function createServiceTypeAction(formData: FormData) {
   const actor = await requirePermission("admin:manage");
   const db = await getDb();
 
+  const category =
+    String(formData.get("category") || "").trim() ||
+    "End of Lease & Residential";
   const name = String(formData.get("name") || "").trim();
-  const defaultPrice = Number(formData.get("defaultPrice") || 0);
   const description = String(formData.get("description") || "").trim() || null;
 
   if (!name) {
@@ -266,8 +268,8 @@ export async function createServiceTypeAction(formData: FormData) {
 
   await db.insert(serviceTypes).values({
     id,
+    category,
     name,
-    defaultPrice: Number.isFinite(defaultPrice) && defaultPrice >= 0 ? defaultPrice : 0,
     description,
     isActive: true,
     createdAt: now,
@@ -278,7 +280,7 @@ export async function createServiceTypeAction(formData: FormData) {
     action: "SERVICE_TYPE_CREATED",
     entityType: "GROUP",
     entityId: id,
-    details: { name, defaultPrice, description },
+    details: { category, name, description },
   });
 
   revalidatePath("/admin");

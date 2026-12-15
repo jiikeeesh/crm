@@ -13,12 +13,18 @@ import {
   isOverdue,
   LEAD_STATUS_COLORS,
 } from "@/lib/format";
-import { AlertTriangle, Plus, Clock, ArrowLeftRight } from "lucide-react";
+import { AlertTriangle, Plus, Clock, ArrowLeftRight, Layers } from "lucide-react";
+import { SERVICE_CATEGORIES } from "@/lib/services";
 
 export default async function LeadsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; error?: string }>;
+  searchParams: Promise<{
+    status?: string;
+    category?: string;
+    service?: string;
+    error?: string;
+  }>;
 }) {
   const user = await requirePagePermission("leads:read");
   const sp = await searchParams;
@@ -41,13 +47,67 @@ export default async function LeadsPage({
     ]);
 
   const leadMap = new Map(allLeads.map((l) => [l.id, l]));
-
   const userMap = new Map(allUsers.map((u) => [u.id, u.name]));
+  const serviceCategoryMap = new Map(
+    activeServiceTypes.map((st) => [st.name, st.category])
+  );
+
+  const categories = Array.from(
+    new Set([
+      ...SERVICE_CATEGORIES,
+      ...activeServiceTypes.map((st) => st.category),
+    ])
+  );
+
+  const categoryFilter = sp.category || "ALL";
+  const serviceFilter = sp.service || "ALL";
   const statusFilter = sp.status || "ALL";
+
+  const getLeadCategory = (serviceType: string) =>
+    serviceCategoryMap.get(serviceType) || "End of Lease & Residential";
+
+  const categoryLeads =
+    categoryFilter === "ALL"
+      ? allLeads
+      : allLeads.filter((l) => getLeadCategory(l.serviceType) === categoryFilter);
+
+  const serviceLeads =
+    serviceFilter === "ALL"
+      ? categoryLeads
+      : categoryLeads.filter((l) => l.serviceType === serviceFilter);
+
   const filteredLeads =
     statusFilter === "ALL"
-      ? allLeads
-      : allLeads.filter((l) => l.status === statusFilter);
+      ? serviceLeads
+      : serviceLeads.filter((l) => l.status === statusFilter);
+
+  const servicesInSelectedCategory =
+    categoryFilter === "ALL"
+      ? []
+      : activeServiceTypes.filter((st) => st.category === categoryFilter);
+
+  const buildLeadsHref = (overrides: {
+    category?: string;
+    service?: string;
+    status?: string;
+  }) => {
+    const nextCat = overrides.category ?? categoryFilter;
+    const nextSvc = overrides.service ?? serviceFilter;
+    const nextSt = overrides.status ?? statusFilter;
+    const qs = new URLSearchParams();
+    if (nextCat !== "ALL") qs.set("category", nextCat);
+    if (nextSvc !== "ALL") qs.set("service", nextSvc);
+    if (nextSt !== "ALL") qs.set("status", nextSt);
+    const q = qs.toString();
+    return q ? `/leads?${q}` : "/leads";
+  };
+
+  const defaultCreateService =
+    serviceFilter !== "ALL"
+      ? serviceFilter
+      : servicesInSelectedCategory[0]?.name ||
+        activeServiceTypes[0]?.name ||
+        "End of Lease Cleaning";
 
   const statuses = [
     "ALL",
@@ -181,18 +241,117 @@ export default async function LeadsPage({
           </div>
         </div>
 
+        {/* Squeaky Kleaners Service Lead Sections */}
+        <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-xs space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-slate-500">
+              <Layers className="w-4 h-4 text-[#046bd2]" />
+              Service Lead Sections (squeakykleaners.com.au)
+            </div>
+            {categoryFilter !== "ALL" && (
+              <Link
+                href="/leads"
+                className="text-xs font-semibold text-[#046bd2] hover:underline"
+              >
+                View All Sections
+              </Link>
+            )}
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+            <Link
+              href={buildLeadsHref({ category: "ALL", service: "ALL" })}
+              className={`p-3 rounded-xl border text-left transition ${
+                categoryFilter === "ALL"
+                  ? "bg-[#046bd2] text-white border-[#046bd2] shadow-sm"
+                  : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-indigo-50/60"
+              }`}
+            >
+              <div className="text-xs font-bold leading-snug">All Services</div>
+              <div
+                className={`text-[11px] mt-1 font-medium ${
+                  categoryFilter === "ALL" ? "text-sky-100" : "text-slate-500"
+                }`}
+              >
+                {allLeads.length} lead(s)
+              </div>
+            </Link>
+
+            {categories.map((cat) => {
+              const count = allLeads.filter(
+                (l) => getLeadCategory(l.serviceType) === cat
+              ).length;
+              const active = categoryFilter === cat;
+              return (
+                <Link
+                  key={cat}
+                  href={buildLeadsHref({ category: cat, service: "ALL" })}
+                  className={`p-3 rounded-xl border text-left transition ${
+                    active
+                      ? "bg-[#046bd2] text-white border-[#046bd2] shadow-sm"
+                      : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-indigo-50/60"
+                  }`}
+                >
+                  <div className="text-xs font-bold leading-snug">{cat}</div>
+                  <div
+                    className={`text-[11px] mt-1 font-medium ${
+                      active ? "text-sky-100" : "text-slate-500"
+                    }`}
+                  >
+                    {count} lead(s)
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+
+          {servicesInSelectedCategory.length > 0 && (
+            <div className="pt-3 border-t border-slate-100 flex flex-wrap gap-1.5">
+              <Link
+                href={buildLeadsHref({ service: "ALL" })}
+                className={`px-3 py-1 rounded-full text-xs font-semibold border transition ${
+                  serviceFilter === "ALL"
+                    ? "bg-slate-900 text-white border-slate-900"
+                    : "bg-white text-slate-700 border-slate-200 hover:bg-slate-100"
+                }`}
+              >
+                All in {categoryFilter} ({categoryLeads.length})
+              </Link>
+              {servicesInSelectedCategory.map((st) => {
+                const count = categoryLeads.filter(
+                  (l) => l.serviceType === st.name
+                ).length;
+                const active = serviceFilter === st.name;
+                return (
+                  <Link
+                    key={st.id}
+                    href={buildLeadsHref({ service: st.name })}
+                    className={`px-3 py-1 rounded-full text-xs font-semibold border transition ${
+                      active
+                        ? "bg-[#046bd2] text-white border-[#046bd2]"
+                        : "bg-white text-slate-700 border-slate-200 hover:bg-indigo-50"
+                    }`}
+                  >
+                    {st.name} ({count})
+                  </Link>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
         {/* Status Filter Pills */}
         <div className="flex flex-wrap gap-2">
           {statuses.map((st) => {
             const count =
               st === "ALL"
-                ? allLeads.length
-                : allLeads.filter((l) => l.status === st).length;
+                ? serviceLeads.length
+                : serviceLeads.filter((l) => l.status === st).length;
             const active = statusFilter === st;
             return (
               <Link
                 key={st}
-                href={st === "ALL" ? "/leads" : `/leads?status=${st}`}
+                href={buildLeadsHref({ status: st })}
                 className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition ${
                   active
                     ? "bg-slate-900 text-white border-slate-900"
@@ -276,13 +435,24 @@ export default async function LeadsPage({
               </label>
               <select
                 name="serviceType"
+                defaultValue={defaultCreateService}
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
               >
-                {activeServiceTypes.map((st) => (
-                  <option key={st.id} value={st.name}>
-                    {st.name} ({formatCurrency(st.defaultPrice)})
-                  </option>
-                ))}
+                {categories.map((cat) => {
+                  const items = activeServiceTypes.filter(
+                    (st) => st.category === cat
+                  );
+                  if (items.length === 0) return null;
+                  return (
+                    <optgroup key={cat} label={cat}>
+                      {items.map((st) => (
+                        <option key={st.id} value={st.name}>
+                          {st.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                  );
+                })}
               </select>
             </div>
             <div>
