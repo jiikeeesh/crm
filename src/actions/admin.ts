@@ -39,6 +39,8 @@ export async function createUserAction(formData: FormData) {
   const password = String(formData.get("password") || "").trim();
   const commissionRate = Number(formData.get("commissionRate") || 0.1);
   const groupId = String(formData.get("groupId") || "SALES_REP").trim() as GroupId;
+  const shiftRaw = String(formData.get("shift") || "ANY").trim().toUpperCase();
+  const shift = shiftRaw === "AM" || shiftRaw === "PM" ? shiftRaw : "ANY";
 
   if (!name || !email || password.length < 6) {
     throw new Error("Name, email, and a password (min 6 chars) are required.");
@@ -66,6 +68,7 @@ export async function createUserAction(formData: FormData) {
     name,
     email,
     passwordHash,
+    shift,
     commissionRate: Number.isFinite(commissionRate) ? commissionRate : 0.1,
     isActive: true,
     createdAt: now,
@@ -149,6 +152,7 @@ export async function updateUserAction(formData: FormData) {
     .trim()
     .toLowerCase();
   const commissionRate = Number(formData.get("commissionRate") || 0);
+  const shiftRaw = String(formData.get("shift") || "").trim().toUpperCase();
   const newPassword = String(formData.get("newPassword") || "").trim();
   const isActive = formData.get("isActive") === "on";
   const selectedGroups = formData
@@ -179,6 +183,7 @@ export async function updateUserAction(formData: FormData) {
     email: string;
     username?: string;
     staffCode?: string;
+    shift?: string;
     commissionRate: number;
     isActive: boolean;
     passwordHash?: string;
@@ -187,6 +192,9 @@ export async function updateUserAction(formData: FormData) {
     email,
     ...(username ? { username } : {}),
     ...(staffCode ? { staffCode } : {}),
+    ...(shiftRaw === "AM" || shiftRaw === "PM" || shiftRaw === "ANY"
+      ? { shift: shiftRaw }
+      : {}),
     commissionRate: Number.isFinite(commissionRate) ? commissionRate : existing.commissionRate,
     isActive,
   };

@@ -38,6 +38,7 @@ export const users = sqliteTable("users", {
   email: text("email").notNull().unique(),
   name: text("name").notNull(),
   passwordHash: text("password_hash").notNull(),
+  shift: text("shift").notNull().default("ANY"), // AM | PM | ANY
   commissionRate: real("commission_rate").notNull().default(0.1),
   isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
   createdAt: text("created_at").notNull(),

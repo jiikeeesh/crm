@@ -203,6 +203,7 @@ export async function getCurrentUser(): Promise<AuthUser | null> {
     username: user.username,
     email: user.email,
     name: user.name,
+    shift: (user.shift === "AM" || user.shift === "PM" ? user.shift : "ANY"),
     commissionRate: user.commissionRate,
     groups: groupIds,
     permissions: perms,

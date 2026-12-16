@@ -25,6 +25,10 @@ import {
   DEFAULT_LEAD_SOURCES,
   getLeadSourceBadgeClass,
 } from "@/lib/lead-sources";
+import {
+  getAllowedShiftOptions,
+  getShiftRoutingHint,
+} from "@/lib/shift-handoff";
 
 export default async function LeadsPage({
   searchParams,
@@ -162,6 +166,9 @@ export default async function LeadsPage({
     "LOST",
   ];
 
+  const allowedShiftOptions = getAllowedShiftOptions(user);
+  const shiftRoutingHint = getShiftRoutingHint(user);
+
   return (
     <AppShell user={user} activePath="/leads">
       <div className="space-y-6">
@@ -196,9 +203,7 @@ export default async function LeadsPage({
                 Shift Handoff & Rep Info Exchange (AM / PM Shared Pipeline)
               </h2>
               <p className="text-xs text-slate-500">
-                All Sales Reps share the same role and leads across shifts. Leave
-                quick handoff updates here so the next shift rep can pick up
-                immediately without duplicating records.
+                {shiftRoutingHint}
               </p>
             </div>
           </div>
@@ -222,18 +227,20 @@ export default async function LeadsPage({
               </select>
               <select
                 name="shiftLabel"
-                className="md:col-span-2 px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                required
+                className="md:col-span-3 px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
               >
-                <option value="AM → PM Handoff">AM → PM Handoff</option>
-                <option value="PM → AM Handoff">PM → AM Handoff</option>
-                <option value="Morning Shift">Morning Shift</option>
-                <option value="Evening Shift">Evening Shift</option>
+                {allowedShiftOptions.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
               </select>
               <input
                 name="summary"
                 required
-                placeholder="Share update for next shift rep (e.g. client asked for callback at 5pm)..."
-                className="md:col-span-5 px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                placeholder="Share update for target shift / manager (e.g. client asked for callback at 5pm)..."
+                className="md:col-span-4 px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
               />
               <button
                 type="submit"

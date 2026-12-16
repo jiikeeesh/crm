@@ -238,6 +238,16 @@ export default async function AdminPage({
                     <option value="MANAGER">MANAGER (MGR-XXX)</option>
                     <option value="OWNER">OWNER (OWN-XXX)</option>
                   </select>
+                  <select
+                    name="shift"
+                    defaultValue="ANY"
+                    title="Assigned Shift (for Sales Reps)"
+                    className="px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white"
+                  >
+                    <option value="ANY">Shift: Any / Management</option>
+                    <option value="AM">Shift: AM (Morning Sales)</option>
+                    <option value="PM">Shift: PM (Evening Sales)</option>
+                  </select>
                   <input
                     name="commissionRate"
                     type="number"
@@ -281,6 +291,11 @@ export default async function AdminPage({
                           )}
                           <div className="text-sm font-bold text-slate-900 mt-1">
                             {u.name}
+                            {u.shift && u.shift !== "ANY" && (
+                              <span className="ml-2 px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[10px] font-semibold">
+                                {u.shift} Shift
+                              </span>
+                            )}
                             {!u.isActive && (
                               <span className="ml-2 px-1.5 py-0.5 rounded bg-slate-200 text-slate-600 text-[10px]">
                                 Inactive
@@ -355,14 +370,23 @@ export default async function AdminPage({
                               defaultValue={u.commissionRate}
                               className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
                             />
-                            <input
-                              name="newPassword"
-                              type="password"
-                              minLength={6}
-                              placeholder="New password"
+                            <select
+                              name="shift"
+                              defaultValue={u.shift || "ANY"}
                               className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
-                            />
+                            >
+                              <option value="ANY">Shift: Any</option>
+                              <option value="AM">Shift: AM</option>
+                              <option value="PM">Shift: PM</option>
+                            </select>
                           </div>
+                          <input
+                            name="newPassword"
+                            type="password"
+                            minLength={6}
+                            placeholder="New password (optional)"
+                            className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                          />
                           <div className="flex flex-wrap gap-3">
                             {allGroups.map((g) => (
                               <label
@@ -442,6 +466,11 @@ export default async function AdminPage({
                           <td className="px-4 py-3">
                             <div className="font-medium text-slate-900">
                               {u.name}
+                              {u.shift && u.shift !== "ANY" && (
+                                <span className="ml-2 px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[10px] font-semibold">
+                                  {u.shift} Shift
+                                </span>
+                              )}
                               {!u.isActive && (
                                 <span className="ml-2 px-1.5 py-0.5 rounded bg-slate-200 text-slate-600 text-[10px]">
                                   Inactive
@@ -541,12 +570,21 @@ export default async function AdminPage({
                                     defaultValue={u.commissionRate}
                                     className="px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
                                   />
+                                  <select
+                                    name="shift"
+                                    defaultValue={u.shift || "ANY"}
+                                    className="px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                                  >
+                                    <option value="ANY">Shift: Any</option>
+                                    <option value="AM">Shift: AM (Morning)</option>
+                                    <option value="PM">Shift: PM (Evening)</option>
+                                  </select>
                                   <input
                                     name="newPassword"
                                     type="password"
                                     minLength={6}
                                     placeholder="Reset password (optional)"
-                                    className="px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                                    className="col-span-2 px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
                                   />
                                   <div className="col-span-2 flex items-center justify-between pt-1">
                                     <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700">

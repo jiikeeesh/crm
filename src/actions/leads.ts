@@ -5,11 +5,16 @@ import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { nextRecordId } from "@/db/ids";
-import { jobs, leadActivities, leads, payments, users } from "@/db/schema";
+import { jobs, leadActivities, leads, payments, userGroups, users } from "@/db/schema";
 import { requirePermission } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
 import { syncJobCommissions } from "@/lib/commissions";
 import { notifyManagersAndOwners, sendNotification } from "@/lib/notifications";
+import {
+  getAllowedShiftOptions,
+  isManagerOrOwner,
+  resolveUserShift,
+} from "@/lib/shift-handoff";
 
 const ALLOWED_MANUAL_STATUSES = [
   "NEW",
@@ -188,13 +193,40 @@ export async function addLeadActivityAction(formData: FormData) {
   const leadId = String(formData.get("leadId") || "").trim();
   const type = String(formData.get("type") || "NOTE").trim();
   const summary = String(formData.get("summary") || "").trim();
-  const shiftLabel = String(formData.get("shiftLabel") || "Shared Shift").trim();
+  const requestedShiftLabel = String(formData.get("shiftLabel") || "").trim();
   const nextFollowUpAtRaw = String(formData.get("nextFollowUpAt") || "").trim();
 
   if (!leadId || !summary) {
     throw new Error("Activity summary is required.");
   }
 
+  // Enforce shift handoff routing rules:
+  // - Manager/Owner can freely send to anyone in Sales or Manager/Admin.
+  // - PM Sales Reps can ONLY send to AM Sales or Manager / Admin.
+  // - AM Sales Reps can ONLY send to PM Sales or Manager / Admin.
+  const allowedOptions = getAllowedShiftOptions(actor);
+  const selectedOption =
+    allowedOptions.find((o) => o.value === requestedShiftLabel) ||
+    (!requestedShiftLabel ? allowedOptions[0] : undefined);
+
+  if (!selectedOption) {
+    if (!isManagerOrOwner(actor)) {
+      const actorShift = resolveUserShift(actor);
+      if (actorShift === "PM") {
+        throw new Error(
+          "PM shift sales reps can only send handoffs to the AM shift or to Manager / Admin."
+        );
+      }
+      if (actorShift === "AM") {
+        throw new Error(
+          "AM shift sales reps can only send handoffs to the PM shift or to Manager / Admin."
+        );
+      }
+    }
+    throw new Error("Invalid shift handoff target.");
+  }
+
+  const shiftLabel = selectedOption.value;
   const now = new Date().toISOString();
   const nextFollowUpIso = nextFollowUpAtRaw
     ? new Date(nextFollowUpAtRaw).toISOString()
@@ -228,9 +260,56 @@ export async function addLeadActivityAction(formData: FormData) {
       .where(eq(leads.id, leadId));
   }
 
+  // Notify target recipients in-app
+  const leadLabel = existing ? `${leadId} (${existing.customerName})` : leadId;
+  if (selectedOption.target === "MANAGER_ADMIN") {
+    await notifyManagersAndOwners(db, {
+      eventType: "SHIFT_HANDOFF",
+      title: `Sales Escalation: ${leadLabel}`,
+      message: `${actor.name} (${shiftLabel}): ${summary}`,
+      entityType: "LEAD",
+      entityId: leadId,
+    });
+  } else {
+    const [allUsers, salesGroupRows] = await Promise.all([
+      db.select().from(users),
+      db
+        .select({ userId: userGroups.userId })
+        .from(userGroups)
+        .where(eq(userGroups.groupId, "SALES_REP")),
+    ]);
+    const salesUserIds = new Set(salesGroupRows.map((r) => r.userId));
+    const targetUsers = allUsers.filter((u) => {
+      if (!u.isActive || u.id === actor.id || !salesUserIds.has(u.id)) {
+        return false;
+      }
+      if (selectedOption.target === "ALL_SALES") return true;
+      const uShift = resolveUserShift({
+        shift: u.shift === "AM" || u.shift === "PM" ? u.shift : "ANY",
+        name: u.name,
+      });
+      if (selectedOption.target === "AM_SALES") return uShift === "AM";
+      if (selectedOption.target === "PM_SALES") return uShift === "PM";
+      return false;
+    });
+
+    for (const recipient of targetUsers) {
+      await sendNotification(db, {
+        channel: "IN_APP",
+        recipientUserId: recipient.id,
+        eventType: "SHIFT_HANDOFF",
+        title: `${shiftLabel}: ${leadLabel}`,
+        message: `${actor.name}: ${summary}`,
+        entityType: "LEAD",
+        entityId: leadId,
+      });
+    }
+  }
+
   revalidatePath(`/leads/${leadId}`);
   revalidatePath("/leads");
   revalidatePath("/dashboard");
+  revalidatePath("/notifications");
 }
 
 export async function submitDepositAction(formData: FormData) {

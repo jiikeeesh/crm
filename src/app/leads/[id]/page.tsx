@@ -34,6 +34,10 @@ import {
   LEAD_STATUS_COLORS,
 } from "@/lib/format";
 import {
+  getAllowedShiftOptions,
+  getShiftRoutingHint,
+} from "@/lib/shift-handoff";
+import {
   DEFAULT_LEAD_SOURCES,
   getLeadSourceBadgeClass,
 } from "@/lib/lead-sources";
@@ -343,8 +347,7 @@ export default async function LeadDetailPage({
                   Shared Shift Activity & Follow-Up Timeline
                 </h2>
                 <p className="text-xs text-slate-500">
-                  AM/PM reps log calls, messages, and next follow-ups here so
-                  leads are handed off seamlessly without duplicate records.
+                  {getShiftRoutingHint(user)}
                 </p>
               </div>
 
@@ -367,12 +370,14 @@ export default async function LeadDetailPage({
                   </select>
                   <select
                     name="shiftLabel"
+                    required
                     className="px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
                   >
-                    <option value="Morning Shift">Morning Shift</option>
-                    <option value="Afternoon Shift">Afternoon Shift</option>
-                    <option value="Evening Shift">Evening Shift</option>
-                    <option value="Manager Desk">Manager Desk</option>
+                    {getAllowedShiftOptions(user).map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
                   </select>
                   <input
                     name="nextFollowUpAt"

@@ -64,12 +64,15 @@ export const DEFAULT_GROUP_PERMISSIONS: Record<GroupId, Permission[]> = {
   CLEANER: ["cleaner:portal"],
 };
 
+export type UserShift = "AM" | "PM" | "ANY";
+
 export interface AuthUser {
   id: string;
   staffCode: string | null;
   username: string | null;
   email: string;
   name: string;
+  shift: UserShift;
   commissionRate: number;
   groups: GroupId[];
   permissions: Permission[];
