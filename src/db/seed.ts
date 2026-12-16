@@ -15,7 +15,21 @@ import { DEFAULT_GROUP_PERMISSIONS, type GroupId } from "@/lib/rbac";
 import { SQUEAKY_KLEANERS_SERVICES } from "@/lib/services";
 import { hashPassword } from "@/lib/auth";
 
+let isBootstrapped = false;
+
 export async function ensureSeeded(db: Database): Promise<void> {
+  if (isBootstrapped) return;
+
+  // Fast single-query check: if users already exist, DB is already bootstrapped
+  const existingUsers = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(users);
+
+  if ((existingUsers[0]?.count ?? 0) > 0) {
+    isBootstrapped = true;
+    return;
+  }
+
   const now = new Date().toISOString();
 
   // 1. Role Groups & Permissions (Windows-style RBAC)
@@ -106,12 +120,8 @@ export async function ensureSeeded(db: Database): Promise<void> {
     })
     .onConflictDoNothing();
 
-  // 4. Bootstrap Staff Accounts (only when users table is empty)
-  const existingUsers = await db
-    .select({ count: sql<number>`count(*)` })
-    .from(users);
-
-  if ((existingUsers[0]?.count ?? 0) === 0) {
+  // 4. Bootstrap Staff Accounts (only runs when users table was empty)
+  {
     const passwordHash = await hashPassword("password123");
 
     const starterUsers = [
@@ -233,4 +243,6 @@ export async function ensureSeeded(db: Database): Promise<void> {
   for (const s of seqRows) {
     await db.insert(sequences).values(s).onConflictDoNothing();
   }
+
+  isBootstrapped = true;
 }
