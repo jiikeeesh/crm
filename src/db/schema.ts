@@ -64,6 +64,7 @@ export const leads = sqliteTable("leads", {
   address: text("address").notNull(),
   serviceArea: text("service_area").notNull(),
   serviceType: text("service_type").notNull(),
+  leadSource: text("lead_source").notNull().default("Sales Team"),
   quotedAmount: real("quoted_amount").notNull().default(0),
   preferredDate: text("preferred_date"),
   status: text("status").notNull().default("NEW"),
@@ -316,6 +317,21 @@ export const paymentLinks = sqliteTable("payment_links", {
     .references(() => users.id),
   createdAt: text("created_at").notNull(),
   paidAt: text("paid_at"),
+});
+
+export const jobPhotos = sqliteTable("job_photos", {
+  id: text("id").primaryKey(), // PHO-0001
+  jobId: text("job_id")
+    .notNull()
+    .references(() => jobs.id, { onDelete: "cascade" }),
+  phase: text("phase").notNull(), // BEFORE | AFTER
+  r2Key: text("r2_key").notNull().unique(),
+  contentType: text("content_type").notNull(),
+  caption: text("caption"),
+  uploadedById: text("uploaded_by_id")
+    .notNull()
+    .references(() => users.id),
+  createdAt: text("created_at").notNull(),
 });
 
 export const auditLogs = sqliteTable("audit_logs", {

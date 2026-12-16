@@ -47,14 +47,20 @@ const DEMO_ACCOUNTS = [
   },
 ];
 
+const SHOW_DEMO_LOGIN = process.env.NEXT_PUBLIC_HIDE_DEMO_LOGIN !== "true";
+
 export default function LoginPage() {
   const [state, formAction, pending] = useActionState(loginAction, undefined);
-  const [identifier, setIdentifier] = useState("OWN-001");
-  const [password, setPassword] = useState("password123");
+  const [identifier, setIdentifier] = useState(SHOW_DEMO_LOGIN ? "OWN-001" : "");
+  const [password, setPassword] = useState("");
 
   return (
     <div className="min-h-screen bg-[#f4f7fb] text-slate-900 flex items-center justify-center p-4 sm:p-6">
-      <div className="w-full max-w-4xl grid grid-cols-1 md:grid-cols-2 bg-white border border-slate-200 rounded-2xl shadow-xl overflow-hidden">
+      <div
+        className={`w-full ${
+          SHOW_DEMO_LOGIN ? "max-w-4xl grid-cols-1 md:grid-cols-2" : "max-w-md grid-cols-1"
+        } grid bg-white border border-slate-200 rounded-2xl shadow-xl overflow-hidden`}
+      >
         {/* Left: Clean White Sign-In Form */}
         <div className="p-6 sm:p-8 flex flex-col justify-between">
           <div>
@@ -128,7 +134,8 @@ export default function LoginPage() {
           </div>
         </div>
 
-        {/* Right: Squeaky Kleaners Navy Demo Accounts Panel */}
+        {/* Right: Squeaky Kleaners Navy Demo Accounts Panel (hidden when NEXT_PUBLIC_HIDE_DEMO_LOGIN=true) */}
+        {SHOW_DEMO_LOGIN && (
         <div className="bg-[#0f1f38] text-slate-100 p-6 sm:p-8 flex flex-col justify-between">
           <div>
             <div className="flex items-center gap-2 text-sm font-bold text-white mb-1">
@@ -169,6 +176,7 @@ export default function LoginPage() {
             </div>
           </div>
         </div>
+        )}
       </div>
     </div>
   );

@@ -1,9 +1,10 @@
-import { desc, eq, or } from "drizzle-orm";
+import { desc, eq, inArray, or } from "drizzle-orm";
 import { getDb } from "@/db";
 import { ensureSeeded } from "@/db/seed";
-import { cleaners, jobs, leads, users } from "@/db/schema";
+import { cleaners, jobPhotos, jobs, leads, payments, users } from "@/db/schema";
 import { requirePagePermission } from "@/lib/auth";
 import { AppShell } from "@/components/AppShell";
+import { CleanerJobPhotos } from "@/components/CleanerJobPhotos";
 import {
   cleanerUpdateJobProgressAction,
   respondToJobOfferAction,
@@ -56,6 +57,35 @@ export default async function CleanerPortalPage() {
 
   const leadMap = new Map(allLeads.map((l) => [l.id, l]));
   const userMap = new Map(allUsers.map((u) => [u.id, u.name]));
+
+  const myJobIds = myJobs.map((j) => j.id);
+  const [myJobPayments, myJobPhotos] =
+    myJobIds.length > 0
+      ? await Promise.all([
+          db.select().from(payments).where(inArray(payments.jobId, myJobIds)),
+          db
+            .select()
+            .from(jobPhotos)
+            .where(inArray(jobPhotos.jobId, myJobIds))
+            .orderBy(desc(jobPhotos.createdAt)),
+        ])
+      : [[], []];
+
+  const paidByJobMap = new Map<string, number>();
+  for (const p of myJobPayments) {
+    if (!p.jobId) continue;
+    paidByJobMap.set(p.jobId, (paidByJobMap.get(p.jobId) || 0) + p.amount);
+  }
+
+  const photosByJobMap = new Map<
+    string,
+    { id: string; phase: string; createdAt: string }[]
+  >();
+  for (const ph of myJobPhotos) {
+    const arr = photosByJobMap.get(ph.jobId) || [];
+    arr.push({ id: ph.id, phase: ph.phase, createdAt: ph.createdAt });
+    photosByJobMap.set(ph.jobId, arr);
+  }
 
   const pendingOffers = myJobs.filter(
     (j) =>
@@ -204,6 +234,15 @@ export default async function CleanerPortalPage() {
           <div className="md:hidden space-y-3">
             {acceptedJobs.map((job) => {
               const stage = normalizeJobStatus(job.status);
+              const paidSoFar = paidByJobMap.get(job.id) || 0;
+              const remainingBalance = Math.max(
+                0,
+                Number((job.totalAmount - paidSoFar).toFixed(2))
+              );
+              const photosForJob = photosByJobMap.get(job.id) || [];
+              const hasBefore = photosForJob.some((p) => p.phase === "BEFORE");
+              const hasAfter = photosForJob.some((p) => p.phase === "AFTER");
+              const photosReady = hasBefore && hasAfter;
               return (
                 <div
                   key={job.id}
@@ -233,7 +272,25 @@ export default async function CleanerPortalPage() {
                     <span>{job.serviceAddress}</span>
                   </div>
 
-                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
+                    <span>
+                      Job Total: <strong>{formatCurrency(job.totalAmount)}</strong>
+                    </span>
+                    <span>
+                      Remaining:{" "}
+                      <strong
+                        className={
+                          remainingBalance > 0
+                            ? "text-rose-700"
+                            : "text-emerald-700"
+                        }
+                      >
+                        {formatCurrency(remainingBalance)}
+                      </strong>
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
                     <span
                       className={`inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
                         JOB_STATUS_COLORS[job.status] || ""
@@ -242,66 +299,124 @@ export default async function CleanerPortalPage() {
                       {formatJobStatus(job.status)}
                     </span>
 
-                    <div>
-                      {(stage === "BOOKING_CONFIRMED" ||
-                        stage === "CLEANER_ASSIGNED" ||
-                        stage === "CLEANER_NOTIFIED") && (
-                        <form action={cleanerUpdateJobProgressAction}>
-                          <input type="hidden" name="jobId" value={job.id} />
-                          <input
-                            type="hidden"
-                            name="status"
-                            value="CLEANER_ARRIVED"
-                          />
-                          <button
-                            type="submit"
-                            className="px-3 py-1.5 bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold rounded-lg cursor-pointer"
-                          >
-                            Mark Arrived
-                          </button>
-                        </form>
-                      )}
-                      {stage === "CLEANER_ARRIVED" && (
-                        <form action={cleanerUpdateJobProgressAction}>
-                          <input type="hidden" name="jobId" value={job.id} />
-                          <input
-                            type="hidden"
-                            name="status"
-                            value="CLEANING_IN_PROGRESS"
-                          />
-                          <button
-                            type="submit"
-                            className="px-3 py-1.5 bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold rounded-lg cursor-pointer"
-                          >
-                            Start Cleaning
-                          </button>
-                        </form>
-                      )}
-                      {stage === "CLEANING_IN_PROGRESS" && (
-                        <form action={cleanerUpdateJobProgressAction}>
-                          <input type="hidden" name="jobId" value={job.id} />
-                          <input
-                            type="hidden"
-                            name="status"
-                            value="JOB_COMPLETED"
-                          />
-                          <button
-                            type="submit"
-                            className="px-3 py-1.5 bg-teal-600 hover:bg-teal-500 text-white text-xs font-semibold rounded-lg cursor-pointer"
-                          >
-                            Mark Completed
-                          </button>
-                        </form>
-                      )}
-                      {(stage === "JOB_COMPLETED" ||
-                        stage === "FINAL_PAYMENT_CHECKED" ||
-                        stage === "JOB_CLOSED") && (
-                        <span className="text-xs text-slate-400">
-                          Awaiting office / closed
-                        </span>
-                      )}
-                    </div>
+                    {(stage === "BOOKING_CONFIRMED" ||
+                      stage === "CLEANER_ASSIGNED" ||
+                      stage === "CLEANER_NOTIFIED") && (
+                      <form action={cleanerUpdateJobProgressAction}>
+                        <input type="hidden" name="jobId" value={job.id} />
+                        <input
+                          type="hidden"
+                          name="status"
+                          value="CLEANER_ARRIVED"
+                        />
+                        <button
+                          type="submit"
+                          className="px-3 py-1.5 bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold rounded-lg cursor-pointer"
+                        >
+                          Mark Arrived
+                        </button>
+                      </form>
+                    )}
+
+                    {stage === "CLEANER_ARRIVED" && (
+                      <form action={cleanerUpdateJobProgressAction}>
+                        <input type="hidden" name="jobId" value={job.id} />
+                        <input
+                          type="hidden"
+                          name="status"
+                          value="CLEANING_IN_PROGRESS"
+                        />
+                        <button
+                          type="submit"
+                          className="px-3 py-1.5 bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold rounded-lg cursor-pointer"
+                        >
+                          Start Cleaning
+                        </button>
+                      </form>
+                    )}
+
+                    {(stage === "JOB_COMPLETED" ||
+                      stage === "FINAL_PAYMENT_CHECKED" ||
+                      stage === "JOB_CLOSED") && (
+                      <span className="text-xs text-slate-400">
+                        Awaiting office / closed
+                      </span>
+                    )}
                   </div>
+
+                  {/* Before & After Photos (Required after Start Cleaning; viewable after completion) */}
+                  {(stage === "CLEANING_IN_PROGRESS" ||
+                    photosForJob.length > 0) && (
+                    <CleanerJobPhotos
+                      jobId={job.id}
+                      photos={photosForJob}
+                      canUpload={stage === "CLEANING_IN_PROGRESS"}
+                    />
+                  )}
+
+                  {/* Mandatory Payment Verification Gate before Finishing Job */}
+                  {stage === "CLEANING_IN_PROGRESS" && (
+                    <form
+                      action={cleanerUpdateJobProgressAction}
+                      className="p-3 rounded-xl bg-amber-50 border border-amber-200 space-y-2.5"
+                    >
+                      <input type="hidden" name="jobId" value={job.id} />
+                      <input
+                        type="hidden"
+                        name="status"
+                        value="JOB_COMPLETED"
+                      />
+                      <div className="text-xs font-bold text-amber-950">
+                        {remainingBalance > 0
+                          ? `Verify Payment (${formatCurrency(remainingBalance)}) Before Finishing`
+                          : "Payment Verified (A$0.00 Remaining) — Ready to Finish"}
+                      </div>
+                      {!photosReady && (
+                        <div className="text-[11px] font-semibold text-rose-700">
+                          Upload at least 1 Before photo and 1 After photo above
+                          to unlock completion.
+                        </div>
+                      )}
+                      {remainingBalance > 0 && (
+                        <>
+                          <div className="grid grid-cols-2 gap-2">
+                            <select
+                              name="paymentCheckMethod"
+                              required
+                              defaultValue="HAND_CASH"
+                              className="px-2.5 py-1.5 text-xs border border-amber-300 rounded-lg bg-white"
+                            >
+                              <option value="HAND_CASH">Hand Cash</option>
+                              <option value="STRIPE">Stripe (Online)</option>
+                            </select>
+                            <input
+                              name="collectedAmount"
+                              type="number"
+                              step="0.01"
+                              min={remainingBalance}
+                              required
+                              defaultValue={remainingBalance.toFixed(2)}
+                              className="px-2.5 py-1.5 text-xs border border-amber-300 rounded-lg bg-white"
+                            />
+                          </div>
+                          <input
+                            name="paymentReference"
+                            placeholder="Stripe receipt ID (required for Stripe) or cash note"
+                            className="w-full px-2.5 py-1.5 text-xs border border-amber-300 rounded-lg bg-white"
+                          />
+                        </>
+                      )}
+                      <button
+                        type="submit"
+                        disabled={!photosReady}
+                        className="w-full py-2 bg-teal-600 hover:bg-teal-500 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-bold rounded-lg cursor-pointer"
+                      >
+                        {remainingBalance > 0
+                          ? "Verify Payment & Mark Completed"
+                          : "Mark Completed"}
+                      </button>
+                    </form>
+                  )}
                 </div>
               );
             })}
@@ -328,6 +443,15 @@ export default async function CleanerPortalPage() {
               <tbody className="divide-y divide-slate-100">
                 {acceptedJobs.map((job) => {
                   const stage = normalizeJobStatus(job.status);
+                  const paidSoFar = paidByJobMap.get(job.id) || 0;
+                  const remainingBalance = Math.max(
+                    0,
+                    Number((job.totalAmount - paidSoFar).toFixed(2))
+                  );
+                  const photosForJob = photosByJobMap.get(job.id) || [];
+                  const hasBefore = photosForJob.some((p) => p.phase === "BEFORE");
+                  const hasAfter = photosForJob.some((p) => p.phase === "AFTER");
+                  const photosReady = hasBefore && hasAfter;
                   return (
                     <tr key={job.id}>
                       <td className="px-4 py-3 font-mono font-semibold text-indigo-700">
@@ -342,6 +466,18 @@ export default async function CleanerPortalPage() {
                         </div>
                         <div className="text-xs text-slate-500">
                           {job.serviceAddress}
+                        </div>
+                        <div className="text-[11px] text-slate-500 mt-0.5">
+                          Total {formatCurrency(job.totalAmount)} • Remaining{" "}
+                          <strong
+                            className={
+                              remainingBalance > 0
+                                ? "text-rose-700"
+                                : "text-emerald-700"
+                            }
+                          >
+                            {formatCurrency(remainingBalance)}
+                          </strong>
                         </div>
                       </td>
                       <td className="px-4 py-3">
@@ -390,27 +526,85 @@ export default async function CleanerPortalPage() {
                             </form>
                           )}
                           {stage === "CLEANING_IN_PROGRESS" && (
-                            <form action={cleanerUpdateJobProgressAction}>
-                              <input type="hidden" name="jobId" value={job.id} />
-                              <input
-                                type="hidden"
-                                name="status"
-                                value="JOB_COMPLETED"
+                            <div className="space-y-2 w-full max-w-md">
+                              <CleanerJobPhotos
+                                jobId={job.id}
+                                photos={photosForJob}
+                                canUpload={true}
                               />
-                              <button
-                                type="submit"
-                                className="px-2.5 py-1 bg-teal-600 hover:bg-teal-500 text-white text-xs font-semibold rounded cursor-pointer"
+                              <form
+                                action={cleanerUpdateJobProgressAction}
+                                className="space-y-1.5 p-2.5 rounded-lg bg-amber-50 border border-amber-200"
                               >
-                                Mark Completed
-                              </button>
-                            </form>
+                                <input type="hidden" name="jobId" value={job.id} />
+                                <input
+                                  type="hidden"
+                                  name="status"
+                                  value="JOB_COMPLETED"
+                                />
+                                {!photosReady && (
+                                  <div className="text-[11px] font-semibold text-rose-700">
+                                    Upload Before &amp; After photos first.
+                                  </div>
+                                )}
+                                {remainingBalance > 0 && (
+                                  <>
+                                    <div className="flex gap-1.5">
+                                      <select
+                                        name="paymentCheckMethod"
+                                        required
+                                        defaultValue="HAND_CASH"
+                                        className="px-2 py-1 text-xs border border-amber-300 rounded bg-white"
+                                      >
+                                        <option value="HAND_CASH">
+                                          Hand Cash
+                                        </option>
+                                        <option value="STRIPE">Stripe</option>
+                                      </select>
+                                      <input
+                                        name="collectedAmount"
+                                        type="number"
+                                        step="0.01"
+                                        min={remainingBalance}
+                                        required
+                                        defaultValue={remainingBalance.toFixed(2)}
+                                        className="w-24 px-2 py-1 text-xs border border-amber-300 rounded bg-white"
+                                      />
+                                    </div>
+                                    <input
+                                      name="paymentReference"
+                                      placeholder="Stripe ref (if Stripe) / note"
+                                      className="w-full px-2 py-1 text-xs border border-amber-300 rounded bg-white"
+                                    />
+                                  </>
+                                )}
+                                <button
+                                  type="submit"
+                                  disabled={!photosReady}
+                                  className="w-full px-2.5 py-1.5 bg-teal-600 hover:bg-teal-500 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-semibold rounded cursor-pointer"
+                                >
+                                  {remainingBalance > 0
+                                    ? "Verify & Finish Job"
+                                    : "Mark Completed"}
+                                </button>
+                              </form>
+                            </div>
                           )}
                           {(stage === "JOB_COMPLETED" ||
                             stage === "FINAL_PAYMENT_CHECKED" ||
                             stage === "JOB_CLOSED") && (
-                            <span className="text-xs text-slate-400">
-                              Awaiting office / closed
-                            </span>
+                            <div className="space-y-1.5">
+                              <span className="text-xs text-slate-400 block">
+                                Awaiting office / closed
+                              </span>
+                              {photosForJob.length > 0 && (
+                                <CleanerJobPhotos
+                                  jobId={job.id}
+                                  photos={photosForJob}
+                                  canUpload={false}
+                                />
+                              )}
+                            </div>
                           )}
                         </div>
                       </td>

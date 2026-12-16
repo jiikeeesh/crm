@@ -10,6 +10,12 @@ import { notifyManagersAndOwners } from "@/lib/notifications";
 // Receives transaction callbacks from approved payment providers (Stripe / Square / Make / Zapier)
 export async function POST(request: Request) {
   const webhookSecret = process.env.PAYMENT_WEBHOOK_SECRET;
+  if (!webhookSecret && process.env.NODE_ENV === "production") {
+    return NextResponse.json(
+      { error: "PAYMENT_WEBHOOK_SECRET is not configured." },
+      { status: 503 }
+    );
+  }
   if (webhookSecret) {
     const auth = request.headers.get("authorization");
     const headerSecret = request.headers.get("x-webhook-secret");

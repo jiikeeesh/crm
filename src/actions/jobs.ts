@@ -4,7 +4,13 @@ import { revalidatePath } from "next/cache";
 import { and, eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { nextRecordId } from "@/db/ids";
-import { cleaners, jobDispatchRequests, jobs } from "@/db/schema";
+import {
+  cleaners,
+  jobDispatchRequests,
+  jobPhotos,
+  jobs,
+  payments,
+} from "@/db/schema";
 import { requirePermission } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
 import { syncJobCommissions } from "@/lib/commissions";
@@ -502,12 +508,20 @@ export async function respondToJobOfferAction(formData: FormData) {
 }
 
 // 5. Cleaner updates on-site progress (Cleaner arrives -> Cleaning in progress -> Job completed)
+// Enforces payment verification (Hand Cash or Stripe) before allowing JOB_COMPLETED
 export async function cleanerUpdateJobProgressAction(formData: FormData) {
   const actor = await requirePermission("cleaner:portal");
   const db = await getDb();
 
   const jobId = String(formData.get("jobId") || "").trim();
   const nextStatus = String(formData.get("status") || "").trim();
+  const paymentCheckMethod = String(
+    formData.get("paymentCheckMethod") || ""
+  ).trim(); // HAND_CASH | STRIPE
+  const collectedAmount = Number(formData.get("collectedAmount") || 0);
+  const paymentReference = String(
+    formData.get("paymentReference") || ""
+  ).trim();
 
   if (!(CLEANER_ALLOWED_STAGES as readonly string[]).includes(nextStatus)) {
     throw new Error("Invalid cleaner progress stage.");
@@ -532,13 +546,128 @@ export async function cleanerUpdateJobProgressAction(formData: FormData) {
   }
 
   const now = new Date().toISOString();
+  let nextPaymentStatus = job.paymentStatus;
+
+  // Enforce BEFORE & AFTER photos + payment check before finishing the job
+  if (nextStatus === "JOB_COMPLETED") {
+    const photos = await db
+      .select({ phase: jobPhotos.phase })
+      .from(jobPhotos)
+      .where(eq(jobPhotos.jobId, job.id));
+
+    const hasBefore = photos.some((p) => p.phase === "BEFORE");
+    const hasAfter = photos.some((p) => p.phase === "AFTER");
+
+    if (!hasBefore || !hasAfter) {
+      throw new Error(
+        `Before and After work photos are required before finishing ${job.id} (Before: ${hasBefore ? "OK" : "Missing"}, After: ${hasAfter ? "OK" : "Missing"}).`
+      );
+    }
+
+    const existingPayments = await db
+      .select()
+      .from(payments)
+      .where(eq(payments.jobId, job.id));
+
+    const alreadyRecorded = existingPayments.reduce(
+      (sum, p) => sum + p.amount,
+      0
+    );
+    const remainingBalance = Math.max(
+      0,
+      Number((job.totalAmount - alreadyRecorded).toFixed(2))
+    );
+
+    if (remainingBalance > 0) {
+      if (
+        paymentCheckMethod !== "HAND_CASH" &&
+        paymentCheckMethod !== "STRIPE"
+      ) {
+        throw new Error(
+          `Payment verification required before finishing ${job.id}: confirm Hand Cash or Stripe for the remaining A$${remainingBalance.toFixed(2)}.`
+        );
+      }
+
+      if (!Number.isFinite(collectedAmount) || collectedAmount < remainingBalance) {
+        throw new Error(
+          `Verified amount (A$${collectedAmount.toFixed(2)}) must cover the remaining balance of A$${remainingBalance.toFixed(2)}.`
+        );
+      }
+
+      if (paymentCheckMethod === "STRIPE" && !paymentReference) {
+        throw new Error(
+          "Please enter the Stripe transaction / receipt reference to verify online payment before completing the job."
+        );
+      }
+
+      const payId = await nextRecordId(db, "PAYMENT");
+      const isHandCash = paymentCheckMethod === "HAND_CASH";
+
+      await db.insert(payments).values({
+        id: payId,
+        jobId: job.id,
+        leadId: job.leadId,
+        kind: "BALANCE",
+        method: isHandCash ? "CASH_TO_CLEANER" : "ONLINE",
+        amount: collectedAmount,
+        status: isHandCash ? "CASH_HELD_BY_CLEANER" : "VERIFIED",
+        reference:
+          paymentReference || (isHandCash ? "HAND-CASH-ON-SITE" : "STRIPE"),
+        notes: isHandCash
+          ? `Verified by cleaner ${myCleaner.name} on site (Hand Cash). Pending daily handover.`
+          : `Verified by cleaner ${myCleaner.name} on site (Stripe: ${paymentReference}).`,
+        isLocked: true,
+        recordedById: actor.id,
+        recordedAt: now,
+      });
+
+      const hasCashHeld =
+        isHandCash ||
+        existingPayments.some(
+          (p) =>
+            p.status === "CASH_HELD_BY_CLEANER" ||
+            p.status === "REMITTANCE_PENDING"
+        );
+      nextPaymentStatus = hasCashHeld ? "CASH_HELD_BY_CLEANER" : "FULLY_PAID";
+
+      await logAudit(db, {
+        actorId: actor.id,
+        action: "CLEANER_PAYMENT_VERIFIED",
+        entityType: "PAYMENT",
+        entityId: payId,
+        details: {
+          jobId: job.id,
+          cleanerId: myCleaner.id,
+          paymentCheckMethod,
+          amount: collectedAmount,
+          reference: paymentReference || "HAND-CASH-ON-SITE",
+        },
+      });
+
+      await notifyManagersAndOwners(db, {
+        eventType: isHandCash ? "CASH_HANDOVER_REMINDER" : "PAYMENT_RECEIVED",
+        title: isHandCash
+          ? `Job ${job.id} Completed — A$${collectedAmount.toFixed(2)} Hand Cash Held`
+          : `Job ${job.id} Completed — A$${collectedAmount.toFixed(2)} Stripe Verified`,
+        message: isHandCash
+          ? `${myCleaner.name} verified A$${collectedAmount.toFixed(2)} hand cash on site and completed ${job.id}. Verify daily handover in Finance.`
+          : `${myCleaner.name} verified Stripe payment (${paymentReference}) of A$${collectedAmount.toFixed(2)} and completed ${job.id}.`,
+        entityType: "JOB",
+        entityId: job.id,
+      });
+    }
+  }
+
   await db
     .update(jobs)
     .set({
       status: nextStatus,
+      paymentStatus: nextPaymentStatus,
       updatedAt: now,
     })
     .where(eq(jobs.id, jobId));
+
+  await syncJobCommissions(db, jobId);
 
   await logAudit(db, {
     actorId: actor.id,
@@ -549,11 +678,14 @@ export async function cleanerUpdateJobProgressAction(formData: FormData) {
       cleanerId: myCleaner.id,
       fromStatus: job.status,
       toStatus: nextStatus,
+      paymentStatus: nextPaymentStatus,
     },
   });
 
   revalidatePath("/cleaner");
   revalidatePath(`/jobs/${jobId}`);
   revalidatePath("/jobs");
+  revalidatePath("/finance");
+  revalidatePath("/notifications");
   revalidatePath("/dashboard");
 }

@@ -64,6 +64,20 @@
       "when": 1797315038590,
       "tag": "0008_tough_joystick",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1797389345137,
+      "tag": "0009_wide_bullseye",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1797390487822,
+      "tag": "0010_magical_sir_ram",
+      "breakpoints": true
     }
   ]
 }

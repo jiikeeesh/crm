@@ -9,6 +9,7 @@ import {
   leadActivities,
   leads,
   paymentLinks,
+  userGroups,
   users,
 } from "@/db/schema";
 import { requirePagePermission } from "@/lib/auth";
@@ -33,6 +34,10 @@ import {
   LEAD_STATUS_COLORS,
 } from "@/lib/format";
 import {
+  DEFAULT_LEAD_SOURCES,
+  getLeadSourceBadgeClass,
+} from "@/lib/lead-sources";
+import {
   ArrowLeft,
   CheckCircle2,
   ShieldAlert,
@@ -54,6 +59,7 @@ export default async function LeadDetailPage({
     leadRows,
     activities,
     allUsers,
+    allUserGroups,
     linkedJobs,
     leadPaymentLinks,
     integrationRows,
@@ -65,6 +71,7 @@ export default async function LeadDetailPage({
       .where(eq(leadActivities.leadId, id))
       .orderBy(desc(leadActivities.createdAt)),
     db.select().from(users),
+    db.select().from(userGroups),
     db.select().from(jobs).where(eq(jobs.leadId, id)).limit(1),
     db
       .select()
@@ -73,6 +80,13 @@ export default async function LeadDetailPage({
       .orderBy(desc(paymentLinks.createdAt)),
     db.select().from(integrationSettings).limit(1),
   ]);
+
+  const salesEligibleUserIds = new Set(
+    allUserGroups
+      .filter((ug) => ug.groupId !== "CLEANER")
+      .map((ug) => ug.userId)
+  );
+  const salesStaff = allUsers.filter((u) => salesEligibleUserIds.has(u.id));
 
   const paymentCfg = integrationRows[0];
   const paymentLinksEnabled = Boolean(
@@ -115,6 +129,13 @@ export default async function LeadDetailPage({
                 }`}
               >
                 {lead.status.replace("_", " ")}
+              </span>
+              <span
+                className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border ${getLeadSourceBadgeClass(
+                  lead.leadSource || "Sales Team"
+                )}`}
+              >
+                Source: {lead.leadSource || "Sales Team"}
               </span>
               <span
                 className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border ${
@@ -224,7 +245,7 @@ export default async function LeadDetailPage({
                     defaultValue={lead.leadOwnerId}
                     className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
                   >
-                    {allUsers.map((u) => (
+                    {salesStaff.map((u) => (
                       <option key={u.id} value={u.id}>
                         {u.name}
                       </option>
@@ -242,7 +263,7 @@ export default async function LeadDetailPage({
                     className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
                   >
                     <option value="">Not yet converted</option>
-                    {allUsers.map((u) => (
+                    {salesStaff.map((u) => (
                       <option key={u.id} value={u.id}>
                         {u.name}
                       </option>
@@ -260,12 +281,45 @@ export default async function LeadDetailPage({
                     className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
                   >
                     <option value="">None</option>
-                    {allUsers.map((u) => (
+                    {salesStaff.map((u) => (
                       <option key={u.id} value={u.id}>
                         {u.name}
                       </option>
                     ))}
                   </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 mb-1">
+                    Lead Source
+                  </label>
+                  <select
+                    name="leadSource"
+                    defaultValue={lead.leadSource || "Sales Team"}
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+                  >
+                    {Array.from(
+                      new Set([
+                        ...DEFAULT_LEAD_SOURCES,
+                        lead.leadSource || "Sales Team",
+                      ])
+                    ).map((src) => (
+                      <option key={src} value={src}>
+                        {src}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="md:col-span-2">
+                  <label className="block text-xs font-medium text-slate-600 mb-1">
+                    Or Enter Custom Source Manually (overrides dropdown)
+                  </label>
+                  <input
+                    name="customLeadSource"
+                    placeholder="e.g. Real Estate Partner, Local Flyer, Instagram DM..."
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                  />
                 </div>
 
                 <div className="md:col-span-3">

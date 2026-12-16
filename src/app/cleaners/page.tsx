@@ -13,7 +13,7 @@ import { formatCurrency } from "@/lib/format";
 import { Plus, Phone, MapPin, Calendar } from "lucide-react";
 
 export default async function CleanersPage() {
-  const user = await requirePagePermission("cleaners:read");
+  const user = await requirePagePermission("cleaners:manage");
   const canManage = hasPermission(user, "cleaners:manage");
   const db = await getDb();
   await ensureSeeded(db);

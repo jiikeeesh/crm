@@ -23,6 +23,8 @@ import {
   reviewDeletionRequestAction,
 } from "@/actions/deletions";
 import { formatCurrency, formatDateTime, isOverdue } from "@/lib/format";
+import { getLeadSourceBadgeClass } from "@/lib/lead-sources";
+import { formatBytes, getStorageUsage } from "@/lib/storage";
 import {
   TrendingUp,
   Clock,
@@ -30,6 +32,8 @@ import {
   DollarSign,
   AlertTriangle,
   Award,
+  Database as DatabaseIcon,
+  HardDrive,
 } from "lucide-react";
 
 export default async function DashboardPage() {
@@ -48,6 +52,7 @@ export default async function DashboardPage() {
     pendingDispatchReqs,
     allCommissionEntries,
     pendingDeleteReqs,
+    storageUsage,
   ] = await Promise.all([
     db.select().from(leads).orderBy(desc(leads.updatedAt)),
     db.select().from(jobs).orderBy(desc(jobs.updatedAt)),
@@ -67,7 +72,17 @@ export default async function DashboardPage() {
       .from(deletionRequests)
       .where(eq(deletionRequests.status, "PENDING"))
       .orderBy(desc(deletionRequests.createdAt)),
+    getStorageUsage(db),
   ]);
+
+  const d1Pct = Math.min(
+    100,
+    (storageUsage.d1.sizeBytes / storageUsage.d1.quotaBytes) * 100
+  );
+  const r2Pct = Math.min(
+    100,
+    (storageUsage.r2.totalBytes / storageUsage.r2.quotaBytes) * 100
+  );
 
   const visibleDeleteReqs = canDirectDelete
     ? pendingDeleteReqs
@@ -111,6 +126,19 @@ export default async function DashboardPage() {
   const pendingCommissionsTotal = pendingCommissionJobs.reduce(
     (sum, j) => sum + j.commissionAmount,
     0
+  );
+
+  // Leads by Source breakdown
+  const sourceStatsMap = new Map<string, { total: number; booked: number }>();
+  for (const l of allLeads) {
+    const src = l.leadSource || "Sales Team";
+    const cur = sourceStatsMap.get(src) || { total: 0, booked: 0 };
+    cur.total++;
+    if (l.status === "BOOKED") cur.booked++;
+    sourceStatsMap.set(src, cur);
+  }
+  const sourceStats = Array.from(sourceStatsMap.entries()).sort(
+    (a, b) => b[1].total - a[1].total
   );
 
   return (
@@ -353,6 +381,188 @@ export default async function DashboardPage() {
             </div>
             <div className="text-xs text-slate-500 mt-1.5">
               Across {pendingCommissionJobs.length} booked job(s)
+            </div>
+          </div>
+        </div>
+
+        {/* Leads by Source Breakdown */}
+        {sourceStats.length > 0 && (
+          <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-sm font-bold text-slate-900">
+                Leads by Source / Marketing Channel
+              </h2>
+              <Link
+                href="/leads"
+                className="text-xs font-semibold text-[#046bd2] hover:underline"
+              >
+                Filter Leads →
+              </Link>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+              {sourceStats.map(([src, stats]) => (
+                <Link
+                  key={src}
+                  href={`/leads?source=${encodeURIComponent(src)}`}
+                  className="p-3 rounded-xl border border-slate-200 hover:border-[#046bd2] bg-slate-50/70 transition block"
+                >
+                  <span
+                    className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold border ${getLeadSourceBadgeClass(
+                      src
+                    )}`}
+                  >
+                    {src}
+                  </span>
+                  <div className="text-lg font-bold text-slate-900 mt-2">
+                    {stats.total}{" "}
+                    <span className="text-xs font-medium text-slate-500">
+                      lead{stats.total === 1 ? "" : "s"}
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-emerald-700 font-semibold">
+                    {stats.booked} booked
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Cloudflare D1 & R2 Live Storage Usage (Owner & Manager) */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5">
+          {/* D1 Database Storage */}
+          <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="p-2 rounded-xl bg-indigo-50 text-[#046bd2]">
+                  <DatabaseIcon className="w-4 h-4" />
+                </span>
+                <div>
+                  <h2 className="text-sm font-bold text-slate-900">
+                    Cloudflare D1 Database Storage
+                  </h2>
+                  <p className="text-[11px] text-slate-500 font-mono">
+                    database • {storageUsage.d1.totalRows.toLocaleString()} total
+                    records
+                  </p>
+                </div>
+              </div>
+              <div className="text-right">
+                <div className="text-sm font-bold text-slate-900">
+                  {formatBytes(storageUsage.d1.sizeBytes)}
+                </div>
+                <div className="text-[11px] text-slate-500">
+                  of {formatBytes(storageUsage.d1.quotaBytes)} (
+                  {d1Pct < 0.01 && storageUsage.d1.sizeBytes > 0
+                    ? "<0.01"
+                    : d1Pct.toFixed(2)}
+                  %)
+                </div>
+              </div>
+            </div>
+
+            <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+              <div
+                className="h-full bg-[#046bd2] rounded-full transition-all"
+                style={{
+                  width: `${Math.max(
+                    storageUsage.d1.sizeBytes > 0 ? 1.5 : 0,
+                    d1Pct
+                  )}%`,
+                }}
+              />
+            </div>
+
+            <div className="grid grid-cols-4 gap-2 pt-1 text-center text-[11px]">
+              <div className="bg-slate-50 rounded-lg p-2">
+                <div className="font-bold text-slate-900">
+                  {storageUsage.d1.tableCounts.leads}
+                </div>
+                <div className="text-slate-500">Leads</div>
+              </div>
+              <div className="bg-slate-50 rounded-lg p-2">
+                <div className="font-bold text-slate-900">
+                  {storageUsage.d1.tableCounts.jobs}
+                </div>
+                <div className="text-slate-500">Jobs</div>
+              </div>
+              <div className="bg-slate-50 rounded-lg p-2">
+                <div className="font-bold text-slate-900">
+                  {storageUsage.d1.tableCounts.payments}
+                </div>
+                <div className="text-slate-500">Payments</div>
+              </div>
+              <div className="bg-slate-50 rounded-lg p-2">
+                <div className="font-bold text-slate-900">
+                  {storageUsage.d1.tableCounts.auditLogs}
+                </div>
+                <div className="text-slate-500">Audits</div>
+              </div>
+            </div>
+          </div>
+
+          {/* R2 Photo Bucket Storage */}
+          <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="p-2 rounded-xl bg-emerald-50 text-emerald-600">
+                  <HardDrive className="w-4 h-4" />
+                </span>
+                <div>
+                  <h2 className="text-sm font-bold text-slate-900">
+                    Cloudflare R2 Photo Storage
+                  </h2>
+                  <p className="text-[11px] text-slate-500 font-mono">
+                    {storageUsage.r2.bucketName} • {storageUsage.r2.objectCount}{" "}
+                    file(s)
+                  </p>
+                </div>
+              </div>
+              <div className="text-right">
+                <div className="text-sm font-bold text-slate-900">
+                  {formatBytes(storageUsage.r2.totalBytes)}
+                </div>
+                <div className="text-[11px] text-slate-500">
+                  of {formatBytes(storageUsage.r2.quotaBytes)} (
+                  {r2Pct < 0.01 && storageUsage.r2.totalBytes > 0
+                    ? "<0.01"
+                    : r2Pct.toFixed(2)}
+                  %)
+                </div>
+              </div>
+            </div>
+
+            <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+              <div
+                className="h-full bg-[#00d084] rounded-full transition-all"
+                style={{
+                  width: `${Math.max(
+                    storageUsage.r2.totalBytes > 0 ? 1.5 : 0,
+                    r2Pct
+                  )}%`,
+                }}
+              />
+            </div>
+
+            <div className="grid grid-cols-3 gap-2 pt-1 text-center text-[11px]">
+              <div className="bg-slate-50 rounded-lg p-2">
+                <div className="font-bold text-slate-900">
+                  {storageUsage.r2.beforePhotos}
+                </div>
+                <div className="text-slate-500">Before Photos</div>
+              </div>
+              <div className="bg-slate-50 rounded-lg p-2">
+                <div className="font-bold text-slate-900">
+                  {storageUsage.r2.afterPhotos}
+                </div>
+                <div className="text-slate-500">After Photos</div>
+              </div>
+              <div className="bg-slate-50 rounded-lg p-2">
+                <div className="font-bold text-slate-900">
+                  {storageUsage.r2.objectCount}
+                </div>
+                <div className="text-slate-500">R2 Objects</div>
+              </div>
             </div>
           </div>
         </div>

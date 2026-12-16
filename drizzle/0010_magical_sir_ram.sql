@@ -1,0 +1,1 @@
+ALTER TABLE `leads` ADD `lead_source` text DEFAULT 'Sales Team' NOT NULL;

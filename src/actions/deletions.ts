@@ -12,6 +12,7 @@ import {
   commissionRules,
   deletionRequests,
   jobDispatchRequests,
+  jobPhotos,
   jobs,
   leadActivities,
   leads,
@@ -222,6 +223,11 @@ async function executeEntityDelete(
     .update(deletionRequests)
     .set({ reviewedById: null })
     .where(eq(deletionRequests.reviewedById, entityId));
+
+  await db
+    .update(jobPhotos)
+    .set({ uploadedById: actorId })
+    .where(eq(jobPhotos.uploadedById, entityId));
 
   await db
     .update(auditLogs)

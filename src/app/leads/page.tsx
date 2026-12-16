@@ -2,7 +2,13 @@ import Link from "next/link";
 import { desc, eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { ensureSeeded } from "@/db/seed";
-import { leadActivities, leads, serviceTypes, users } from "@/db/schema";
+import {
+  leadActivities,
+  leads,
+  serviceTypes,
+  userGroups,
+  users,
+} from "@/db/schema";
 import { requirePagePermission } from "@/lib/auth";
 import { AppShell } from "@/components/AppShell";
 import { addLeadActivityAction, createLeadAction } from "@/actions/leads";
@@ -13,8 +19,12 @@ import {
   isOverdue,
   LEAD_STATUS_COLORS,
 } from "@/lib/format";
-import { AlertTriangle, Plus, Clock, ArrowLeftRight, Layers } from "lucide-react";
+import { AlertTriangle, Plus, Clock, ArrowLeftRight, Layers, Tag } from "lucide-react";
 import { SERVICE_CATEGORIES } from "@/lib/services";
+import {
+  DEFAULT_LEAD_SOURCES,
+  getLeadSourceBadgeClass,
+} from "@/lib/lead-sources";
 
 export default async function LeadsPage({
   searchParams,
@@ -23,6 +33,7 @@ export default async function LeadsPage({
     status?: string;
     category?: string;
     service?: string;
+    source?: string;
     error?: string;
   }>;
 }) {
@@ -31,20 +42,33 @@ export default async function LeadsPage({
   const db = await getDb();
   await ensureSeeded(db);
 
-  const [allLeads, allUsers, recentActivities, activeServiceTypes] =
-    await Promise.all([
-      db.select().from(leads).orderBy(desc(leads.updatedAt)),
-      db.select().from(users),
-      db
-        .select()
-        .from(leadActivities)
-        .orderBy(desc(leadActivities.createdAt))
-        .limit(8),
-      db
-        .select()
-        .from(serviceTypes)
-        .where(eq(serviceTypes.isActive, true)),
-    ]);
+  const [
+    allLeads,
+    allUsers,
+    allUserGroups,
+    recentActivities,
+    activeServiceTypes,
+  ] = await Promise.all([
+    db.select().from(leads).orderBy(desc(leads.updatedAt)),
+    db.select().from(users),
+    db.select().from(userGroups),
+    db
+      .select()
+      .from(leadActivities)
+      .orderBy(desc(leadActivities.createdAt))
+      .limit(8),
+    db
+      .select()
+      .from(serviceTypes)
+      .where(eq(serviceTypes.isActive, true)),
+  ]);
+
+  const salesEligibleUserIds = new Set(
+    allUserGroups
+      .filter((ug) => ug.groupId !== "CLEANER")
+      .map((ug) => ug.userId)
+  );
+  const salesStaff = allUsers.filter((u) => salesEligibleUserIds.has(u.id));
 
   const leadMap = new Map(allLeads.map((l) => [l.id, l]));
   const userMap = new Map(allUsers.map((u) => [u.id, u.name]));
@@ -61,7 +85,15 @@ export default async function LeadsPage({
 
   const categoryFilter = sp.category || "ALL";
   const serviceFilter = sp.service || "ALL";
+  const sourceFilter = sp.source || "ALL";
   const statusFilter = sp.status || "ALL";
+
+  const allSources = Array.from(
+    new Set([
+      ...DEFAULT_LEAD_SOURCES,
+      ...allLeads.map((l) => l.leadSource || "Sales Team"),
+    ])
+  );
 
   const getLeadCategory = (serviceType: string) =>
     serviceCategoryMap.get(serviceType) || "End of Lease & Residential";
@@ -76,10 +108,17 @@ export default async function LeadsPage({
       ? categoryLeads
       : categoryLeads.filter((l) => l.serviceType === serviceFilter);
 
+  const sourceLeads =
+    sourceFilter === "ALL"
+      ? serviceLeads
+      : serviceLeads.filter(
+          (l) => (l.leadSource || "Sales Team") === sourceFilter
+        );
+
   const filteredLeads =
     statusFilter === "ALL"
-      ? serviceLeads
-      : serviceLeads.filter((l) => l.status === statusFilter);
+      ? sourceLeads
+      : sourceLeads.filter((l) => l.status === statusFilter);
 
   const servicesInSelectedCategory =
     categoryFilter === "ALL"
@@ -89,14 +128,17 @@ export default async function LeadsPage({
   const buildLeadsHref = (overrides: {
     category?: string;
     service?: string;
+    source?: string;
     status?: string;
   }) => {
     const nextCat = overrides.category ?? categoryFilter;
     const nextSvc = overrides.service ?? serviceFilter;
+    const nextSrc = overrides.source ?? sourceFilter;
     const nextSt = overrides.status ?? statusFilter;
     const qs = new URLSearchParams();
     if (nextCat !== "ALL") qs.set("category", nextCat);
     if (nextSvc !== "ALL") qs.set("service", nextSvc);
+    if (nextSrc !== "ALL") qs.set("source", nextSrc);
     if (nextSt !== "ALL") qs.set("status", nextSt);
     const q = qs.toString();
     return q ? `/leads?${q}` : "/leads";
@@ -340,13 +382,63 @@ export default async function LeadsPage({
           )}
         </div>
 
+        {/* Lead Source Filter Pills (Website, Google Ads, Facebook/IG Ads, Sales Team, Custom...) */}
+        <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-500">
+              <Tag className="w-3.5 h-3.5 text-[#046bd2]" />
+              Lead Source / Channel
+            </div>
+            {sourceFilter !== "ALL" && (
+              <Link
+                href={buildLeadsHref({ source: "ALL" })}
+                className="text-xs font-semibold text-[#046bd2] hover:underline"
+              >
+                All Sources
+              </Link>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            <Link
+              href={buildLeadsHref({ source: "ALL" })}
+              className={`px-3 py-1 rounded-full text-xs font-semibold border transition ${
+                sourceFilter === "ALL"
+                  ? "bg-slate-900 text-white border-slate-900"
+                  : "bg-white text-slate-700 border-slate-200 hover:bg-slate-100"
+              }`}
+            >
+              All Sources ({serviceLeads.length})
+            </Link>
+            {allSources.map((src) => {
+              const count = serviceLeads.filter(
+                (l) => (l.leadSource || "Sales Team") === src
+              ).length;
+              if (count === 0 && sourceFilter !== src) return null;
+              const active = sourceFilter === src;
+              return (
+                <Link
+                  key={src}
+                  href={buildLeadsHref({ source: src })}
+                  className={`px-3 py-1 rounded-full text-xs font-semibold border transition ${
+                    active
+                      ? "bg-[#046bd2] text-white border-[#046bd2]"
+                      : `${getLeadSourceBadgeClass(src)} hover:opacity-80`
+                  }`}
+                >
+                  {src} ({count})
+                </Link>
+              );
+            })}
+          </div>
+        </div>
+
         {/* Status Filter Pills */}
         <div className="flex flex-wrap gap-2">
           {statuses.map((st) => {
             const count =
               st === "ALL"
-                ? serviceLeads.length
-                : serviceLeads.filter((l) => l.status === st).length;
+                ? sourceLeads.length
+                : sourceLeads.filter((l) => l.status === st).length;
             const active = statusFilter === st;
             return (
               <Link
@@ -457,6 +549,32 @@ export default async function LeadsPage({
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">
+                Lead Source *
+              </label>
+              <select
+                name="leadSource"
+                defaultValue={sourceFilter !== "ALL" ? sourceFilter : "Sales Team"}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+              >
+                {allSources.map((src) => (
+                  <option key={src} value={src}>
+                    {src}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">
+                Or Custom Source (Manual)
+              </label>
+              <input
+                name="customLeadSource"
+                placeholder="e.g. Real Estate Agent, Flyer..."
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">
                 Quoted Amount ($)
               </label>
               <input
@@ -487,7 +605,7 @@ export default async function LeadsPage({
                 defaultValue={user.id}
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
               >
-                {allUsers.map((u) => (
+                {salesStaff.map((u) => (
                   <option key={u.id} value={u.id}>
                     {u.name}
                   </option>
@@ -504,7 +622,7 @@ export default async function LeadsPage({
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
               >
                 <option value="">None</option>
-                {allUsers.map((u) => (
+                {salesStaff.map((u) => (
                   <option key={u.id} value={u.id}>
                     {u.name}
                   </option>
@@ -579,6 +697,13 @@ export default async function LeadsPage({
                 </div>
 
                 <div className="flex flex-wrap gap-1.5">
+                  <span
+                    className={`inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${getLeadSourceBadgeClass(
+                      lead.leadSource || "Sales Team"
+                    )}`}
+                  >
+                    {lead.leadSource || "Sales Team"}
+                  </span>
                   <span
                     className={`inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
                       LEAD_STATUS_COLORS[lead.status] ||
@@ -664,6 +789,13 @@ export default async function LeadsPage({
                       <div className="text-xs text-slate-500">
                         {lead.phone} • {lead.serviceArea}
                       </div>
+                      <span
+                        className={`mt-1 inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold border ${getLeadSourceBadgeClass(
+                          lead.leadSource || "Sales Team"
+                        )}`}
+                      >
+                        {lead.leadSource || "Sales Team"}
+                      </span>
                     </td>
                     <td className="px-4 py-3">
                       <div className="font-medium text-slate-900">

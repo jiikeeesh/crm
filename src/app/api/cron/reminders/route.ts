@@ -5,6 +5,12 @@ import { runReminderSweep } from "@/lib/reminders";
 
 async function handleCron(request: Request) {
   const cronSecret = process.env.CRON_SECRET;
+  if (!cronSecret && process.env.NODE_ENV === "production") {
+    return NextResponse.json(
+      { error: "CRON_SECRET is not configured." },
+      { status: 503 }
+    );
+  }
   if (cronSecret) {
     const authHeader = request.headers.get("authorization");
     const url = new URL(request.url);

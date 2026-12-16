@@ -7,6 +7,7 @@ import {
   cleaners,
   integrationSettings,
   jobDispatchRequests,
+  jobPhotos,
   jobs,
   leads,
   paymentLinks,
@@ -16,6 +17,7 @@ import {
 import { requirePagePermission } from "@/lib/auth";
 import { hasPermission } from "@/lib/rbac";
 import { AppShell } from "@/components/AppShell";
+import { CleanerJobPhotos } from "@/components/CleanerJobPhotos";
 import {
   assignCleanerAction,
   logCleanerNotificationAction,
@@ -75,6 +77,7 @@ export default async function JobDetailPage({
     dispatchRequests,
     jobPaymentLinks,
     integrationRows,
+    photosForJob,
   ] = await Promise.all([
     db.select().from(leads).where(eq(leads.id, job.leadId)).limit(1),
     db.select().from(cleaners).where(eq(cleaners.isActive, true)),
@@ -95,6 +98,11 @@ export default async function JobDetailPage({
       .where(eq(paymentLinks.jobId, job.id))
       .orderBy(desc(paymentLinks.createdAt)),
     db.select().from(integrationSettings).limit(1),
+    db
+      .select()
+      .from(jobPhotos)
+      .where(eq(jobPhotos.jobId, job.id))
+      .orderBy(desc(jobPhotos.createdAt)),
   ]);
 
   const paymentCfg = integrationRows[0];
@@ -500,6 +508,30 @@ export default async function JobDetailPage({
                 </div>
               </div>
             )}
+
+            {/* Before & After Work Photos Gallery (Visible to Sales, Manager, Owner) */}
+            <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-3">
+              <div>
+                <h2 className="text-sm font-bold text-slate-900">
+                  Before &amp; After Work Photos (Cloudflare R2)
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Captured by the cleaner during the job and viewable by Sales,
+                  Manager, Owner, and the assigned Cleaner. Tap any photo to
+                  view full size.
+                </p>
+              </div>
+              <CleanerJobPhotos
+                jobId={job.id}
+                photos={photosForJob.map((p) => ({
+                  id: p.id,
+                  phase: p.phase,
+                  createdAt: p.createdAt,
+                  uploadedByName: userMap.get(p.uploadedById),
+                }))}
+                canUpload={canManage}
+              />
+            </div>
 
             {/* Job Lifecycle */}
             <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">

@@ -84,10 +84,13 @@ export async function loginAction(
         ? "/leads"
         : "/cleaner";
 
-  const target =
-    nextPath && nextPath.startsWith("/") && !nextPath.startsWith("//")
-      ? nextPath
-      : defaultTarget;
+  const isSafeInternalPath =
+    nextPath.startsWith("/") &&
+    !nextPath.startsWith("//") &&
+    !nextPath.includes("\\") &&
+    !nextPath.startsWith("/login");
+
+  const target = isSafeInternalPath ? nextPath : defaultTarget;
 
   redirect(target);
 }

@@ -30,6 +30,11 @@ export async function createLeadAction(formData: FormData) {
   const address = String(formData.get("address") || "").trim();
   const serviceArea = String(formData.get("serviceArea") || "").trim();
   const serviceType = String(formData.get("serviceType") || "Deep Clean").trim();
+  const customLeadSource = String(formData.get("customLeadSource") || "").trim();
+  const leadSource =
+    customLeadSource ||
+    String(formData.get("leadSource") || "Sales Team").trim() ||
+    "Sales Team";
   const quotedAmount = Number(formData.get("quotedAmount") || 0);
   const preferredDate = String(formData.get("preferredDate") || "").trim() || null;
   const nextFollowUpAt = String(formData.get("nextFollowUpAt") || "").trim() || null;
@@ -52,6 +57,7 @@ export async function createLeadAction(formData: FormData) {
     address,
     serviceArea,
     serviceType,
+    leadSource,
     quotedAmount: Number.isFinite(quotedAmount) ? quotedAmount : 0,
     preferredDate,
     status: "NEW",
@@ -73,7 +79,7 @@ export async function createLeadAction(formData: FormData) {
     leadId,
     authorId: actor.id,
     type: "NOTE",
-    summary: `Lead ${leadId} created for ${customerName} (${serviceType}, ${serviceArea}).`,
+    summary: `Lead ${leadId} created for ${customerName} (${serviceType}, ${serviceArea}) via ${leadSource}.`,
     shiftLabel: "Intake",
     nextFollowUpAt: nextFollowUpAt ? new Date(nextFollowUpAt).toISOString() : null,
     createdAt: now,
@@ -84,7 +90,7 @@ export async function createLeadAction(formData: FormData) {
     action: "LEAD_CREATED",
     entityType: "LEAD",
     entityId: leadId,
-    details: { customerName, serviceType, quotedAmount, leadOwnerId },
+    details: { customerName, serviceType, leadSource, quotedAmount, leadOwnerId },
   });
 
   revalidatePath("/leads");
@@ -98,6 +104,9 @@ export async function updateLeadAction(formData: FormData) {
 
   const leadId = String(formData.get("leadId") || "").trim();
   const status = String(formData.get("status") || "").trim();
+  const customLeadSource = String(formData.get("customLeadSource") || "").trim();
+  const leadSourceInput =
+    customLeadSource || String(formData.get("leadSource") || "").trim();
   const quotedAmount = Number(formData.get("quotedAmount") || 0);
   const preferredDate = String(formData.get("preferredDate") || "").trim() || null;
   const nextFollowUpAt = String(formData.get("nextFollowUpAt") || "").trim() || null;
@@ -133,6 +142,7 @@ export async function updateLeadAction(formData: FormData) {
     .update(leads)
     .set({
       status: nextStatus,
+      leadSource: leadSourceInput || existing.leadSource,
       quotedAmount: Number.isFinite(quotedAmount) ? quotedAmount : existing.quotedAmount,
       preferredDate,
       nextFollowUpAt: nextFollowUpAt ? new Date(nextFollowUpAt).toISOString() : null,
@@ -163,7 +173,7 @@ export async function updateLeadAction(formData: FormData) {
     action: "LEAD_UPDATED",
     entityType: "LEAD",
     entityId: leadId,
-    details: { fromStatus: existing.status, toStatus: nextStatus, quotedAmount, leadOwnerId, convertedById, assistedById },
+    details: { fromStatus: existing.status, toStatus: nextStatus, leadSource: leadSourceInput || existing.leadSource, quotedAmount, leadOwnerId, convertedById, assistedById },
   });
 
   revalidatePath(`/leads/${leadId}`);

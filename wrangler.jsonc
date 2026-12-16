@@ -15,5 +15,11 @@
       "database_id": "a74bb6d7-ca1e-41b8-a7d0-8ac1fc85ccd8",
       "migrations_dir": "drizzle"
     }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "PHOTOS",
+      "bucket_name": "squeakykleaners-photos"
+    }
   ]
 }
