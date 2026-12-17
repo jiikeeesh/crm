@@ -1,31 +1,32 @@
-import { eq, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import type { Database } from "./index";
 import {
-  cleaners,
   commissionRules,
   groupPermissions,
   groups,
   integrationSettings,
   sequences,
   serviceTypes,
-  userGroups,
-  users,
 } from "./schema";
 import { DEFAULT_GROUP_PERMISSIONS, type GroupId } from "@/lib/rbac";
 import { SQUEAKY_KLEANERS_SERVICES } from "@/lib/services";
-import { hashPassword } from "@/lib/auth";
 
 let isBootstrapped = false;
 
+/**
+ * Ensures core system configuration (RBAC groups/permissions, official Squeaky Kleaners
+ * service types, default commission & integration settings, and ID sequences) exists.
+ * Does NOT seed any demo users, leads, jobs, or payments.
+ */
 export async function ensureSeeded(db: Database): Promise<void> {
   if (isBootstrapped) return;
 
-  // Fast single-query check: if users already exist, DB is already bootstrapped
-  const existingUsers = await db
+  // Fast single-query check: if core groups & services are present, skip bootstrapping
+  const existingGroups = await db
     .select({ count: sql<number>`count(*)` })
-    .from(users);
+    .from(groups);
 
-  if ((existingUsers[0]?.count ?? 0) > 0) {
+  if ((existingGroups[0]?.count ?? 0) >= 4) {
     isBootstrapped = true;
     return;
   }
@@ -105,7 +106,7 @@ export async function ensureSeeded(db: Database): Promise<void> {
     })
     .onConflictDoNothing();
 
-  // 3b. Default Integration Settings (SMS/WhatsApp + Payment Provider)
+  // 4. Default Integration Settings (SMS/WhatsApp + Payment Provider)
   await db
     .insert(integrationSettings)
     .values({
@@ -120,119 +121,14 @@ export async function ensureSeeded(db: Database): Promise<void> {
     })
     .onConflictDoNothing();
 
-  // 4. Bootstrap Staff Accounts (only runs when users table was empty)
-  {
-    const passwordHash = await hashPassword("password123");
-
-    const starterUsers = [
-      {
-        id: "USR-001",
-        staffCode: "OWN-001",
-        username: "elena",
-        email: "owner@squeakykleaners.com",
-        name: "Elena Vance (Owner)",
-        shift: "ANY",
-        commissionRate: 0.0,
-        groupId: "OWNER" as GroupId,
-      },
-      {
-        id: "USR-002",
-        staffCode: "MGR-001",
-        username: "marcus",
-        email: "manager@squeakykleaners.com",
-        name: "Marcus Chen (Manager)",
-        shift: "ANY",
-        commissionRate: 0.05,
-        groupId: "MANAGER" as GroupId,
-      },
-      {
-        id: "USR-003",
-        staffCode: "SLS-001",
-        username: "priya",
-        email: "rep1@squeakykleaners.com",
-        name: "Priya Nair (Rep 1 - AM)",
-        shift: "AM",
-        commissionRate: 0.1,
-        groupId: "SALES_REP" as GroupId,
-      },
-      {
-        id: "USR-004",
-        staffCode: "SLS-002",
-        username: "jordan",
-        email: "rep2@squeakykleaners.com",
-        name: "Jordan Brooks (Rep 2 - PM)",
-        shift: "PM",
-        commissionRate: 0.1,
-        groupId: "SALES_REP" as GroupId,
-      },
-      {
-        id: "USR-005",
-        staffCode: "CLN-001",
-        username: "maria",
-        email: "cleaner1@squeakykleaners.com",
-        name: "Maria Gonzalez (Cleaner)",
-        shift: "ANY",
-        commissionRate: 0.0,
-        groupId: "CLEANER" as GroupId,
-      },
-    ];
-
-    for (const u of starterUsers) {
-      await db
-        .insert(users)
-        .values({
-          id: u.id,
-          staffCode: u.staffCode,
-          username: u.username,
-          email: u.email,
-          name: u.name,
-          passwordHash,
-          shift: u.shift,
-          commissionRate: u.commissionRate,
-          isActive: true,
-          createdAt: now,
-        })
-        .onConflictDoNothing();
-
-      await db
-        .insert(userGroups)
-        .values({ userId: u.id, groupId: u.groupId })
-        .onConflictDoNothing();
-    }
-
-    // Link starter Cleaner profile to CLN-001 login
-    await db
-      .insert(cleaners)
-      .values({
-        id: "CLN-001",
-        userId: "USR-005",
-        name: "Maria Gonzalez",
-        phone: "+61 400 000 001",
-        email: "cleaner1@squeakykleaners.com",
-        serviceAreas: "Greater Sydney",
-        availability: "Mon-Sat 8:00 AM - 6:00 PM",
-        agreedRate: 140,
-        rateType: "FLAT",
-        isActive: true,
-        notes: "Starter cleaner profile",
-        createdAt: now,
-      })
-      .onConflictDoNothing();
-
-    await db
-      .update(commissionRules)
-      .set({ approvedById: "USR-001" })
-      .where(eq(commissionRules.id, "DEFAULT"));
-  }
-
-  // 5. Initialize ID Sequences cleanly
+  // 5. Initialize ID Sequences cleanly starting at 1
   const seqRows = [
-    { key: "USER", prefix: "USR-", padLength: 3, nextValue: 6 },
-    { key: "CODE_OWNER", prefix: "OWN-", padLength: 3, nextValue: 2 },
-    { key: "CODE_MANAGER", prefix: "MGR-", padLength: 3, nextValue: 2 },
-    { key: "CODE_SALES", prefix: "SLS-", padLength: 3, nextValue: 3 },
-    { key: "CODE_CLEANER", prefix: "CLN-", padLength: 3, nextValue: 2 },
-    { key: "CLEANER", prefix: "CLN-", padLength: 3, nextValue: 2 },
+    { key: "USER", prefix: "USR-", padLength: 3, nextValue: 1 },
+    { key: "CODE_OWNER", prefix: "OWN-", padLength: 3, nextValue: 1 },
+    { key: "CODE_MANAGER", prefix: "MGR-", padLength: 3, nextValue: 1 },
+    { key: "CODE_SALES", prefix: "SLS-", padLength: 3, nextValue: 1 },
+    { key: "CODE_CLEANER", prefix: "CLN-", padLength: 3, nextValue: 1 },
+    { key: "CLEANER", prefix: "CLN-", padLength: 3, nextValue: 1 },
     { key: "LEAD", prefix: "SK-L", padLength: 3, nextValue: 1 },
     { key: "ACTIVITY", prefix: "ACT-", padLength: 4, nextValue: 1 },
     { key: "JOB", prefix: "JOB-", padLength: 3, nextValue: 1 },
@@ -243,6 +139,7 @@ export async function ensureSeeded(db: Database): Promise<void> {
     { key: "COMMISSION", prefix: "COM-", padLength: 3, nextValue: 1 },
     { key: "NOTIFICATION", prefix: "NTF-", padLength: 4, nextValue: 1 },
     { key: "PAYMENT_LINK", prefix: "PLK-", padLength: 3, nextValue: 1 },
+    { key: "JOB_PHOTO", prefix: "PHO-", padLength: 4, nextValue: 1 },
     { key: "SERVICE_TYPE", prefix: "SVC-", padLength: 3, nextValue: 24 },
   ];
 

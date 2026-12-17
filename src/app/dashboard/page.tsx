@@ -9,11 +9,13 @@ import {
   jobs,
   leads,
   payments,
+  userGroups,
   users,
 } from "@/db/schema";
 import { requirePagePermission } from "@/lib/auth";
 import { hasPermission } from "@/lib/rbac";
 import { AppShell } from "@/components/AppShell";
+import { ResetPasswordButton } from "@/components/ResetPasswordButton";
 import {
   markCommissionEntryPaidAction,
   markCommissionPaidAction,
@@ -34,6 +36,7 @@ import {
   Award,
   Database as DatabaseIcon,
   HardDrive,
+  KeyRound,
 } from "lucide-react";
 
 export default async function DashboardPage() {
@@ -41,6 +44,9 @@ export default async function DashboardPage() {
   const canManageCommissions = hasPermission(user, "commissions:manage");
   const canDirectDelete = hasPermission(user, "records:delete");
   const canRequestDeleteAll = hasPermission(user, "delete:request_all");
+  const canResetPasswords = hasPermission(user, "users:reset_password");
+  const isOwner =
+    user.groups.includes("OWNER") || user.groups.includes("DEVELOPER");
   const db = await getDb();
   await ensureSeeded(db);
 
@@ -49,6 +55,7 @@ export default async function DashboardPage() {
     allJobs,
     allPayments,
     allUsers,
+    allUserGroups,
     pendingDispatchReqs,
     allCommissionEntries,
     pendingDeleteReqs,
@@ -58,6 +65,7 @@ export default async function DashboardPage() {
     db.select().from(jobs).orderBy(desc(jobs.updatedAt)),
     db.select().from(payments),
     db.select().from(users),
+    db.select().from(userGroups),
     db
       .select()
       .from(jobDispatchRequests)
@@ -89,6 +97,18 @@ export default async function DashboardPage() {
     : pendingDeleteReqs.filter((r) => r.entityType === "LEAD");
 
   const userMap = new Map(allUsers.map((u) => [u.id, u.name]));
+  const userRolesMap = new Map<string, string[]>();
+  for (const ug of allUserGroups) {
+    const list = userRolesMap.get(ug.userId) || [];
+    list.push(ug.groupId);
+    userRolesMap.set(ug.userId, list);
+  }
+  const resettableUsers = allUsers.filter((u) => {
+    const roles = userRolesMap.get(u.id) || [];
+    if (roles.includes("DEVELOPER")) return false;
+    if (!isOwner && roles.includes("OWNER")) return false;
+    return true;
+  });
   const leadMap = new Map(allLeads.map((l) => [l.id, l]));
 
   // Live KPIs
@@ -927,6 +947,62 @@ export default async function DashboardPage() {
           </table>
           </div>
         </div>
+
+        {/* Staff Password Reset (Manager & Admin Only) */}
+        {canResetPasswords && (
+          <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                  <KeyRound className="w-4 h-4 text-amber-600" />
+                  Staff Password Resets (Manager &amp; Admin Only)
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Resetting a password generates a random temporary password,
+                  emails it via Titan SMTP, and forces the staff member to set a
+                  new password on next login.
+                </p>
+              </div>
+            </div>
+            <div className="divide-y divide-slate-100">
+              {resettableUsers.map((u) => {
+                const roles = userRolesMap.get(u.id) || [];
+                return (
+                  <div
+                    key={u.id}
+                    className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  >
+                    <div className="space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-xs font-bold text-[#046bd2]">
+                          {u.staffCode || u.id}
+                        </span>
+                        <span className="text-sm font-semibold text-slate-900">
+                          {u.name}
+                        </span>
+                        {roles.map((r) => (
+                          <span
+                            key={r}
+                            className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-semibold"
+                          >
+                            {r}
+                          </span>
+                        ))}
+                        {u.mustChangePassword && (
+                          <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-semibold">
+                            Must Change Password
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-xs text-slate-500">{u.email}</div>
+                    </div>
+                    <ResetPasswordButton userId={u.id} userName={u.name} />
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
     </AppShell>
   );

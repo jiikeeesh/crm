@@ -10,6 +10,7 @@ import { requirePermission } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
 import { syncJobCommissions } from "@/lib/commissions";
 import { notifyManagersAndOwners, sendNotification } from "@/lib/notifications";
+import { buildPaymentReceivedEmail } from "@/lib/titan-smtp";
 import {
   getAllowedShiftOptions,
   isManagerOrOwner,
@@ -479,17 +480,39 @@ export async function verifyDepositAndBookAction(formData: FormData) {
     details: { depositAmount: finalAmount, reference: finalRef, jobId, paymentId: payId },
   });
 
-  // Phase 2 Automation: calculate approved commission splits & send booking confirmation notifications
+  // Phase 2 Automation: calculate approved commission splits & send booking/payment confirmation email
   await syncJobCommissions(db, jobId);
-  await sendNotification(db, {
-    channel: existing.email ? "EMAIL" : "SMS",
-    recipientContact: existing.email || existing.phone,
-    eventType: "BOOKING_CONFIRMED",
-    title: `Booking Confirmed: ${jobId} (${existing.serviceType})`,
-    message: `Hi ${existing.customerName}, your $100 deposit (${finalRef}) is verified and your ${existing.serviceType} is confirmed for ${scheduledDate || existing.preferredDate || now.slice(0, 10)} at ${scheduledTime}.`,
-    entityType: "JOB",
-    entityId: jobId,
-  });
+  if (existing.email) {
+    const emailContent = buildPaymentReceivedEmail({
+      customerName: existing.customerName,
+      jobId,
+      leadId,
+      amount: finalAmount,
+      paymentKind: "DEPOSIT",
+      paymentMethod: method === "CASH_TO_COMPANY" ? "CASH_TO_COMPANY" : "ONLINE",
+      reference: finalRef,
+    });
+    await sendNotification(db, {
+      channel: "EMAIL",
+      recipientContact: existing.email,
+      eventType: "PAYMENT_RECEIVED_EMAIL",
+      title: emailContent.subject,
+      message: emailContent.text,
+      html: emailContent.html,
+      entityType: "JOB",
+      entityId: jobId,
+    });
+  } else {
+    await sendNotification(db, {
+      channel: "SMS",
+      recipientContact: existing.phone,
+      eventType: "BOOKING_CONFIRMED",
+      title: `Booking Confirmed: ${jobId} (${existing.serviceType})`,
+      message: `Hi ${existing.customerName}, your A$${finalAmount.toFixed(2)} deposit (${finalRef}) is verified and your ${existing.serviceType} is confirmed for ${scheduledDate || existing.preferredDate || now.slice(0, 10)} at ${scheduledTime}.`,
+      entityType: "JOB",
+      entityId: jobId,
+    });
+  }
   await notifyManagersAndOwners(db, {
     eventType: "BOOKING_CONFIRMED",
     title: `New Confirmed Booking: ${jobId}`,

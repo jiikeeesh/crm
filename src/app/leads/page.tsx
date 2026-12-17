@@ -69,7 +69,7 @@ export default async function LeadsPage({
 
   const salesEligibleUserIds = new Set(
     allUserGroups
-      .filter((ug) => ug.groupId !== "CLEANER")
+      .filter((ug) => ug.groupId !== "CLEANER" && ug.groupId !== "DEVELOPER")
       .map((ug) => ug.userId)
   );
   const salesStaff = allUsers.filter((u) => salesEligibleUserIds.has(u.id));

@@ -93,7 +93,8 @@ export function AppShell({
   activePath: string;
   children: React.ReactNode;
 }) {
-  const isCleaner = user.groups.includes("CLEANER");
+  const isCleaner =
+    user.groups.includes("CLEANER") || user.groups.includes("DEVELOPER");
 
   const visibleNav = NAV_ITEMS.filter((item) => {
     if (item.cleanerOnly && !isCleaner) return false;

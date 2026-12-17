@@ -23,8 +23,22 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
+  // Enforce mandatory password change on first login or after Manager/Admin reset
+  if (
+    session.mustChangePassword &&
+    pathname !== "/change-password" &&
+    !pathname.startsWith("/api/")
+  ) {
+    return NextResponse.redirect(new URL("/change-password", request.url));
+  }
+
+  if (pathname === "/change-password") {
+    return NextResponse.next();
+  }
+
   const groups = session.groups || [];
-  const isOwner = groups.includes("OWNER");
+  const isDeveloper = groups.includes("DEVELOPER");
+  const isOwner = groups.includes("OWNER") || isDeveloper;
   const isManager = groups.includes("MANAGER");
   const isSales = groups.includes("SALES_REP");
   const isCleanerOnly =

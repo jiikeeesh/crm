@@ -2,10 +2,11 @@ import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { nextRecordId } from "@/db/ids";
-import { jobs, paymentLinks, payments, users } from "@/db/schema";
+import { jobs, leads, paymentLinks, payments, users } from "@/db/schema";
 import { syncJobCommissions } from "@/lib/commissions";
 import { logAudit } from "@/lib/audit";
-import { notifyManagersAndOwners } from "@/lib/notifications";
+import { notifyManagersAndOwners, sendNotification } from "@/lib/notifications";
+import { buildPaymentReceivedEmail } from "@/lib/titan-smtp";
 
 // Receives transaction callbacks from approved payment providers (Stripe / Square / Make / Zapier)
 export async function POST(request: Request) {
@@ -143,6 +144,45 @@ export async function POST(request: Request) {
       entityType: jobId ? "JOB" : "LEAD",
       entityId: jobId || leadId || payId,
     });
+
+    // Email the customer via Titan SMTP confirming online payment received
+    const targetLeadId =
+      leadId ||
+      (jobId
+        ? (
+            await db
+              .select({ leadId: jobs.leadId })
+              .from(jobs)
+              .where(eq(jobs.id, jobId))
+              .limit(1)
+          )[0]?.leadId
+        : null);
+    if (targetLeadId) {
+      const lead = (
+        await db.select().from(leads).where(eq(leads.id, targetLeadId)).limit(1)
+      )[0];
+      if (lead?.email) {
+        const emailContent = buildPaymentReceivedEmail({
+          customerName: lead.customerName,
+          jobId,
+          leadId: targetLeadId,
+          amount,
+          paymentKind: link?.purpose === "DEPOSIT" ? "DEPOSIT" : "BALANCE",
+          paymentMethod: "ONLINE",
+          reference: txId,
+        });
+        await sendNotification(db, {
+          channel: "EMAIL",
+          recipientContact: lead.email,
+          eventType: "PAYMENT_RECEIVED_EMAIL",
+          title: emailContent.subject,
+          message: emailContent.text,
+          html: emailContent.html,
+          entityType: "PAYMENT",
+          entityId: payId,
+        });
+      }
+    }
 
     return NextResponse.json({ ok: true, paymentId: payId });
   } catch (err) {

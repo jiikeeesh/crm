@@ -1,4 +1,4 @@
-export type GroupId = "OWNER" | "MANAGER" | "SALES_REP" | "CLEANER";
+export type GroupId = "DEVELOPER" | "OWNER" | "MANAGER" | "SALES_REP" | "CLEANER";
 
 export const ALL_PERMISSIONS = [
   "leads:read",
@@ -24,11 +24,13 @@ export const ALL_PERMISSIONS = [
   "records:delete",
   "delete:request_all",
   "delete:request_lead",
+  "users:reset_password",
 ] as const;
 
 export type Permission = (typeof ALL_PERMISSIONS)[number];
 
 export const DEFAULT_GROUP_PERMISSIONS: Record<GroupId, Permission[]> = {
+  DEVELOPER: [...ALL_PERMISSIONS],
   OWNER: [...ALL_PERMISSIONS],
   MANAGER: [
     "leads:read",
@@ -51,6 +53,7 @@ export const DEFAULT_GROUP_PERMISSIONS: Record<GroupId, Permission[]> = {
     "audit:read",
     "delete:request_all",
     "delete:request_lead",
+    "users:reset_password",
   ],
   SALES_REP: [
     "leads:read",
@@ -73,6 +76,7 @@ export interface AuthUser {
   email: string;
   name: string;
   shift: UserShift;
+  mustChangePassword: boolean;
   commissionRate: number;
   groups: GroupId[];
   permissions: Permission[];

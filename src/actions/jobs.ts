@@ -9,12 +9,17 @@ import {
   jobDispatchRequests,
   jobPhotos,
   jobs,
+  leads,
   payments,
 } from "@/db/schema";
 import { requirePermission } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
 import { syncJobCommissions } from "@/lib/commissions";
 import { notifyManagersAndOwners, sendNotification } from "@/lib/notifications";
+import {
+  buildCleanerAssignedEmail,
+  buildPaymentReceivedEmail,
+} from "@/lib/titan-smtp";
 
 const VALID_JOB_STATUSES = [
   "BOOKING_CONFIRMED",
@@ -468,6 +473,32 @@ export async function respondToJobOfferAction(formData: FormData) {
       entityType: "JOB",
       entityId: jobId,
     });
+
+    // Email the customer via Titan SMTP that their cleaner is assigned
+    const lead = (
+      await db.select().from(leads).where(eq(leads.id, job.leadId)).limit(1)
+    )[0];
+    if (lead?.email) {
+      const emailContent = buildCleanerAssignedEmail({
+        customerName: lead.customerName,
+        jobId,
+        cleanerName: myCleaner.name,
+        serviceType: job.serviceType,
+        scheduledDate: job.scheduledDate,
+        scheduledTime: job.scheduledTime,
+        serviceAddress: job.serviceAddress,
+      });
+      await sendNotification(db, {
+        channel: "EMAIL",
+        recipientContact: lead.email,
+        eventType: "CLEANER_ASSIGNED_EMAIL",
+        title: emailContent.subject,
+        message: emailContent.text,
+        html: emailContent.html,
+        entityType: "JOB",
+        entityId: jobId,
+      });
+    }
   } else {
     await db
       .update(jobs)
@@ -655,6 +686,32 @@ export async function cleanerUpdateJobProgressAction(formData: FormData) {
         entityType: "JOB",
         entityId: job.id,
       });
+
+      // Email the customer via Titan SMTP confirming payment received
+      const lead = (
+        await db.select().from(leads).where(eq(leads.id, job.leadId)).limit(1)
+      )[0];
+      if (lead?.email) {
+        const emailContent = buildPaymentReceivedEmail({
+          customerName: lead.customerName,
+          jobId: job.id,
+          leadId: job.leadId,
+          amount: collectedAmount,
+          paymentKind: "BALANCE",
+          paymentMethod: isHandCash ? "HAND_CASH" : "ONLINE",
+          reference: paymentReference || (isHandCash ? "HAND-CASH-ON-SITE" : "STRIPE"),
+        });
+        await sendNotification(db, {
+          channel: "EMAIL",
+          recipientContact: lead.email,
+          eventType: "PAYMENT_RECEIVED_EMAIL",
+          title: emailContent.subject,
+          message: emailContent.text,
+          html: emailContent.html,
+          entityType: "PAYMENT",
+          entityId: payId,
+        });
+      }
     }
   }
 

@@ -23,7 +23,11 @@ export function resolveUserShift(
 }
 
 export function isManagerOrOwner(user: Pick<AuthUser, "groups">): boolean {
-  return user.groups.includes("OWNER") || user.groups.includes("MANAGER");
+  return (
+    user.groups.includes("DEVELOPER") ||
+    user.groups.includes("OWNER") ||
+    user.groups.includes("MANAGER")
+  );
 }
 
 /**

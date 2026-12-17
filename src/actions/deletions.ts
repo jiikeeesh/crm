@@ -142,6 +142,15 @@ async function executeEntityDelete(
   )[0];
   if (!targetUser) throw new Error("User not found.");
 
+  // Hidden DEVELOPER role accounts cannot be deleted through the CRM
+  const targetUserGroups = await db
+    .select({ groupId: userGroups.groupId })
+    .from(userGroups)
+    .where(eq(userGroups.userId, entityId));
+  if (targetUserGroups.some((g) => g.groupId === "DEVELOPER")) {
+    throw new Error("User not found.");
+  }
+
   // Safely reassign required FKs to the Owner performing the deletion and nullify optional FKs
   await db
     .update(leads)

@@ -4,10 +4,12 @@ import { revalidatePath } from "next/cache";
 import { eq } from "drizzle-orm";
 import { getDb, type Database } from "@/db";
 import { nextRecordId } from "@/db/ids";
-import { commissionEntries, jobs, payments } from "@/db/schema";
+import { commissionEntries, jobs, leads, payments } from "@/db/schema";
 import { requirePermission } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
 import { syncJobCommissions } from "@/lib/commissions";
+import { sendNotification } from "@/lib/notifications";
+import { buildPaymentReceivedEmail } from "@/lib/titan-smtp";
 
 async function recomputeJobPaymentStatus(db: Database, jobId: string) {
   const job = (
@@ -109,9 +111,36 @@ export async function recordPaymentAction(formData: FormData) {
     details: { jobId: job.id, kind, method, amount, status: paymentStatus, reference },
   });
 
+  // Email the customer via Titan SMTP confirming payment received
+  const lead = (
+    await db.select().from(leads).where(eq(leads.id, job.leadId)).limit(1)
+  )[0];
+  if (lead?.email) {
+    const emailContent = buildPaymentReceivedEmail({
+      customerName: lead.customerName,
+      jobId: job.id,
+      leadId: job.leadId,
+      amount,
+      paymentKind: kind,
+      paymentMethod: method,
+      reference,
+    });
+    await sendNotification(db, {
+      channel: "EMAIL",
+      recipientContact: lead.email,
+      eventType: "PAYMENT_RECEIVED_EMAIL",
+      title: emailContent.subject,
+      message: emailContent.text,
+      html: emailContent.html,
+      entityType: "PAYMENT",
+      entityId: payId,
+    });
+  }
+
   revalidatePath("/finance");
   revalidatePath(`/jobs/${job.id}`);
   revalidatePath("/jobs");
+  revalidatePath("/notifications");
   revalidatePath("/dashboard");
 }
 

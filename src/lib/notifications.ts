@@ -2,6 +2,7 @@ import { eq, inArray } from "drizzle-orm";
 import type { Database } from "@/db";
 import { nextRecordId } from "@/db/ids";
 import { integrationSettings, notifications, userGroups } from "@/db/schema";
+import { isTitanSmtpConfigured, sendTitanEmail } from "@/lib/titan-smtp";
 
 export type NotificationChannel =
   | "IN_APP"
@@ -19,6 +20,7 @@ export async function sendNotification(
     eventType: string;
     title: string;
     message: string;
+    html?: string;
     entityType?: string;
     entityId?: string;
   }
@@ -153,6 +155,19 @@ export async function sendNotification(
         }
       } else if (
         channel === "EMAIL" &&
+        isTitanSmtpConfigured() &&
+        params.recipientContact
+      ) {
+        const smtpRes = await sendTitanEmail({
+          to: params.recipientContact,
+          subject: params.title,
+          text: params.message,
+          html: params.html,
+        });
+        status = smtpRes.ok ? "SENT" : "FAILED";
+        providerResponse = smtpRes.response;
+      } else if (
+        channel === "EMAIL" &&
         process.env.RESEND_API_KEY &&
         params.recipientContact
       ) {
@@ -209,6 +224,7 @@ export async function notifyManagersAndOwners(
     eventType: string;
     title: string;
     message: string;
+    html?: string;
     entityType?: string;
     entityId?: string;
   }

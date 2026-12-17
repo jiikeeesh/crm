@@ -14,9 +14,10 @@ import {
 } from "@/db/schema";
 import { requirePagePermission } from "@/lib/auth";
 import { AppShell } from "@/components/AppShell";
+import { CreateStaffForm } from "@/components/CreateStaffForm";
+import { ResetPasswordButton } from "@/components/ResetPasswordButton";
 import {
   createServiceTypeAction,
-  createUserAction,
   toggleServiceTypeActiveAction,
   updateCommissionRulesAction,
   updateUserAction,
@@ -60,8 +61,8 @@ export default async function AdminPage({
   await ensureSeeded(db);
 
   const [
-    allUsers,
-    allGroups,
+    rawUsers,
+    rawGroups,
     allUserGroups,
     allGroupPerms,
     allServiceTypes,
@@ -95,7 +96,7 @@ export default async function AdminPage({
     payIdIdentifier: "pay@squeakykleaners.com.au",
   };
 
-  const userNameMap = new Map(allUsers.map((u) => [u.id, u.name]));
+  const userNameMap = new Map(rawUsers.map((u) => [u.id, u.name]));
 
   const activeRule = ruleRows[0] || {
     name: "Standard Shared-Shift Commission Split",
@@ -112,6 +113,12 @@ export default async function AdminPage({
     arr.push(ug.groupId);
     userGroupMap.set(ug.userId, arr);
   }
+
+  // Hidden DEVELOPER role and accounts are invisible to everyone in the UI
+  const allGroups = rawGroups.filter((g) => g.id !== "DEVELOPER");
+  const allUsers = rawUsers.filter(
+    (u) => !(userGroupMap.get(u.id) || []).includes("DEVELOPER")
+  );
 
   const groupPermMap = new Map<string, string[]>();
   for (const gp of allGroupPerms) {
@@ -192,80 +199,12 @@ export default async function AdminPage({
         {/* TAB 1: STAFF & GROUPS */}
         {activeTab === "staff" && (
           <div className="space-y-5">
-            <details className="bg-white border border-slate-200 rounded-2xl shadow-xs">
+            <details className="bg-white border border-slate-200 rounded-2xl shadow-xs" open>
               <summary className="px-5 py-4 cursor-pointer flex items-center gap-2 text-sm font-bold text-slate-900 select-none">
                 <UserPlus className="w-4 h-4 text-[#046bd2]" />
-                Add New Staff Login (auto-assigns OWN / MGR / SLS / CLN code)
+                Add New Staff Login (auto-generates code &amp; random first-login password)
               </summary>
-              <form
-                action={createUserAction}
-                className="p-5 pt-2 border-t border-slate-100 space-y-4"
-              >
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                  <input
-                    name="name"
-                    required
-                    placeholder="Full Name *"
-                    className="px-3 py-2 text-sm border border-slate-300 rounded-xl"
-                  />
-                  <input
-                    name="username"
-                    placeholder="Username (e.g. alex)"
-                    className="px-3 py-2 text-sm border border-slate-300 rounded-xl"
-                  />
-                  <input
-                    name="email"
-                    type="email"
-                    required
-                    placeholder="staff@squeakykleaners.com *"
-                    className="px-3 py-2 text-sm border border-slate-300 rounded-xl"
-                  />
-                  <input
-                    name="password"
-                    type="password"
-                    required
-                    minLength={6}
-                    placeholder="Initial password (min 6 chars) *"
-                    className="px-3 py-2 text-sm border border-slate-300 rounded-xl"
-                  />
-                  <select
-                    name="groupId"
-                    defaultValue="SALES_REP"
-                    className="px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white"
-                  >
-                    <option value="SALES_REP">SALES_REP (SLS-XXX)</option>
-                    <option value="CLEANER">CLEANER (CLN-XXX)</option>
-                    <option value="MANAGER">MANAGER (MGR-XXX)</option>
-                    <option value="OWNER">OWNER (OWN-XXX)</option>
-                  </select>
-                  <select
-                    name="shift"
-                    defaultValue="ANY"
-                    title="Assigned Shift (for Sales Reps)"
-                    className="px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white"
-                  >
-                    <option value="ANY">Shift: Any / Management</option>
-                    <option value="AM">Shift: AM (Morning Sales)</option>
-                    <option value="PM">Shift: PM (Evening Sales)</option>
-                  </select>
-                  <input
-                    name="commissionRate"
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    max="0.5"
-                    defaultValue="0.10"
-                    title="Commission Rate (0.10 = 10%)"
-                    className="px-3 py-2 text-sm border border-slate-300 rounded-xl"
-                  />
-                </div>
-                <button
-                  type="submit"
-                  className="px-4 py-2 bg-[#046bd2] hover:bg-[#045cb4] text-white text-xs font-semibold rounded-xl cursor-pointer"
-                >
-                  Create Staff Account
-                </button>
-              </form>
+              <CreateStaffForm />
             </details>
 
             <div className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
@@ -294,6 +233,11 @@ export default async function AdminPage({
                             {u.shift && u.shift !== "ANY" && (
                               <span className="ml-2 px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[10px] font-semibold">
                                 {u.shift} Shift
+                              </span>
+                            )}
+                            {u.mustChangePassword && (
+                              <span className="ml-2 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-semibold">
+                                Must Change Password
                               </span>
                             )}
                             {!u.isActive && (
@@ -380,13 +324,6 @@ export default async function AdminPage({
                               <option value="PM">Shift: PM</option>
                             </select>
                           </div>
-                          <input
-                            name="newPassword"
-                            type="password"
-                            minLength={6}
-                            placeholder="New password (optional)"
-                            className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
-                          />
                           <div className="flex flex-wrap gap-3">
                             {allGroups.map((g) => (
                               <label
@@ -419,6 +356,8 @@ export default async function AdminPage({
                           </button>
                         </form>
                       </details>
+
+                      <ResetPasswordButton userId={u.id} userName={u.name} />
 
                       {u.id !== user.id && (
                         <form action={directDeleteRecordAction}>
@@ -469,6 +408,11 @@ export default async function AdminPage({
                               {u.shift && u.shift !== "ANY" && (
                                 <span className="ml-2 px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[10px] font-semibold">
                                   {u.shift} Shift
+                                </span>
+                              )}
+                              {u.mustChangePassword && (
+                                <span className="ml-2 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-semibold">
+                                  Must Change Password
                                 </span>
                               )}
                               {!u.isActive && (
@@ -579,13 +523,6 @@ export default async function AdminPage({
                                     <option value="AM">Shift: AM (Morning)</option>
                                     <option value="PM">Shift: PM (Evening)</option>
                                   </select>
-                                  <input
-                                    name="newPassword"
-                                    type="password"
-                                    minLength={6}
-                                    placeholder="Reset password (optional)"
-                                    className="col-span-2 px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
-                                  />
                                   <div className="col-span-2 flex items-center justify-between pt-1">
                                     <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700">
                                       <input
@@ -604,6 +541,11 @@ export default async function AdminPage({
                                   </div>
                                 </form>
                               </details>
+
+                              <ResetPasswordButton
+                                userId={u.id}
+                                userName={u.name}
+                              />
 
                               {u.id !== user.id && (
                                 <form action={directDeleteRecordAction}>

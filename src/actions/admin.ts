@@ -13,18 +13,43 @@ import {
 } from "@/db/schema";
 import { hashPassword, requirePermission } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
+import { generateTemporaryPassword } from "@/lib/password";
+import { sendNotification } from "@/lib/notifications";
+import { buildTemporaryPasswordEmail } from "@/lib/titan-smtp";
 import type { GroupId } from "@/lib/rbac";
 
-const VALID_GROUPS: GroupId[] = ["OWNER", "MANAGER", "SALES_REP", "CLEANER"];
+type AssignableGroupId = Exclude<GroupId, "DEVELOPER">;
 
-const ROLE_CODE_SEQUENCE: Record<GroupId, SequenceKey> = {
+const VALID_GROUPS: AssignableGroupId[] = [
+  "OWNER",
+  "MANAGER",
+  "SALES_REP",
+  "CLEANER",
+];
+
+const ROLE_CODE_SEQUENCE: Record<AssignableGroupId, SequenceKey> = {
   OWNER: "CODE_OWNER",
   MANAGER: "CODE_MANAGER",
   SALES_REP: "CODE_SALES",
   CLEANER: "CODE_CLEANER",
 };
 
-export async function createUserAction(formData: FormData) {
+export interface CreateUserActionState {
+  error?: string;
+  created?: {
+    userId: string;
+    name: string;
+    email: string;
+    username: string;
+    staffCode: string;
+    temporaryPassword: string;
+  };
+}
+
+export async function createUserAction(
+  _prevState: CreateUserActionState | undefined,
+  formData: FormData
+): Promise<CreateUserActionState> {
   const actor = await requirePermission("admin:manage");
   const db = await getDb();
 
@@ -36,17 +61,16 @@ export async function createUserAction(formData: FormData) {
   const email = String(formData.get("email") || "")
     .trim()
     .toLowerCase();
-  const password = String(formData.get("password") || "").trim();
   const commissionRate = Number(formData.get("commissionRate") || 0.1);
-  const groupId = String(formData.get("groupId") || "SALES_REP").trim() as GroupId;
+  const groupId = String(formData.get("groupId") || "SALES_REP").trim() as AssignableGroupId;
   const shiftRaw = String(formData.get("shift") || "ANY").trim().toUpperCase();
   const shift = shiftRaw === "AM" || shiftRaw === "PM" ? shiftRaw : "ANY";
 
-  if (!name || !email || password.length < 6) {
-    throw new Error("Name, email, and a password (min 6 chars) are required.");
+  if (!name || !email) {
+    return { error: "Name and email are required." };
   }
   if (!VALID_GROUPS.includes(groupId)) {
-    throw new Error("Invalid role group.");
+    return { error: "Invalid role group." };
   }
 
   const userId = await nextRecordId(db, "USER");
@@ -58,21 +82,34 @@ export async function createUserAction(formData: FormData) {
       .replace(/[^a-z0-9._-]/g, "") +
       "_" +
       staffCode.slice(-3);
-  const passwordHash = await hashPassword(password);
+
+  // Always generate a random temporary password and force password change on first login
+  const temporaryPassword = generateTemporaryPassword(12);
+  const passwordHash = await hashPassword(temporaryPassword);
   const now = new Date().toISOString();
 
-  await db.insert(users).values({
-    id: userId,
-    staffCode,
-    username,
-    name,
-    email,
-    passwordHash,
-    shift,
-    commissionRate: Number.isFinite(commissionRate) ? commissionRate : 0.1,
-    isActive: true,
-    createdAt: now,
-  });
+  try {
+    await db.insert(users).values({
+      id: userId,
+      staffCode,
+      username,
+      name,
+      email,
+      passwordHash,
+      mustChangePassword: true,
+      shift,
+      commissionRate: Number.isFinite(commissionRate) ? commissionRate : 0.1,
+      isActive: true,
+      createdAt: now,
+    });
+  } catch (err) {
+    return {
+      error:
+        err instanceof Error && err.message.includes("UNIQUE")
+          ? "A user with that email or username already exists."
+          : "Could not create user account.",
+    };
+  }
 
   await db.insert(userGroups).values({ userId, groupId });
 
@@ -99,10 +136,162 @@ export async function createUserAction(formData: FormData) {
     action: "USER_CREATED",
     entityType: "USER",
     entityId: userId,
-    details: { staffCode, username, email, name, groupId, commissionRate },
+    details: {
+      staffCode,
+      username,
+      email,
+      name,
+      groupId,
+      shift,
+      commissionRate,
+      mustChangePassword: true,
+    },
+  });
+
+  // Send welcome email with random temporary password via Titan SMTP
+  const emailContent = buildTemporaryPasswordEmail({
+    name,
+    email,
+    username,
+    staffCode,
+    temporaryPassword,
+    reason: "NEW_ACCOUNT",
+  });
+  await sendNotification(db, {
+    channel: "EMAIL",
+    recipientUserId: userId,
+    recipientContact: email,
+    eventType: "USER_TEMP_PASSWORD",
+    title: emailContent.subject,
+    message: emailContent.text,
+    html: emailContent.html,
+    entityType: "USER",
+    entityId: userId,
   });
 
   revalidatePath("/admin");
+  revalidatePath("/dashboard");
+  revalidatePath("/notifications");
+
+  return {
+    created: {
+      userId,
+      name,
+      email,
+      username,
+      staffCode,
+      temporaryPassword,
+    },
+  };
+}
+
+export interface ResetPasswordActionState {
+  error?: string;
+  reset?: {
+    userId: string;
+    name: string;
+    email: string;
+    staffCode: string | null;
+    temporaryPassword: string;
+  };
+}
+
+/**
+ * Only OWNER and MANAGER (permission: users:reset_password) can reset a user's password.
+ * Generates a random temporary password and requires the user to change it on next login.
+ */
+export async function resetUserPasswordAction(
+  _prevState: ResetPasswordActionState | undefined,
+  formData: FormData
+): Promise<ResetPasswordActionState> {
+  const actor = await requirePermission("users:reset_password");
+  const db = await getDb();
+
+  const userId = String(formData.get("userId") || "").trim();
+  if (!userId) {
+    return { error: "User ID is required." };
+  }
+
+  const target = (
+    await db.select().from(users).where(eq(users.id, userId)).limit(1)
+  )[0];
+  if (!target) {
+    return { error: "User not found." };
+  }
+
+  const targetGroups = await db
+    .select({ groupId: userGroups.groupId })
+    .from(userGroups)
+    .where(eq(userGroups.userId, userId));
+  const targetIsDeveloper = targetGroups.some((g) => g.groupId === "DEVELOPER");
+  const targetIsOwner = targetGroups.some((g) => g.groupId === "OWNER");
+  const actorIsDeveloper = actor.groups.includes("DEVELOPER");
+  const actorIsOwner = actor.groups.includes("OWNER") || actorIsDeveloper;
+
+  if (targetIsDeveloper && !actorIsDeveloper) {
+    return { error: "User not found." };
+  }
+  if (targetIsOwner && !actorIsOwner) {
+    return { error: "Only an Admin (Owner) can reset an Owner account password." };
+  }
+
+  const temporaryPassword = generateTemporaryPassword(12);
+  const passwordHash = await hashPassword(temporaryPassword);
+
+  await db
+    .update(users)
+    .set({
+      passwordHash,
+      mustChangePassword: true,
+    })
+    .where(eq(users.id, userId));
+
+  await logAudit(db, {
+    actorId: actor.id,
+    action: "USER_PASSWORD_RESET",
+    entityType: "USER",
+    entityId: userId,
+    details: {
+      targetEmail: target.email,
+      resetBy: actor.name,
+      mustChangePassword: true,
+    },
+  });
+
+  const emailContent = buildTemporaryPasswordEmail({
+    name: target.name,
+    email: target.email,
+    username: target.username,
+    staffCode: target.staffCode,
+    temporaryPassword,
+    reason: "PASSWORD_RESET",
+    resetByName: actor.name,
+  });
+  await sendNotification(db, {
+    channel: "EMAIL",
+    recipientUserId: target.id,
+    recipientContact: target.email,
+    eventType: "USER_PASSWORD_RESET",
+    title: emailContent.subject,
+    message: emailContent.text,
+    html: emailContent.html,
+    entityType: "USER",
+    entityId: target.id,
+  });
+
+  revalidatePath("/admin");
+  revalidatePath("/dashboard");
+  revalidatePath("/notifications");
+
+  return {
+    reset: {
+      userId: target.id,
+      name: target.name,
+      email: target.email,
+      staffCode: target.staffCode,
+      temporaryPassword,
+    },
+  };
 }
 
 export async function updateUserGroupsAction(formData: FormData) {
@@ -112,11 +301,22 @@ export async function updateUserGroupsAction(formData: FormData) {
   const userId = String(formData.get("userId") || "").trim();
   const selected = formData
     .getAll("groups")
-    .map((g) => String(g) as GroupId)
+    .map((g) => String(g) as AssignableGroupId)
     .filter((g) => VALID_GROUPS.includes(g));
 
   if (!userId || selected.length === 0) {
     throw new Error("A user must belong to at least one role group.");
+  }
+
+  const existingGroups = await db
+    .select({ groupId: userGroups.groupId })
+    .from(userGroups)
+    .where(eq(userGroups.userId, userId));
+  if (
+    existingGroups.some((g) => g.groupId === "DEVELOPER") &&
+    !actor.groups.includes("DEVELOPER")
+  ) {
+    throw new Error("User not found.");
   }
 
   await db.delete(userGroups).where(eq(userGroups.userId, userId));
@@ -153,11 +353,10 @@ export async function updateUserAction(formData: FormData) {
     .toLowerCase();
   const commissionRate = Number(formData.get("commissionRate") || 0);
   const shiftRaw = String(formData.get("shift") || "").trim().toUpperCase();
-  const newPassword = String(formData.get("newPassword") || "").trim();
   const isActive = formData.get("isActive") === "on";
   const selectedGroups = formData
     .getAll("groups")
-    .map((g) => String(g) as GroupId)
+    .map((g) => String(g) as AssignableGroupId)
     .filter((g) => VALID_GROUPS.includes(g));
 
   if (!userId || !name || !email) {
@@ -165,9 +364,6 @@ export async function updateUserAction(formData: FormData) {
   }
   if (selectedGroups.length === 0) {
     throw new Error("A user must belong to at least one role group.");
-  }
-  if (newPassword && newPassword.length < 6) {
-    throw new Error("New password must be at least 6 characters.");
   }
   if (userId === actor.id && !isActive) {
     throw new Error("You cannot deactivate your own active Owner account.");
@@ -178,6 +374,17 @@ export async function updateUserAction(formData: FormData) {
   )[0];
   if (!existing) throw new Error("User not found.");
 
+  const existingGroups = await db
+    .select({ groupId: userGroups.groupId })
+    .from(userGroups)
+    .where(eq(userGroups.userId, userId));
+  if (
+    existingGroups.some((g) => g.groupId === "DEVELOPER") &&
+    !actor.groups.includes("DEVELOPER")
+  ) {
+    throw new Error("User not found.");
+  }
+
   const updateData: {
     name: string;
     email: string;
@@ -186,7 +393,6 @@ export async function updateUserAction(formData: FormData) {
     shift?: string;
     commissionRate: number;
     isActive: boolean;
-    passwordHash?: string;
   } = {
     name,
     email,
@@ -198,10 +404,6 @@ export async function updateUserAction(formData: FormData) {
     commissionRate: Number.isFinite(commissionRate) ? commissionRate : existing.commissionRate,
     isActive,
   };
-
-  if (newPassword) {
-    updateData.passwordHash = await hashPassword(newPassword);
-  }
 
   await db.update(users).set(updateData).where(eq(users.id, userId));
 
@@ -247,7 +449,6 @@ export async function updateUserAction(formData: FormData) {
       email,
       commissionRate: updateData.commissionRate,
       isActive,
-      passwordReset: Boolean(newPassword),
       groups: selectedGroups,
     },
   });

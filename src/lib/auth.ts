@@ -106,6 +106,7 @@ export interface SessionPayload {
   email: string;
   name: string;
   groups: GroupId[];
+  mustChangePassword?: boolean;
   exp: number;
 }
 
@@ -204,6 +205,7 @@ export async function getCurrentUser(): Promise<AuthUser | null> {
     email: user.email,
     name: user.name,
     shift: (user.shift === "AM" || user.shift === "PM" ? user.shift : "ANY"),
+    mustChangePassword: Boolean(user.mustChangePassword),
     commissionRate: user.commissionRate,
     groups: groupIds,
     permissions: perms,

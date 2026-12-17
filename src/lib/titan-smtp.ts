@@ -1,0 +1,479 @@
+import tls from "node:tls";
+
+export interface TitanEmailInput {
+  to: string;
+  subject: string;
+  text: string;
+  html?: string;
+}
+
+export interface TitanEmailResult {
+  ok: boolean;
+  response: string;
+}
+
+export function isTitanSmtpConfigured(): boolean {
+  return Boolean(process.env.TITAN_SMTP_USER && process.env.TITAN_SMTP_PASS);
+}
+
+function encodeBase64Utf8(value: string): string {
+  return Buffer.from(value, "utf8").toString("base64");
+}
+
+function encodeHeaderUtf8(value: string): string {
+  // RFC 2047 UTF-8 Base64 encoding when non-ASCII characters are present
+  if (/^[\x20-\x7E]*$/.test(value)) {
+    return value.replace(/[\r\n]+/g, " ");
+  }
+  return `=?UTF-8?B?${encodeBase64Utf8(value.replace(/[\r\n]+/g, " "))}?=`;
+}
+
+function dotStuff(body: string): string {
+  return body
+    .replace(/\r?\n/g, "\r\n")
+    .replace(/(^|\r\n)\./g, "$1..");
+}
+
+function escapeHtml(str: string): string {
+  return str
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function buildMimeMessage(params: {
+  fromAddress: string;
+  fromName: string;
+  to: string;
+  subject: string;
+  text: string;
+  html?: string;
+}): string {
+  const boundary = `sk_alt_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+  const domain = params.fromAddress.split("@")[1] || "squeakykleaners.com.au";
+  const messageId = `<${Date.now()}.${Math.random().toString(36).slice(2)}@${domain}>`;
+  const dateHeader = new Date().toUTCString();
+
+  const headers = [
+    `From: "${params.fromName.replace(/"/g, "")}" <${params.fromAddress}>`,
+    `To: <${params.to}>`,
+    `Reply-To: <${params.fromAddress}>`,
+    `Subject: ${encodeHeaderUtf8(params.subject)}`,
+    `Date: ${dateHeader}`,
+    `Message-ID: ${messageId}`,
+    `MIME-Version: 1.0`,
+  ];
+
+  if (params.html) {
+    headers.push(
+      `Content-Type: multipart/alternative; boundary="${boundary}"`
+    );
+    const parts = [
+      `--${boundary}`,
+      `Content-Type: text/plain; charset="UTF-8"`,
+      `Content-Transfer-Encoding: base64`,
+      ``,
+      encodeBase64Utf8(params.text),
+      `--${boundary}`,
+      `Content-Type: text/html; charset="UTF-8"`,
+      `Content-Transfer-Encoding: base64`,
+      ``,
+      encodeBase64Utf8(params.html),
+      `--${boundary}--`,
+    ];
+    return `${headers.join("\r\n")}\r\n\r\n${parts.join("\r\n")}`;
+  }
+
+  headers.push(
+    `Content-Type: text/plain; charset="UTF-8"`,
+    `Content-Transfer-Encoding: base64`
+  );
+  return `${headers.join("\r\n")}\r\n\r\n${encodeBase64Utf8(params.text)}`;
+}
+
+/**
+ * Sends an email via Titan Email SMTP over implicit SSL/TLS (smtp.titan.email:465).
+ * Uses node:tls directly so it works in both Next.js Node.js and Cloudflare Workers (nodejs_compat).
+ */
+export async function sendTitanEmail(
+  input: TitanEmailInput
+): Promise<TitanEmailResult> {
+  const host = (process.env.TITAN_SMTP_HOST || "smtp.titan.email").trim();
+  const port = Number(process.env.TITAN_SMTP_PORT || 465);
+  const user = (process.env.TITAN_SMTP_USER || "").trim();
+  const pass = process.env.TITAN_SMTP_PASS || "";
+  const fromName = (process.env.TITAN_FROM_NAME || "Squeaky Kleaners").trim();
+
+  if (!user || !pass) {
+    return {
+      ok: false,
+      response: "Titan SMTP credentials not configured (TITAN_SMTP_USER / TITAN_SMTP_PASS).",
+    };
+  }
+
+  const recipient = input.to.trim();
+  if (!recipient || !recipient.includes("@")) {
+    return { ok: false, response: "Invalid recipient email address." };
+  }
+
+  return new Promise<TitanEmailResult>((resolve) => {
+    let settled = false;
+    const finish = (result: TitanEmailResult) => {
+      if (settled) return;
+      settled = true;
+      try {
+        socket.destroy();
+      } catch {
+        // ignore close errors
+      }
+      resolve(result);
+    };
+
+    const socket = tls.connect({
+      host,
+      port,
+      servername: host,
+      rejectUnauthorized: true,
+    });
+
+    socket.setTimeout(12_000, () => {
+      finish({ ok: false, response: `Titan SMTP timeout connecting to ${host}:${port}` });
+    });
+
+    socket.on("error", (err) => {
+      finish({ ok: false, response: `Titan SMTP error: ${err.message}` });
+    });
+
+    let buffer = "";
+    let waitResolve: ((res: { code: number; text: string }) => void) | null = null;
+    let waitReject: ((err: Error) => void) | null = null;
+
+    const tryConsumeResponse = () => {
+      if (!waitResolve) return;
+      const lines = buffer.split("\r\n");
+      // Keep incomplete trailing fragment in buffer
+      const remainder = lines.pop() ?? "";
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        const match = /^(\d{3})([ -])(.*)$/.exec(line);
+        if (match && match[2] === " ") {
+          const code = Number(match[1]);
+          const fullText = lines.slice(0, i + 1).join(" | ");
+          buffer = [...lines.slice(i + 1), remainder].join("\r\n");
+          const fn = waitResolve;
+          waitResolve = null;
+          waitReject = null;
+          fn({ code, text: fullText });
+          return;
+        }
+      }
+    };
+
+    socket.on("data", (chunk) => {
+      buffer += chunk.toString("utf8");
+      tryConsumeResponse();
+    });
+
+    socket.on("close", () => {
+      if (waitReject) {
+        const fn = waitReject;
+        waitResolve = null;
+        waitReject = null;
+        fn(new Error("SMTP connection closed unexpectedly"));
+      }
+    });
+
+    const readResponse = (): Promise<{ code: number; text: string }> =>
+      new Promise((res, rej) => {
+        waitResolve = res;
+        waitReject = rej;
+        tryConsumeResponse();
+      });
+
+    const sendCommand = async (
+      cmd: string,
+      expectedCodes: number[]
+    ): Promise<{ code: number; text: string }> => {
+      socket.write(`${cmd}\r\n`);
+      const resp = await readResponse();
+      if (!expectedCodes.includes(resp.code)) {
+        throw new Error(`SMTP ${resp.code}: ${resp.text}`);
+      }
+      return resp;
+    };
+
+    socket.once("secureConnect", async () => {
+      try {
+        const greeting = await readResponse();
+        if (greeting.code !== 220) {
+          throw new Error(`Unexpected SMTP greeting ${greeting.code}: ${greeting.text}`);
+        }
+
+        const ehloDomain = user.split("@")[1] || "squeakykleaners.com.au";
+        await sendCommand(`EHLO ${ehloDomain}`, [250]);
+        await sendCommand("AUTH LOGIN", [334]);
+        await sendCommand(encodeBase64Utf8(user), [334]);
+        await sendCommand(encodeBase64Utf8(pass), [235]);
+        await sendCommand(`MAIL FROM:<${user}>`, [250]);
+        await sendCommand(`RCPT TO:<${recipient}>`, [250, 251]);
+        await sendCommand("DATA", [354]);
+
+        const mime = buildMimeMessage({
+          fromAddress: user,
+          fromName,
+          to: recipient,
+          subject: input.subject,
+          text: input.text,
+          html: input.html,
+        });
+
+        socket.write(`${dotStuff(mime)}\r\n.\r\n`);
+        const dataResp = await readResponse();
+        if (dataResp.code !== 250) {
+          throw new Error(`SMTP DATA rejected (${dataResp.code}): ${dataResp.text}`);
+        }
+
+        try {
+          socket.write("QUIT\r\n");
+        } catch {
+          // ignore
+        }
+
+        finish({ ok: true, response: `Titan SMTP 250 OK (${host})` });
+      } catch (err) {
+        finish({
+          ok: false,
+          response: err instanceof Error ? err.message : "Titan SMTP send failed",
+        });
+      }
+    });
+  });
+}
+
+function wrapBrandedHtml(title: string, badge: string, bodyHtml: string): string {
+  return `<!DOCTYPE html>
+<html>
+<body style="margin:0;padding:0;background:#F4F7FB;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#0F1F38;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="padding:24px 12px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;background:#FFFFFF;border-radius:16px;overflow:hidden;border:1px solid #E2E8F0;">
+          <tr>
+            <td style="background:#0F1F38;padding:24px 28px;">
+              <div style="font-size:18px;font-weight:800;color:#FFFFFF;letter-spacing:-0.02em;">Squeaky Kleaners</div>
+              <div style="font-size:12px;color:#93C5FD;margin-top:4px;">${escapeHtml(badge)}</div>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:28px;">
+              <h1 style="margin:0 0 14px;font-size:20px;color:#0F1F38;">${escapeHtml(title)}</h1>
+              ${bodyHtml}
+            </td>
+          </tr>
+          <tr>
+            <td style="background:#F8FAFC;padding:16px 28px;border-top:1px solid #E2E8F0;font-size:12px;color:#64748B;">
+              Need help or want to reschedule? Simply reply to this email at <a href="mailto:sales@squeakykleaners.com.au" style="color:#046BD2;text-decoration:none;">sales@squeakykleaners.com.au</a>.<br/>
+              Squeaky Kleaners &bull; Greater Sydney, Australia
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+}
+
+export function buildCleanerAssignedEmail(params: {
+  customerName: string;
+  jobId: string;
+  cleanerName: string;
+  serviceType: string;
+  scheduledDate: string;
+  scheduledTime?: string | null;
+  serviceAddress: string;
+}): { subject: string; text: string; html: string } {
+  const when = params.scheduledTime
+    ? `${params.scheduledDate} at ${params.scheduledTime}`
+    : params.scheduledDate;
+
+  const subject = `Cleaner Assigned for Your Booking (${params.jobId}) — Squeaky Kleaners`;
+  const text = [
+    `Hi ${params.customerName},`,
+    ``,
+    `Great news! Your cleaner has been assigned and confirmed for your upcoming Squeaky Kleaners booking.`,
+    ``,
+    `Booking Reference: ${params.jobId}`,
+    `Assigned Cleaner: ${params.cleanerName}`,
+    `Service: ${params.serviceType}`,
+    `Date & Time: ${when}`,
+    `Address: ${params.serviceAddress}`,
+    ``,
+    `If you have any access instructions or questions, please reply directly to this email.`,
+    ``,
+    `Warm regards,`,
+    `Squeaky Kleaners Team`,
+  ].join("\n");
+
+  const bodyHtml = `
+    <p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#334155;">
+      Hi <strong>${escapeHtml(params.customerName)}</strong>,
+    </p>
+    <p style="margin:0 0 18px;font-size:14px;line-height:1.6;color:#334155;">
+      Great news! Your cleaner has accepted and been assigned to your upcoming cleaning service.
+    </p>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:12px;padding:16px;margin-bottom:18px;font-size:13px;">
+      <tr><td style="padding:5px 0;color:#64748B;">Booking ID</td><td style="padding:5px 0;font-weight:700;text-align:right;color:#046BD2;">${escapeHtml(params.jobId)}</td></tr>
+      <tr><td style="padding:5px 0;color:#64748B;">Assigned Cleaner</td><td style="padding:5px 0;font-weight:700;text-align:right;color:#0F1F38;">${escapeHtml(params.cleanerName)}</td></tr>
+      <tr><td style="padding:5px 0;color:#64748B;">Service</td><td style="padding:5px 0;font-weight:600;text-align:right;">${escapeHtml(params.serviceType)}</td></tr>
+      <tr><td style="padding:5px 0;color:#64748B;">Scheduled</td><td style="padding:5px 0;font-weight:600;text-align:right;">${escapeHtml(when)}</td></tr>
+      <tr><td style="padding:5px 0;color:#64748B;">Address</td><td style="padding:5px 0;font-weight:600;text-align:right;">${escapeHtml(params.serviceAddress)}</td></tr>
+    </table>
+    <p style="margin:0;font-size:13px;line-height:1.6;color:#475569;">
+      Please reply to this email if you need to share parking or entry instructions before arrival.
+    </p>
+  `;
+
+  return {
+    subject,
+    text,
+    html: wrapBrandedHtml("Your Cleaner Is Assigned", "Booking Confirmation", bodyHtml),
+  };
+}
+
+export function buildPaymentReceivedEmail(params: {
+  customerName: string;
+  jobId?: string | null;
+  leadId?: string | null;
+  amount: number;
+  paymentKind: string;
+  paymentMethod: string;
+  reference?: string | null;
+}): { subject: string; text: string; html: string } {
+  const refCode = params.jobId || params.leadId || "Squeaky Kleaners";
+  const amountFormatted = `A$${params.amount.toFixed(2)}`;
+  const kindLabel =
+    params.paymentKind === "DEPOSIT" ? "Advance Deposit" : "Service Payment";
+  const methodLabel =
+    params.paymentMethod === "CASH_TO_CLEANER" || params.paymentMethod === "HAND_CASH"
+      ? "Cash (Paid to Cleaner)"
+      : params.paymentMethod === "CASH_TO_COMPANY"
+        ? "Cash (Paid to Company)"
+        : "Online Payment";
+
+  const subject = `Payment Received (${amountFormatted}) — ${refCode} | Squeaky Kleaners`;
+  const text = [
+    `Hi ${params.customerName},`,
+    ``,
+    `Thank you! We have received your payment for your Squeaky Kleaners service.`,
+    ``,
+    `Reference: ${refCode}`,
+    `Amount Received: ${amountFormatted}`,
+    `Payment Type: ${kindLabel}`,
+    `Method: ${methodLabel}`,
+    params.reference ? `Receipt / Ref: ${params.reference}` : null,
+    ``,
+    `Please keep this email as your payment confirmation.`,
+    ``,
+    `Warm regards,`,
+    `Squeaky Kleaners Team`,
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  const bodyHtml = `
+    <p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#334155;">
+      Hi <strong>${escapeHtml(params.customerName)}</strong>,
+    </p>
+    <p style="margin:0 0 18px;font-size:14px;line-height:1.6;color:#334155;">
+      Thank you! We have received your payment. Here are your receipt details:
+    </p>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#F0FDF4;border:1px solid #BBF7D0;border-radius:12px;padding:16px;margin-bottom:18px;font-size:13px;">
+      <tr><td style="padding:5px 0;color:#166534;">Amount Received</td><td style="padding:5px 0;font-weight:800;font-size:16px;text-align:right;color:#15803D;">${escapeHtml(amountFormatted)}</td></tr>
+      <tr><td style="padding:5px 0;color:#475569;">Booking / Reference</td><td style="padding:5px 0;font-weight:700;text-align:right;color:#0F1F38;">${escapeHtml(refCode)}</td></tr>
+      <tr><td style="padding:5px 0;color:#475569;">Payment Type</td><td style="padding:5px 0;font-weight:600;text-align:right;">${escapeHtml(kindLabel)}</td></tr>
+      <tr><td style="padding:5px 0;color:#475569;">Method</td><td style="padding:5px 0;font-weight:600;text-align:right;">${escapeHtml(methodLabel)}</td></tr>
+      ${
+        params.reference
+          ? `<tr><td style="padding:5px 0;color:#475569;">Transaction Ref</td><td style="padding:5px 0;font-family:monospace;font-weight:600;text-align:right;">${escapeHtml(params.reference)}</td></tr>`
+          : ""
+      }
+    </table>
+    <p style="margin:0;font-size:13px;line-height:1.6;color:#475569;">
+      Thank you for choosing Squeaky Kleaners. Please keep this email for your records.
+    </p>
+  `;
+
+  return {
+    subject,
+    text,
+    html: wrapBrandedHtml("Payment Received", "Payment Confirmation", bodyHtml),
+  };
+}
+
+export function buildTemporaryPasswordEmail(params: {
+  name: string;
+  email: string;
+  username?: string | null;
+  staffCode?: string | null;
+  temporaryPassword: string;
+  reason: "NEW_ACCOUNT" | "PASSWORD_RESET";
+  resetByName?: string;
+}): { subject: string; text: string; html: string } {
+  const isReset = params.reason === "PASSWORD_RESET";
+  const subject = isReset
+    ? "Your Squeaky Kleaners CRM Password Has Been Reset"
+    : "Welcome to Squeaky Kleaners CRM — Your Temporary Login";
+
+  const text = [
+    `Hi ${params.name},`,
+    ``,
+    isReset
+      ? `Your Squeaky Kleaners CRM password was reset${params.resetByName ? ` by ${params.resetByName}` : ""}.`
+      : `Your Squeaky Kleaners CRM staff account has been created.`,
+    ``,
+    `Email: ${params.email}`,
+    params.username ? `Username: ${params.username}` : null,
+    params.staffCode ? `Staff Code: ${params.staffCode}` : null,
+    `Temporary Password: ${params.temporaryPassword}`,
+    ``,
+    `IMPORTANT: You will be required to choose a new personal password immediately after logging in.`,
+    ``,
+    `Squeaky Kleaners Operations`,
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  const bodyHtml = `
+    <p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#334155;">
+      Hi <strong>${escapeHtml(params.name)}</strong>,
+    </p>
+    <p style="margin:0 0 18px;font-size:14px;line-height:1.6;color:#334155;">
+      ${
+        isReset
+          ? `Your Squeaky Kleaners CRM password has been reset${params.resetByName ? ` by <strong>${escapeHtml(params.resetByName)}</strong>` : ""}.`
+          : `Your Squeaky Kleaners CRM staff account is ready.`
+      }
+    </p>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:12px;padding:16px;margin-bottom:18px;font-size:13px;">
+      <tr><td style="padding:5px 0;color:#64748B;">Email</td><td style="padding:5px 0;font-weight:600;text-align:right;">${escapeHtml(params.email)}</td></tr>
+      ${params.username ? `<tr><td style="padding:5px 0;color:#64748B;">Username</td><td style="padding:5px 0;font-family:monospace;font-weight:600;text-align:right;">${escapeHtml(params.username)}</td></tr>` : ""}
+      ${params.staffCode ? `<tr><td style="padding:5px 0;color:#64748B;">Staff Code</td><td style="padding:5px 0;font-family:monospace;font-weight:700;text-align:right;color:#046BD2;">${escapeHtml(params.staffCode)}</td></tr>` : ""}
+      <tr><td style="padding:5px 0;color:#64748B;">Temporary Password</td><td style="padding:5px 0;font-family:monospace;font-weight:800;font-size:15px;text-align:right;color:#0F1F38;">${escapeHtml(params.temporaryPassword)}</td></tr>
+    </table>
+    <p style="margin:0;font-size:13px;line-height:1.6;color:#B45309;background:#FFFBEB;border:1px solid #FDE68A;border-radius:8px;padding:10px 12px;">
+      <strong>First-Login Requirement:</strong> For security, you must change this temporary password immediately when you sign in.
+    </p>
+  `;
+
+  return {
+    subject,
+    text,
+    html: wrapBrandedHtml(
+      isReset ? "Temporary Password Issued" : "Welcome to Squeaky Kleaners CRM",
+      "Staff Account Security",
+      bodyHtml
+    ),
+  };
+}
