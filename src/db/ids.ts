@@ -20,7 +20,9 @@ export type SequenceKey =
   | "NOTIFICATION"
   | "DELETION_REQ"
   | "PAYMENT_LINK"
-  | "JOB_PHOTO";
+  | "JOB_PHOTO"
+  | "WEB_SEO_TASK"
+  | "WEB_SEO_COMMENT";
 
 const DEFAULTS: Record<SequenceKey, { prefix: string; padLength: number }> = {
   USER: { prefix: "USR-", padLength: 3 },
@@ -41,6 +43,8 @@ const DEFAULTS: Record<SequenceKey, { prefix: string; padLength: number }> = {
   DELETION_REQ: { prefix: "DEL-", padLength: 3 },
   PAYMENT_LINK: { prefix: "PLK-", padLength: 3 },
   JOB_PHOTO: { prefix: "PHO-", padLength: 4 },
+  WEB_SEO_TASK: { prefix: "WEB-", padLength: 3 },
+  WEB_SEO_COMMENT: { prefix: "WCM-", padLength: 4 },
 };
 
 export async function nextRecordId(

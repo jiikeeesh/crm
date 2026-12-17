@@ -67,6 +67,12 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
+  if (pathname.startsWith("/websites-seo") && !isOwner && !isManager) {
+    const url = new URL("/leads", request.url);
+    url.searchParams.set("error", "websites_seo_restricted");
+    return NextResponse.redirect(url);
+  }
+
   if (
     pathname.startsWith("/cleaner") &&
     !groups.includes("CLEANER") &&

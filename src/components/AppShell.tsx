@@ -9,6 +9,7 @@ import {
   LogOut,
   ClipboardCheck,
   Bell,
+  Globe,
 } from "lucide-react";
 import { hasPermission, type AuthUser, type Permission } from "@/lib/rbac";
 import { logoutAction } from "@/actions/auth";
@@ -67,6 +68,14 @@ const NAV_ITEMS: NavItem[] = [
     shortLabel: "Finance",
     icon: Wallet,
     permission: "finance:view",
+  },
+  {
+    href: "/websites-seo",
+    label: "Websites & SEO",
+    shortLabel: "Web & SEO",
+    icon: Globe,
+    permission: "dashboard:management",
+    mobileSecondary: true,
   },
   {
     href: "/notifications",

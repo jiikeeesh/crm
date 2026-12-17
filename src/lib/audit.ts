@@ -7,7 +7,14 @@ export async function logAudit(
   params: {
     actorId: string;
     action: string;
-    entityType: "LEAD" | "JOB" | "PAYMENT" | "CLEANER" | "USER" | "GROUP";
+    entityType:
+      | "LEAD"
+      | "JOB"
+      | "PAYMENT"
+      | "CLEANER"
+      | "USER"
+      | "GROUP"
+      | "WEB_SEO_TASK";
     entityId: string;
     details: Record<string, unknown>;
   }

@@ -1,0 +1,577 @@
+import Link from "next/link";
+import { asc, desc } from "drizzle-orm";
+import { getDb } from "@/db";
+import { ensureSeeded } from "@/db/seed";
+import { userGroups, users, webSeoComments, webSeoTasks } from "@/db/schema";
+import { requirePagePermission } from "@/lib/auth";
+import { hasPermission } from "@/lib/rbac";
+import { AppShell } from "@/components/AppShell";
+import {
+  addWebSeoCommentAction,
+  createWebSeoTaskAction,
+  deleteWebSeoTaskAction,
+  updateWebSeoTaskStatusAction,
+} from "@/actions/web-seo";
+import { formatDateTime } from "@/lib/format";
+import {
+  Globe,
+  Plus,
+  Calendar,
+  MessageSquare,
+  ExternalLink,
+  AlertTriangle,
+  Trash2,
+  CheckCircle2,
+  Clock,
+  UserCheck,
+} from "lucide-react";
+
+const STATUS_META: Record<
+  string,
+  { label: string; badge: string }
+> = {
+  TODO: { label: "To Do", badge: "bg-slate-100 text-slate-700" },
+  IN_PROGRESS: { label: "In Progress", badge: "bg-sky-100 text-sky-800" },
+  REVIEW: { label: "Ready for Review", badge: "bg-amber-100 text-amber-800" },
+  COMPLETED: { label: "Completed", badge: "bg-emerald-100 text-emerald-800" },
+};
+
+const PRIORITY_META: Record<
+  string,
+  { label: string; badge: string }
+> = {
+  LOW: { label: "Low", badge: "bg-slate-100 text-slate-600" },
+  MEDIUM: { label: "Medium", badge: "bg-indigo-50 text-indigo-700" },
+  HIGH: { label: "High", badge: "bg-amber-100 text-amber-800" },
+  URGENT: { label: "Urgent", badge: "bg-rose-100 text-rose-700" },
+};
+
+const CATEGORY_META: Record<
+  string,
+  { label: string; badge: string }
+> = {
+  WEBSITE: { label: "Website", badge: "bg-blue-50 text-[#046bd2]" },
+  SEO: { label: "SEO", badge: "bg-emerald-50 text-emerald-700" },
+  BOTH: { label: "Website & SEO", badge: "bg-purple-50 text-purple-700" },
+};
+
+function isTaskOverdue(dueDate: string | null, status: string): boolean {
+  if (!dueDate || status === "COMPLETED") return false;
+  const today = new Date().toISOString().slice(0, 10);
+  return dueDate < today;
+}
+
+export default async function WebsitesSeoPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ status?: string; category?: string }>;
+}) {
+  const user = await requirePagePermission("dashboard:management");
+  const canDelete = hasPermission(user, "records:delete");
+  const sp = await searchParams;
+  const statusFilter = sp.status || "ALL";
+  const categoryFilter = sp.category || "ALL";
+
+  const db = await getDb();
+  await ensureSeeded(db);
+
+  const [allTasks, allComments, allUsers, allUserGroups] = await Promise.all([
+    db.select().from(webSeoTasks).orderBy(desc(webSeoTasks.updatedAt)),
+    db.select().from(webSeoComments).orderBy(asc(webSeoComments.createdAt)),
+    db
+      .select({
+        id: users.id,
+        name: users.name,
+        staffCode: users.staffCode,
+        isActive: users.isActive,
+      })
+      .from(users),
+    db.select().from(userGroups),
+  ]);
+
+  const userMap = new Map(allUsers.map((u) => [u.id, u.name]));
+  const managerUserIds = new Set(
+    allUserGroups
+      .filter((ug) => ug.groupId === "MANAGER")
+      .map((ug) => ug.userId)
+  );
+  const developerUserIds = new Set(
+    allUserGroups
+      .filter((ug) => ug.groupId === "DEVELOPER")
+      .map((ug) => ug.userId)
+  );
+  const managerUsers = allUsers.filter(
+    (u) => u.isActive && managerUserIds.has(u.id) && !developerUserIds.has(u.id)
+  );
+  const commentsByTask = new Map<string, typeof allComments>();
+  for (const c of allComments) {
+    const list = commentsByTask.get(c.taskId) || [];
+    list.push(c);
+    commentsByTask.set(c.taskId, list);
+  }
+
+  const todoCount = allTasks.filter((t) => t.status === "TODO").length;
+  const inProgressCount = allTasks.filter(
+    (t) => t.status === "IN_PROGRESS" || t.status === "REVIEW"
+  ).length;
+  const completedCount = allTasks.filter((t) => t.status === "COMPLETED").length;
+  const overdueCount = allTasks.filter((t) =>
+    isTaskOverdue(t.dueDate, t.status)
+  ).length;
+
+  const filteredTasks = allTasks.filter((t) => {
+    if (statusFilter !== "ALL" && t.status !== statusFilter) return false;
+    if (categoryFilter !== "ALL" && t.category !== categoryFilter) return false;
+    return true;
+  });
+
+  const buildFilterHref = (nextStatus: string, nextCategory: string) => {
+    const params = new URLSearchParams();
+    if (nextStatus !== "ALL") params.set("status", nextStatus);
+    if (nextCategory !== "ALL") params.set("category", nextCategory);
+    const qs = params.toString();
+    return qs ? `/websites-seo?${qs}` : "/websites-seo";
+  };
+
+  return (
+    <AppShell user={user} activePath="/websites-seo">
+      <div className="space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
+              <Globe className="w-6 h-6 text-[#046bd2]" />
+              Websites &amp; SEO
+            </h1>
+            <p className="text-sm text-slate-500">
+              Send website updates and SEO tasks with due dates, track progress,
+              and post follow-up comments inside each job.
+            </p>
+          </div>
+        </div>
+
+        {/* Summary KPI Strip */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs">
+            <div className="text-xs font-medium text-slate-500">To Do</div>
+            <div className="text-2xl font-bold text-slate-900 mt-1">
+              {todoCount}
+            </div>
+          </div>
+          <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs">
+            <div className="text-xs font-medium text-slate-500">
+              In Progress / Review
+            </div>
+            <div className="text-2xl font-bold text-[#046bd2] mt-1">
+              {inProgressCount}
+            </div>
+          </div>
+          <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs">
+            <div className="text-xs font-medium text-slate-500">Overdue</div>
+            <div
+              className={`text-2xl font-bold mt-1 ${
+                overdueCount > 0 ? "text-rose-600" : "text-slate-900"
+              }`}
+            >
+              {overdueCount}
+            </div>
+          </div>
+          <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs">
+            <div className="text-xs font-medium text-slate-500">Completed</div>
+            <div className="text-2xl font-bold text-emerald-600 mt-1">
+              {completedCount}
+            </div>
+          </div>
+        </div>
+
+        {/* Send New Website / SEO Job Form */}
+        <details
+          className="bg-white border border-slate-200 rounded-2xl shadow-xs"
+          open
+        >
+          <summary className="px-5 py-4 cursor-pointer flex items-center gap-2 text-sm font-bold text-slate-900 select-none">
+            <Plus className="w-4 h-4 text-[#046bd2]" />
+            Send New Website / SEO Task
+          </summary>
+          <form
+            action={createWebSeoTaskAction}
+            className="p-5 pt-2 border-t border-slate-100 space-y-4"
+          >
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+              <div className="md:col-span-2">
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Task Title *
+                </label>
+                <input
+                  name="title"
+                  required
+                  placeholder="e.g. Update Sydney End of Lease SEO keywords & hero banner"
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Category
+                </label>
+                <select
+                  name="category"
+                  defaultValue="WEBSITE"
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white"
+                >
+                  <option value="WEBSITE">Website</option>
+                  <option value="SEO">SEO</option>
+                  <option value="BOTH">Website &amp; SEO</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Priority
+                </label>
+                <select
+                  name="priority"
+                  defaultValue="MEDIUM"
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white"
+                >
+                  <option value="LOW">Low</option>
+                  <option value="MEDIUM">Medium</option>
+                  <option value="HIGH">High</option>
+                  <option value="URGENT">Urgent</option>
+                </select>
+              </div>
+
+              <div className="md:col-span-2">
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Website / Page URL (optional)
+                </label>
+                <input
+                  name="pageUrl"
+                  placeholder="https://squeakykleaners.com.au/..."
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Assign To (Manager Only)
+                </label>
+                <select
+                  name="assignedToId"
+                  defaultValue=""
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white"
+                >
+                  <option value="">Unassigned</option>
+                  {managerUsers.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name} {m.staffCode ? `(${m.staffCode})` : ""}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Due Date
+                </label>
+                <input
+                  name="dueDate"
+                  type="date"
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">
+                What needs to be done *
+              </label>
+              <textarea
+                name="description"
+                required
+                rows={3}
+                placeholder="Describe exact website changes, SEO keywords, pages to edit, or links to check..."
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white"
+              />
+            </div>
+
+            <div className="flex justify-end">
+              <button
+                type="submit"
+                className="px-5 py-2 bg-[#046bd2] hover:bg-[#045cb4] text-white text-xs font-semibold rounded-xl cursor-pointer"
+              >
+                Send Website / SEO Job
+              </button>
+            </div>
+          </form>
+        </details>
+
+        {/* Filters */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap gap-1.5">
+            {["ALL", "TODO", "IN_PROGRESS", "REVIEW", "COMPLETED"].map((st) => {
+              const active = statusFilter === st;
+              const label = st === "ALL" ? "All Statuses" : STATUS_META[st].label;
+              return (
+                <Link
+                  key={st}
+                  href={buildFilterHref(st, categoryFilter)}
+                  className={`px-3 py-1.5 rounded-full text-xs font-semibold transition ${
+                    active
+                      ? "bg-[#0f1f38] text-white"
+                      : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-50"
+                  }`}
+                >
+                  {label}
+                </Link>
+              );
+            })}
+          </div>
+
+          <div className="flex flex-wrap gap-1.5">
+            {["ALL", "WEBSITE", "SEO", "BOTH"].map((cat) => {
+              const active = categoryFilter === cat;
+              const label =
+                cat === "ALL" ? "All Categories" : CATEGORY_META[cat].label;
+              return (
+                <Link
+                  key={cat}
+                  href={buildFilterHref(statusFilter, cat)}
+                  className={`px-3 py-1.5 rounded-full text-xs font-semibold transition ${
+                    active
+                      ? "bg-[#046bd2] text-white"
+                      : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-50"
+                  }`}
+                >
+                  {label}
+                </Link>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Task Cards */}
+        {filteredTasks.length === 0 ? (
+          <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center text-sm text-slate-500">
+            No Website or SEO tasks match this filter yet. Create one above to
+            get started.
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {filteredTasks.map((task) => {
+              const taskComments = commentsByTask.get(task.id) || [];
+              const overdue = isTaskOverdue(task.dueDate, task.status);
+              const statusInfo = STATUS_META[task.status] || STATUS_META.TODO;
+              const priorityInfo =
+                PRIORITY_META[task.priority] || PRIORITY_META.MEDIUM;
+              const catInfo =
+                CATEGORY_META[task.category] || CATEGORY_META.WEBSITE;
+
+              return (
+                <div
+                  key={task.id}
+                  className={`bg-white border rounded-2xl shadow-xs overflow-hidden ${
+                    overdue ? "border-rose-300" : "border-slate-200"
+                  }`}
+                >
+                  {/* Card Header */}
+                  <div className="p-5 space-y-3">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="space-y-1.5 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-mono text-xs font-bold text-[#046bd2] bg-indigo-50 px-2 py-0.5 rounded">
+                            {task.id}
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${catInfo.badge}`}
+                          >
+                            {catInfo.label}
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${priorityInfo.badge}`}
+                          >
+                            {priorityInfo.label}
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${statusInfo.badge}`}
+                          >
+                            {statusInfo.label}
+                          </span>
+                          {overdue && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-700">
+                              <AlertTriangle className="w-3 h-3" />
+                              Overdue
+                            </span>
+                          )}
+                        </div>
+
+                        <h2 className="text-base font-bold text-slate-900">
+                          {task.title}
+                        </h2>
+
+                        <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500">
+                          <span>
+                            Sent by{" "}
+                            <strong className="text-slate-700">
+                              {userMap.get(task.createdById) || "Staff"}
+                            </strong>
+                          </span>
+                          <span className="inline-flex items-center gap-1">
+                            <UserCheck className="w-3.5 h-3.5 text-[#046bd2]" />
+                            Assigned:{" "}
+                            <strong className="text-slate-800">
+                              {task.assignedToId
+                                ? userMap.get(task.assignedToId) || "Manager"
+                                : "Unassigned"}
+                            </strong>
+                          </span>
+                          <span className="inline-flex items-center gap-1">
+                            <Clock className="w-3.5 h-3.5" />
+                            {formatDateTime(task.createdAt)}
+                          </span>
+                          {task.dueDate && (
+                            <span
+                              className={`inline-flex items-center gap-1 font-semibold ${
+                                overdue ? "text-rose-600" : "text-slate-700"
+                              }`}
+                            >
+                              <Calendar className="w-3.5 h-3.5" />
+                              Due: {task.dueDate}
+                            </span>
+                          )}
+                          {task.pageUrl && (
+                            <a
+                              href={task.pageUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 text-[#046bd2] hover:underline font-medium break-all"
+                            >
+                              <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                              {task.pageUrl}
+                            </a>
+                          )}
+                        </div>
+                      </div>
+
+                      {canDelete && (
+                        <form action={deleteWebSeoTaskAction}>
+                          <input type="hidden" name="taskId" value={task.id} />
+                          <button
+                            type="submit"
+                            title="Delete task"
+                            className="p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </form>
+                      )}
+                    </div>
+
+                    {/* What Needs to Be Done */}
+                    <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-800 whitespace-pre-wrap leading-relaxed">
+                      {task.description}
+                    </div>
+
+                    {/* Status & Due Date Controls */}
+                    <form
+                      action={updateWebSeoTaskStatusAction}
+                      className="flex flex-col sm:flex-row sm:items-center gap-2.5 pt-1"
+                    >
+                      <input type="hidden" name="taskId" value={task.id} />
+                      <select
+                        name="status"
+                        defaultValue={task.status}
+                        className="px-3 py-1.5 text-xs font-semibold border border-slate-300 rounded-lg bg-white"
+                      >
+                        <option value="TODO">Status: To Do</option>
+                        <option value="IN_PROGRESS">Status: In Progress</option>
+                        <option value="REVIEW">Status: Ready for Review</option>
+                        <option value="COMPLETED">Status: Completed</option>
+                      </select>
+                      <select
+                        name="assignedToId"
+                        defaultValue={task.assignedToId || ""}
+                        title="Assigned Manager"
+                        className="px-3 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                      >
+                        <option value="">Manager: Unassigned</option>
+                        {managerUsers.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            Manager: {m.name}
+                          </option>
+                        ))}
+                      </select>
+                      <input
+                        name="dueDate"
+                        type="date"
+                        defaultValue={task.dueDate || ""}
+                        title="Update Due Date"
+                        className="px-3 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                      />
+                      <button
+                        type="submit"
+                        className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg cursor-pointer"
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        Update Status
+                      </button>
+                    </form>
+                  </div>
+
+                  {/* Follow-Up Comments Thread */}
+                  <div className="bg-slate-50/80 border-t border-slate-200 p-4 sm:p-5 space-y-3">
+                    <div className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                      <MessageSquare className="w-3.5 h-3.5 text-[#046bd2]" />
+                      Follow-Up Comments ({taskComments.length})
+                    </div>
+
+                    {taskComments.length > 0 && (
+                      <div className="space-y-2">
+                        {taskComments.map((c) => (
+                          <div
+                            key={c.id}
+                            className="p-3 rounded-xl bg-white border border-slate-200 text-xs space-y-1"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="font-semibold text-slate-900">
+                                {userMap.get(c.authorId) || "Staff"}
+                              </span>
+                              <span className="text-[11px] text-slate-400">
+                                {formatDateTime(c.createdAt)}
+                              </span>
+                            </div>
+                            <p className="text-slate-700 whitespace-pre-wrap leading-relaxed">
+                              {c.comment}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    <form
+                      action={addWebSeoCommentAction}
+                      className="flex flex-col sm:flex-row gap-2"
+                    >
+                      <input type="hidden" name="taskId" value={task.id} />
+                      <input
+                        name="comment"
+                        required
+                        placeholder="Add a follow-up comment, progress update, or link..."
+                        className="flex-1 px-3 py-2 text-xs border border-slate-300 rounded-xl bg-white"
+                      />
+                      <button
+                        type="submit"
+                        className="px-4 py-2 bg-[#046bd2] hover:bg-[#045cb4] text-white text-xs font-semibold rounded-xl cursor-pointer shrink-0"
+                      >
+                        Post Comment
+                      </button>
+                    </form>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </AppShell>
+  );
+}

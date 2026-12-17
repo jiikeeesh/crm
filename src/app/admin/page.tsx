@@ -161,7 +161,7 @@ export default async function AdminPage({
           </p>
         </div>
 
-        {/* Clean 4-Tab Bar */}
+        {/* Admin Tab Bar */}
         <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
           {tabs.map((t) => {
             const Icon = t.icon;

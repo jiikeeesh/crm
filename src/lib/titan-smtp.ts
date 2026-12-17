@@ -1,13 +1,13 @@
 import tls from "node:tls";
 
-export interface TitanEmailInput {
+interface TitanEmailInput {
   to: string;
   subject: string;
   text: string;
   html?: string;
 }
 
-export interface TitanEmailResult {
+interface TitanEmailResult {
   ok: boolean;
   response: string;
 }
@@ -431,12 +431,13 @@ export function buildTemporaryPasswordEmail(params: {
     ``,
     isReset
       ? `Your Squeaky Kleaners CRM password was reset${params.resetByName ? ` by ${params.resetByName}` : ""}.`
-      : `Your Squeaky Kleaners CRM staff account has been created.`,
+      : `Your Squeaky Kleaners CRM staff account has been created. Here are your login details:`,
     ``,
-    `Email: ${params.email}`,
+    `Name: ${params.name}`,
     params.username ? `Username: ${params.username}` : null,
+    `Email: ${params.email}`,
     params.staffCode ? `Staff Code: ${params.staffCode}` : null,
-    `Temporary Password: ${params.temporaryPassword}`,
+    `Password: ${params.temporaryPassword}`,
     ``,
     `IMPORTANT: You will be required to choose a new personal password immediately after logging in.`,
     ``,
@@ -453,14 +454,15 @@ export function buildTemporaryPasswordEmail(params: {
       ${
         isReset
           ? `Your Squeaky Kleaners CRM password has been reset${params.resetByName ? ` by <strong>${escapeHtml(params.resetByName)}</strong>` : ""}.`
-          : `Your Squeaky Kleaners CRM staff account is ready.`
+          : `Your Squeaky Kleaners CRM staff account has been created. Here are your login details:`
       }
     </p>
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:12px;padding:16px;margin-bottom:18px;font-size:13px;">
-      <tr><td style="padding:5px 0;color:#64748B;">Email</td><td style="padding:5px 0;font-weight:600;text-align:right;">${escapeHtml(params.email)}</td></tr>
+      <tr><td style="padding:5px 0;color:#64748B;">Name</td><td style="padding:5px 0;font-weight:700;text-align:right;color:#0F1F38;">${escapeHtml(params.name)}</td></tr>
       ${params.username ? `<tr><td style="padding:5px 0;color:#64748B;">Username</td><td style="padding:5px 0;font-family:monospace;font-weight:600;text-align:right;">${escapeHtml(params.username)}</td></tr>` : ""}
+      <tr><td style="padding:5px 0;color:#64748B;">Email</td><td style="padding:5px 0;font-weight:600;text-align:right;">${escapeHtml(params.email)}</td></tr>
       ${params.staffCode ? `<tr><td style="padding:5px 0;color:#64748B;">Staff Code</td><td style="padding:5px 0;font-family:monospace;font-weight:700;text-align:right;color:#046BD2;">${escapeHtml(params.staffCode)}</td></tr>` : ""}
-      <tr><td style="padding:5px 0;color:#64748B;">Temporary Password</td><td style="padding:5px 0;font-family:monospace;font-weight:800;font-size:15px;text-align:right;color:#0F1F38;">${escapeHtml(params.temporaryPassword)}</td></tr>
+      <tr><td style="padding:5px 0;color:#64748B;">Password (Temporary)</td><td style="padding:5px 0;font-family:monospace;font-weight:800;font-size:15px;text-align:right;color:#0F1F38;">${escapeHtml(params.temporaryPassword)}</td></tr>
     </table>
     <p style="margin:0;font-size:13px;line-height:1.6;color:#B45309;background:#FFFBEB;border:1px solid #FDE68A;border-radius:8px;padding:10px 12px;">
       <strong>First-Login Requirement:</strong> For security, you must change this temporary password immediately when you sign in.

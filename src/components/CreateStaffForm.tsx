@@ -60,10 +60,18 @@ export function CreateStaffForm() {
                 )}
               </button>
             </div>
-            <p className="text-[11px] text-emerald-700 pt-1">
-              Also emailed via Titan SMTP to {state.created.email}. The user
-              will be required to set a new personal password on their first
-              login.
+            <p
+              className={`text-[11px] pt-1 font-medium ${
+                state.created.emailStatus === "SENT"
+                  ? "text-emerald-700"
+                  : "text-amber-800"
+              }`}
+            >
+              {state.created.emailStatus === "SENT"
+                ? `Welcome email (Name, Username, Email & Password) sent via Titan SMTP to ${state.created.email}.`
+                : `Email status: ${state.created.emailStatus}${state.created.emailResponse ? ` (${state.created.emailResponse})` : ""}. Share the temporary password above manually if needed.`}{" "}
+              The user will be required to set a new personal password on their
+              first login.
             </p>
           </div>
         </div>

@@ -1,0 +1,1 @@
+ALTER TABLE `web_seo_tasks` ADD `assigned_to_id` text REFERENCES users(id);

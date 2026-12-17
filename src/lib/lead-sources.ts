@@ -10,7 +10,7 @@ export const DEFAULT_LEAD_SOURCES = [
   "Hipages / Directory",
 ] as const;
 
-export const LEAD_SOURCE_COLORS: Record<string, string> = {
+const LEAD_SOURCE_COLORS: Record<string, string> = {
   Website: "bg-sky-50 text-sky-800 border-sky-200",
   "Google Ads": "bg-indigo-50 text-indigo-800 border-indigo-200",
   "Facebook / IG Ads": "bg-purple-50 text-purple-800 border-purple-200",

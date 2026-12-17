@@ -20,6 +20,7 @@ import {
   payments,
   userGroups,
   users,
+  webSeoTasks,
 } from "@/db/schema";
 import { requirePermission, requireUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/rbac";
@@ -168,6 +169,10 @@ async function executeEntityDelete(
     .update(leads)
     .set({ depositVerifiedById: null })
     .where(eq(leads.depositVerifiedById, entityId));
+  await db
+    .update(webSeoTasks)
+    .set({ assignedToId: null })
+    .where(eq(webSeoTasks.assignedToId, entityId));
 
   await db
     .update(leadActivities)

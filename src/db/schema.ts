@@ -349,3 +349,32 @@ export const auditLogs = sqliteTable("audit_logs", {
   details: text("details").notNull(),
   createdAt: text("created_at").notNull(),
 });
+
+export const webSeoTasks = sqliteTable("web_seo_tasks", {
+  id: text("id").primaryKey(), // WEB-001
+  title: text("title").notNull(),
+  category: text("category").notNull().default("WEBSITE"), // WEBSITE | SEO | BOTH
+  priority: text("priority").notNull().default("MEDIUM"), // LOW | MEDIUM | HIGH | URGENT
+  status: text("status").notNull().default("TODO"), // TODO | IN_PROGRESS | REVIEW | COMPLETED
+  pageUrl: text("page_url"),
+  description: text("description").notNull(),
+  dueDate: text("due_date"),
+  assignedToId: text("assigned_to_id").references(() => users.id),
+  createdById: text("created_by_id")
+    .notNull()
+    .references(() => users.id),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export const webSeoComments = sqliteTable("web_seo_comments", {
+  id: text("id").primaryKey(), // WCM-0001
+  taskId: text("task_id")
+    .notNull()
+    .references(() => webSeoTasks.id, { onDelete: "cascade" }),
+  authorId: text("author_id")
+    .notNull()
+    .references(() => users.id),
+  comment: text("comment").notNull(),
+  createdAt: text("created_at").notNull(),
+});

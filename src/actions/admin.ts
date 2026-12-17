@@ -7,6 +7,7 @@ import { nextRecordId, type SequenceKey } from "@/db/ids";
 import {
   cleaners,
   commissionRules,
+  notifications,
   serviceTypes,
   userGroups,
   users,
@@ -34,7 +35,7 @@ const ROLE_CODE_SEQUENCE: Record<AssignableGroupId, SequenceKey> = {
   CLEANER: "CODE_CLEANER",
 };
 
-export interface CreateUserActionState {
+interface CreateUserActionState {
   error?: string;
   created?: {
     userId: string;
@@ -43,6 +44,8 @@ export interface CreateUserActionState {
     username: string;
     staffCode: string;
     temporaryPassword: string;
+    emailStatus: string;
+    emailResponse: string | null;
   };
 }
 
@@ -148,7 +151,7 @@ export async function createUserAction(
     },
   });
 
-  // Send welcome email with random temporary password via Titan SMTP
+  // Send welcome email with Name, Username, Email, Staff Code & Password via Titan SMTP
   const emailContent = buildTemporaryPasswordEmail({
     name,
     email,
@@ -157,7 +160,7 @@ export async function createUserAction(
     temporaryPassword,
     reason: "NEW_ACCOUNT",
   });
-  await sendNotification(db, {
+  const notifId = await sendNotification(db, {
     channel: "EMAIL",
     recipientUserId: userId,
     recipientContact: email,
@@ -168,6 +171,17 @@ export async function createUserAction(
     entityType: "USER",
     entityId: userId,
   });
+
+  const notifRow = (
+    await db
+      .select({
+        status: notifications.status,
+        providerResponse: notifications.providerResponse,
+      })
+      .from(notifications)
+      .where(eq(notifications.id, notifId))
+      .limit(1)
+  )[0];
 
   revalidatePath("/admin");
   revalidatePath("/dashboard");
@@ -181,11 +195,13 @@ export async function createUserAction(
       username,
       staffCode,
       temporaryPassword,
+      emailStatus: notifRow?.status || "QUEUED",
+      emailResponse: notifRow?.providerResponse || null,
     },
   };
 }
 
-export interface ResetPasswordActionState {
+interface ResetPasswordActionState {
   error?: string;
   reset?: {
     userId: string;
