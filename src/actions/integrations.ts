@@ -9,6 +9,7 @@ import { requirePermission, requireUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/rbac";
 import { logAudit } from "@/lib/audit";
 import { sendNotification } from "@/lib/notifications";
+import { buildPaymentRequestEmail } from "@/lib/titan-smtp";
 
 export async function updateIntegrationsAction(formData: FormData) {
   const actor = await requirePermission("admin:manage");
@@ -104,10 +105,13 @@ export async function createPaymentLinkAction(formData: FormData) {
   const purpose = String(formData.get("purpose") || "DEPOSIT").trim();
   const amount = Number(formData.get("amount") || 100);
   const sendToCustomer = formData.get("sendToCustomer") === "on";
+  const sendChannelRaw = String(formData.get("sendChannel") || "EMAIL").trim();
   const sendChannel =
-    String(formData.get("sendChannel") || "WHATSAPP").trim() === "SMS"
-      ? "SMS"
-      : "WHATSAPP";
+    sendChannelRaw === "EMAIL"
+      ? "EMAIL"
+      : sendChannelRaw === "SMS"
+        ? "SMS"
+        : "WHATSAPP";
 
   if ((!leadId && !jobId) || !Number.isFinite(amount) || amount <= 0) {
     throw new Error("Valid lead/job and positive amount are required.");
@@ -208,7 +212,35 @@ export async function createPaymentLinkAction(formData: FormData) {
     createdAt: now,
   });
 
-  if (sendToCustomer && resolvedLead?.phone) {
+  if (sendToCustomer && sendChannel === "EMAIL") {
+    if (!resolvedLead?.email) {
+      throw new Error(
+        "Customer email address is required to send via Email. Please add an email to this lead first."
+      );
+    }
+    const emailContent = buildPaymentRequestEmail({
+      customerName: resolvedLead.customerName,
+      refTag,
+      linkId,
+      purpose,
+      amount,
+      serviceType: job?.serviceType || resolvedLead.serviceType,
+      serviceAddress: job?.serviceAddress || resolvedLead.address,
+      quotedTotal: job?.totalAmount || resolvedLead.quotedAmount,
+      paymentUrlOrDetails: generatedUrl,
+      provider: cfg.paymentProvider,
+    });
+    await sendNotification(db, {
+      channel: "EMAIL",
+      recipientContact: resolvedLead.email,
+      eventType: "PAYMENT_LINK_SENT",
+      title: emailContent.subject,
+      message: emailContent.text,
+      html: emailContent.html,
+      entityType: jobId ? "JOB" : "LEAD",
+      entityId: jobId || resolvedLead.id,
+    });
+  } else if (sendToCustomer && resolvedLead?.phone) {
     await sendNotification(db, {
       channel: sendChannel,
       recipientContact: resolvedLead.phone,

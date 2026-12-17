@@ -513,8 +513,12 @@ export default async function LeadDetailPage({
                           </label>
                           <select
                             name="sendChannel"
+                            defaultValue={lead.email ? "EMAIL" : "WHATSAPP"}
                             className="px-2 py-1 text-xs border border-slate-300 rounded bg-white"
                           >
+                            <option value="EMAIL">
+                              Email {lead.email ? `(${lead.email})` : "(no email)"}
+                            </option>
                             <option value="WHATSAPP">WhatsApp</option>
                             <option value="SMS">SMS</option>
                           </select>
@@ -523,7 +527,7 @@ export default async function LeadDetailPage({
                           type="submit"
                           className="w-full py-2 bg-[#046bd2] hover:bg-[#045cb4] text-white text-xs font-semibold rounded-lg cursor-pointer"
                         >
-                          Generate & Send $100 Payment Link
+                          Generate &amp; Send $100 Payment Link
                         </button>
                       </form>
                       {leadPaymentLinks.length > 0 && (
@@ -531,7 +535,7 @@ export default async function LeadDetailPage({
                           {leadPaymentLinks.map((pl) => (
                             <div
                               key={pl.id}
-                              className="p-2 rounded bg-white border border-indigo-100 text-[11px] break-all"
+                              className="p-2.5 rounded bg-white border border-indigo-100 text-[11px] space-y-1.5"
                             >
                               <div className="flex justify-between font-semibold">
                                 <span className="font-mono text-[#046bd2]">
@@ -541,9 +545,36 @@ export default async function LeadDetailPage({
                                   {pl.status}
                                 </span>
                               </div>
-                              <div className="text-slate-600 mt-0.5">
+                              <div className="text-slate-600 break-all">
                                 {pl.url}
                               </div>
+                              <details className="pt-1 border-t border-slate-100">
+                                <summary className="text-[11px] font-semibold text-[#046bd2] cursor-pointer select-none">
+                                  View Ready-to-Send Email Template
+                                </summary>
+                                <pre className="mt-1.5 p-2 rounded bg-slate-50 border border-slate-200 text-[11px] text-slate-700 whitespace-pre-wrap font-sans select-all">
+{`Subject: Action Required: A$${pl.amount.toFixed(2)} Advance Deposit to Confirm Your Booking (${lead.id}) — Squeaky Kleaners
+
+Hi ${lead.customerName},
+
+Thank you for choosing Squeaky Kleaners! To lock in your booking, please complete your A$${pl.amount.toFixed(2)} advance deposit using the details below.
+
+Booking / Lead Ref: ${lead.id}
+Payment Ref: ${pl.id}
+Service: ${lead.serviceType}
+Address: ${lead.address}
+Total Quote: A$${lead.quotedAmount.toFixed(2)}
+Amount Due Now: A$${pl.amount.toFixed(2)}
+
+Payment Details: ${pl.url}
+
+Once paid, please reply to this email with your payment reference or receipt screenshot so our team can verify and confirm your booking right away.
+
+Warm regards,
+Squeaky Kleaners Team
+sales@squeakykleaners.com.au`}
+                                </pre>
+                              </details>
                             </div>
                           ))}
                         </div>

@@ -479,3 +479,104 @@ export function buildTemporaryPasswordEmail(params: {
     ),
   };
 }
+
+export function buildPaymentRequestEmail(params: {
+  customerName: string;
+  refTag: string;
+  linkId: string;
+  purpose: string;
+  amount: number;
+  serviceType?: string | null;
+  serviceAddress?: string | null;
+  quotedTotal?: number | null;
+  paymentUrlOrDetails: string;
+  provider: string;
+}): { subject: string; text: string; html: string } {
+  const isDeposit = params.purpose.toUpperCase() === "DEPOSIT";
+  const amountFormatted = `A$${params.amount.toFixed(2)}`;
+  const isClickableUrl =
+    params.paymentUrlOrDetails.startsWith("http://") ||
+    params.paymentUrlOrDetails.startsWith("https://");
+
+  const subject = isDeposit
+    ? `Action Required: ${amountFormatted} Advance Deposit to Confirm Your Booking (${params.refTag}) — Squeaky Kleaners`
+    : `Payment Request (${amountFormatted}) for Your Cleaning Service (${params.refTag}) — Squeaky Kleaners`;
+
+  const text = [
+    `Hi ${params.customerName},`,
+    ``,
+    isDeposit
+      ? `Thank you for choosing Squeaky Kleaners! To lock in your booking, please complete your ${amountFormatted} advance deposit using the details below.`
+      : `Thank you for choosing Squeaky Kleaners! Please complete your remaining balance payment of ${amountFormatted} using the details below.`,
+    ``,
+    `Booking / Lead Ref: ${params.refTag}`,
+    `Payment Ref: ${params.linkId}`,
+    params.serviceType ? `Service: ${params.serviceType}` : null,
+    params.serviceAddress ? `Address: ${params.serviceAddress}` : null,
+    params.quotedTotal && params.quotedTotal > 0
+      ? `Total Quote: A$${params.quotedTotal.toFixed(2)}`
+      : null,
+    `Amount Due Now: ${amountFormatted}`,
+    ``,
+    isClickableUrl
+      ? `Pay Online Here: ${params.paymentUrlOrDetails}`
+      : `Payment Details: ${params.paymentUrlOrDetails}`,
+    ``,
+    `Once paid, please reply to this email with your payment reference or receipt screenshot so our team can verify and confirm your booking right away.`,
+    ``,
+    `Warm regards,`,
+    `Squeaky Kleaners Team`,
+    `sales@squeakykleaners.com.au`,
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  const paymentBlockHtml = isClickableUrl
+    ? `<div style="text-align:center;margin:20px 0;">
+        <a href="${escapeHtml(params.paymentUrlOrDetails)}" style="display:inline-block;padding:12px 24px;background:#046BD2;color:#FFFFFF;font-size:14px;font-weight:700;text-decoration:none;border-radius:10px;">
+          Pay ${escapeHtml(amountFormatted)} Now
+        </a>
+        <div style="font-size:11px;color:#64748B;margin-top:8px;word-break:break-all;">
+          ${escapeHtml(params.paymentUrlOrDetails)}
+        </div>
+      </div>`
+    : `<div style="background:#EFF6FF;border:1px solid #BFDBFE;border-radius:12px;padding:14px 16px;margin:18px 0;font-size:13px;color:#1E3A8A;">
+        <div style="font-weight:700;margin-bottom:4px;">Payment Instructions (${escapeHtml(params.provider)})</div>
+        <div style="font-family:monospace;font-size:13px;word-break:break-word;">${escapeHtml(params.paymentUrlOrDetails)}</div>
+      </div>`;
+
+  const bodyHtml = `
+    <p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#334155;">
+      Hi <strong>${escapeHtml(params.customerName)}</strong>,
+    </p>
+    <p style="margin:0 0 18px;font-size:14px;line-height:1.6;color:#334155;">
+      ${
+        isDeposit
+          ? `Thank you for booking with Squeaky Kleaners! To lock in your slot and dispatch your cleaner, please complete your <strong>${escapeHtml(amountFormatted)} advance deposit</strong>.`
+          : `Thank you for choosing Squeaky Kleaners! Please complete your remaining balance of <strong>${escapeHtml(amountFormatted)}</strong>.`
+      }
+    </p>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:12px;padding:16px;margin-bottom:14px;font-size:13px;">
+      <tr><td style="padding:5px 0;color:#64748B;">Booking / Lead Ref</td><td style="padding:5px 0;font-weight:700;text-align:right;color:#046BD2;">${escapeHtml(params.refTag)}</td></tr>
+      <tr><td style="padding:5px 0;color:#64748B;">Payment Ref</td><td style="padding:5px 0;font-family:monospace;font-weight:700;text-align:right;">${escapeHtml(params.linkId)}</td></tr>
+      ${params.serviceType ? `<tr><td style="padding:5px 0;color:#64748B;">Service</td><td style="padding:5px 0;font-weight:600;text-align:right;">${escapeHtml(params.serviceType)}</td></tr>` : ""}
+      ${params.serviceAddress ? `<tr><td style="padding:5px 0;color:#64748B;">Address</td><td style="padding:5px 0;font-weight:600;text-align:right;">${escapeHtml(params.serviceAddress)}</td></tr>` : ""}
+      ${params.quotedTotal && params.quotedTotal > 0 ? `<tr><td style="padding:5px 0;color:#64748B;">Total Quote</td><td style="padding:5px 0;font-weight:600;text-align:right;">A$${params.quotedTotal.toFixed(2)}</td></tr>` : ""}
+      <tr><td style="padding:6px 0;color:#0F1F38;font-weight:700;">Amount Due Now</td><td style="padding:6px 0;font-weight:800;font-size:16px;text-align:right;color:#046BD2;">${escapeHtml(amountFormatted)}</td></tr>
+    </table>
+    ${paymentBlockHtml}
+    <p style="margin:0;font-size:13px;line-height:1.6;color:#475569;">
+      Once paid, simply reply to this email with your payment reference or receipt screenshot so we can confirm your booking immediately.
+    </p>
+  `;
+
+  return {
+    subject,
+    text,
+    html: wrapBrandedHtml(
+      isDeposit ? "Advance Deposit Request" : "Balance Payment Request",
+      "Squeaky Kleaners Payment",
+      bodyHtml
+    ),
+  };
+}

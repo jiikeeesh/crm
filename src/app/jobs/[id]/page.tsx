@@ -645,8 +645,12 @@ export default async function JobDetailPage({
                     </label>
                     <select
                       name="sendChannel"
+                      defaultValue={lead?.email ? "EMAIL" : "WHATSAPP"}
                       className="px-2 py-1 text-xs border border-slate-300 rounded bg-white"
                     >
+                      <option value="EMAIL">
+                        Email {lead?.email ? `(${lead.email})` : "(no email)"}
+                      </option>
                       <option value="WHATSAPP">WhatsApp</option>
                       <option value="SMS">SMS</option>
                     </select>
