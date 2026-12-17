@@ -1,11 +1,18 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { eq } from "drizzle-orm";
+import { and, eq, ne, or } from "drizzle-orm";
 import { getDb } from "@/db";
 import { notifications } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { runReminderSweep } from "@/lib/reminders";
+
+function userNotificationScope(userId: string, email: string) {
+  return or(
+    eq(notifications.recipientUserId, userId),
+    eq(notifications.recipientContact, email)
+  );
+}
 
 export async function runRemindersNowAction() {
   await requireUser();
@@ -16,7 +23,7 @@ export async function runRemindersNowAction() {
 }
 
 export async function markNotificationReadAction(formData: FormData) {
-  await requireUser();
+  const user = await requireUser();
   const db = await getDb();
   const id = String(formData.get("notificationId") || "").trim();
   if (!id) return;
@@ -24,7 +31,52 @@ export async function markNotificationReadAction(formData: FormData) {
   await db
     .update(notifications)
     .set({ status: "READ" })
-    .where(eq(notifications.id, id));
+    .where(
+      and(eq(notifications.id, id), userNotificationScope(user.id, user.email))
+    );
+
+  revalidatePath("/notifications");
+}
+
+export async function markAllNotificationsReadAction() {
+  const user = await requireUser();
+  const db = await getDb();
+
+  await db
+    .update(notifications)
+    .set({ status: "READ" })
+    .where(
+      and(
+        userNotificationScope(user.id, user.email),
+        ne(notifications.status, "READ")
+      )
+    );
+
+  revalidatePath("/notifications");
+}
+
+export async function deleteNotificationAction(formData: FormData) {
+  const user = await requireUser();
+  const db = await getDb();
+  const id = String(formData.get("notificationId") || "").trim();
+  if (!id) return;
+
+  await db
+    .delete(notifications)
+    .where(
+      and(eq(notifications.id, id), userNotificationScope(user.id, user.email))
+    );
+
+  revalidatePath("/notifications");
+}
+
+export async function clearAllNotificationsAction() {
+  const user = await requireUser();
+  const db = await getDb();
+
+  await db
+    .delete(notifications)
+    .where(userNotificationScope(user.id, user.email));
 
   revalidatePath("/notifications");
 }

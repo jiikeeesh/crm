@@ -59,12 +59,13 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(new URL("/cleaner", request.url));
   }
 
-  // Design role can only access Websites & SEO, Alerts, and Notification polling API
+  // Design role can only access Websites & SEO, Alerts, and Notification/Attachment APIs
   if (
     isDesignOnly &&
     !pathname.startsWith("/websites-seo") &&
     !pathname.startsWith("/notifications") &&
-    !pathname.startsWith("/api/notifications/")
+    !pathname.startsWith("/api/notifications/") &&
+    !pathname.startsWith("/api/websites-seo/")
   ) {
     return NextResponse.redirect(new URL("/websites-seo", request.url));
   }

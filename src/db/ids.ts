@@ -24,7 +24,8 @@ export type SequenceKey =
   | "PAYMENT_LINK"
   | "JOB_PHOTO"
   | "WEB_SEO_TASK"
-  | "WEB_SEO_COMMENT";
+  | "WEB_SEO_COMMENT"
+  | "WEB_SEO_ATTACHMENT";
 
 const DEFAULTS: Record<SequenceKey, { prefix: string; padLength: number }> = {
   USER: { prefix: "USR-", padLength: 3 },
@@ -49,6 +50,7 @@ const DEFAULTS: Record<SequenceKey, { prefix: string; padLength: number }> = {
   JOB_PHOTO: { prefix: "PHO-", padLength: 4 },
   WEB_SEO_TASK: { prefix: "WEB-", padLength: 3 },
   WEB_SEO_COMMENT: { prefix: "WCM-", padLength: 4 },
+  WEB_SEO_ATTACHMENT: { prefix: "WAT-", padLength: 4 },
 };
 
 export async function nextRecordId(

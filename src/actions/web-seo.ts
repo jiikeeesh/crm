@@ -2,11 +2,13 @@
 
 import { revalidatePath } from "next/cache";
 import { and, eq, inArray } from "drizzle-orm";
+import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { getDb } from "@/db";
 import { nextRecordId } from "@/db/ids";
 import {
   userGroups,
   users,
+  webSeoAttachments,
   webSeoComments,
   webSeoTasks,
 } from "@/db/schema";
@@ -54,7 +56,7 @@ async function assertValidWebSeoAssignee(
   return assignedToId;
 }
 
-async function notifyWebSeoTeam(
+async function notifyWebSeoParticipants(
   db: Awaited<ReturnType<typeof getDb>>,
   actorId: string,
   params: {
@@ -62,16 +64,12 @@ async function notifyWebSeoTeam(
     title: string;
     message: string;
     entityId: string;
+    involvedUserIds: (string | null | undefined)[];
   }
 ) {
-  const rows = await db
-    .select({ userId: userGroups.userId })
-    .from(userGroups)
-    .where(inArray(userGroups.groupId, ["DEVELOPER", "OWNER", "MANAGER", "DESIGN"]));
-
-  const uniqueRecipientIds = Array.from(new Set(rows.map((r) => r.userId))).filter(
-    (uid) => uid !== actorId
-  );
+  const uniqueRecipientIds = Array.from(
+    new Set(params.involvedUserIds.filter((uid): uid is string => Boolean(uid)))
+  ).filter((uid) => uid !== actorId);
 
   for (const uid of uniqueRecipientIds) {
     await sendNotification(db, {
@@ -155,13 +153,6 @@ export async function createWebSeoTaskAction(formData: FormData) {
     });
   }
 
-  await notifyWebSeoTeam(db, actor.id, {
-    eventType: "WEB_SEO_TASK",
-    title: `New ${category} Task: ${taskId} — ${title}`,
-    message: `${actor.name} sent a ${priority} priority task${dueDate ? ` (Due ${dueDate})` : ""}: ${description.slice(0, 140)}`,
-    entityId: taskId,
-  });
-
   revalidatePath("/websites-seo");
   revalidatePath("/notifications");
 }
@@ -187,6 +178,11 @@ export async function updateWebSeoTaskStatusAction(formData: FormData) {
       .limit(1)
   )[0];
   if (!existing) throw new Error("Task not found.");
+  if (existing.status === "COMPLETED") {
+    throw new Error(
+      "This task is completed and locked. Please open a new Website & SEO job for any further changes."
+    );
+  }
 
   const nextDueDate =
     dueDateRaw !== null ? String(dueDateRaw).trim() || null : existing.dueDate;
@@ -239,11 +235,12 @@ export async function updateWebSeoTaskStatusAction(formData: FormData) {
   }
 
   if (statusRaw !== existing.status) {
-    await notifyWebSeoTeam(db, actor.id, {
+    await notifyWebSeoParticipants(db, actor.id, {
       eventType: "WEB_SEO_TASK_UPDATE",
       title: `${taskId} moved to ${statusRaw.replaceAll("_", " ")}`,
       message: `${actor.name} updated "${existing.title}" from ${existing.status.replaceAll("_", " ")} to ${statusRaw.replaceAll("_", " ")}.`,
       entityId: taskId,
+      involvedUserIds: [existing.createdById, nextAssignedToId],
     });
   }
 
@@ -270,6 +267,11 @@ export async function addWebSeoCommentAction(formData: FormData) {
       .limit(1)
   )[0];
   if (!existing) throw new Error("Task not found.");
+  if (existing.status === "COMPLETED") {
+    throw new Error(
+      "Comments are locked because this task is completed. Please open a new Website & SEO job for further follow-ups."
+    );
+  }
 
   const commentId = await nextRecordId(db, "WEB_SEO_COMMENT");
   const now = new Date().toISOString();
@@ -287,11 +289,12 @@ export async function addWebSeoCommentAction(formData: FormData) {
     .set({ updatedAt: now })
     .where(eq(webSeoTasks.id, taskId));
 
-  await notifyWebSeoTeam(db, actor.id, {
+  await notifyWebSeoParticipants(db, actor.id, {
     eventType: "WEB_SEO_COMMENT",
     title: `Follow-Up on ${taskId}: ${existing.title}`,
     message: `${actor.name}: ${comment.slice(0, 160)}`,
     entityId: taskId,
+    involvedUserIds: [existing.createdById, existing.assignedToId],
   });
 
   revalidatePath("/websites-seo");
@@ -313,6 +316,22 @@ export async function deleteWebSeoTaskAction(formData: FormData) {
       .limit(1)
   )[0];
   if (!existing) throw new Error("Task not found.");
+
+  // Delete R2 attachment objects before removing DB rows
+  const taskAtts = await db
+    .select({ r2Key: webSeoAttachments.r2Key })
+    .from(webSeoAttachments)
+    .where(eq(webSeoAttachments.taskId, taskId));
+  if (taskAtts.length > 0) {
+    try {
+      const { env } = await getCloudflareContext({ async: true });
+      if (env.PHOTOS) {
+        await Promise.all(taskAtts.map((a) => env.PHOTOS.delete(a.r2Key)));
+      }
+    } catch {
+      // ignore R2 cleanup errors so task deletion still succeeds
+    }
+  }
 
   await db.delete(webSeoTasks).where(eq(webSeoTasks.id, taskId));
 

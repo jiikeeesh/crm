@@ -45,10 +45,11 @@ type AdminTab = "staff" | "services" | "commissions" | "integrations" | "request
 export default async function AdminPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string }>;
+  searchParams: Promise<{ tab?: string; saved?: string }>;
 }) {
   const user = await requirePagePermission("admin:manage");
   const sp = await searchParams;
+  const savedNotice = sp.saved;
   const activeTab: AdminTab =
     sp.tab === "services" ||
     sp.tab === "commissions" ||
@@ -166,6 +167,14 @@ export default async function AdminPage({
           </p>
         </div>
 
+        {savedNotice && (
+          <div className="px-4 py-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold">
+            {savedNotice === "roles"
+              ? "Staff role groups saved successfully. (If the user is currently logged in, they should sign out and back in for new role routes to take effect.)"
+              : "Staff account details saved successfully."}
+          </div>
+        )}
+
         {/* Admin Tab Bar */}
         <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
           {tabs.map((t) => {
@@ -271,7 +280,10 @@ export default async function AdminPage({
                         ))}
                       </div>
 
-                      <details className="pt-2 border-t border-slate-100">
+                      <details
+                        key={`mobile-edit-${u.id}-${u.name}-${u.email}-${u.staffCode}-${u.username}-${u.shift}-${u.commissionRate}-${u.isActive}-${assigned.join(",")}`}
+                        className="pt-2 border-t border-slate-100"
+                      >
                         <summary className="text-xs font-semibold text-[#046bd2] cursor-pointer select-none">
                           Edit User & Role
                         </summary>
@@ -435,6 +447,7 @@ export default async function AdminPage({
                           </td>
                           <td className="px-4 py-3 space-y-2">
                             <form
+                              key={`groups-${u.id}-${assigned.join(",")}`}
                               action={updateUserGroupsAction}
                               className="flex flex-wrap items-center gap-3"
                             >
@@ -457,12 +470,14 @@ export default async function AdminPage({
                                 type="submit"
                                 className="px-2.5 py-1 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg cursor-pointer"
                               >
-                                Save
+                                Save Roles
                               </button>
                             </form>
 
                             <div className="flex items-center gap-4">
-                              <details>
+                              <details
+                                key={`edit-${u.id}-${u.name}-${u.email}-${u.staffCode}-${u.username}-${u.shift}-${u.commissionRate}-${u.isActive}-${assigned.join(",")}`}
+                              >
                                 <summary className="text-xs font-semibold text-[#046bd2] hover:underline cursor-pointer select-none">
                                   Edit User
                                 </summary>

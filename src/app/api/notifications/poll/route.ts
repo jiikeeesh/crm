@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { and, desc, eq, gt } from "drizzle-orm";
+import { and, desc, eq, gt, ne } from "drizzle-orm";
 import { getDb } from "@/db";
 import { notifications } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
@@ -17,6 +17,7 @@ export async function GET(request: Request) {
   const conditions = [
     eq(notifications.channel, "IN_APP"),
     eq(notifications.recipientUserId, user.id),
+    ne(notifications.status, "READ"),
   ];
   if (since) {
     conditions.push(gt(notifications.createdAt, since));

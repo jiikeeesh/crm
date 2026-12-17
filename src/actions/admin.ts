@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { nextRecordId, type SequenceKey } from "@/db/ids";
@@ -358,6 +359,37 @@ export async function updateUserGroupsAction(formData: FormData) {
     await db.insert(userGroups).values({ userId, groupId: g });
   }
 
+  // If CLEANER role added and no linked cleaner profile exists, auto-create one
+  if (selected.includes("CLEANER")) {
+    const linked = await db
+      .select({ id: cleaners.id })
+      .from(cleaners)
+      .where(eq(cleaners.userId, userId))
+      .limit(1);
+    if (linked.length === 0) {
+      const targetUser = (
+        await db.select().from(users).where(eq(users.id, userId)).limit(1)
+      )[0];
+      if (targetUser) {
+        const cleanerId = await nextRecordId(db, "CLEANER");
+        await db.insert(cleaners).values({
+          id: cleanerId,
+          userId,
+          name: targetUser.name,
+          phone: "Pending phone",
+          email: targetUser.email,
+          serviceAreas: "All Areas",
+          availability: "Mon-Sat",
+          agreedRate: 120,
+          rateType: "FLAT",
+          isActive: true,
+          notes: "Auto-created when CLEANER role was assigned",
+          createdAt: new Date().toISOString(),
+        });
+      }
+    }
+  }
+
   await logAudit(db, {
     actorId: actor.id,
     action: "USER_GROUPS_UPDATED",
@@ -367,6 +399,11 @@ export async function updateUserGroupsAction(formData: FormData) {
   });
 
   revalidatePath("/admin");
+  revalidatePath("/dashboard");
+  revalidatePath("/leads");
+  revalidatePath("/cleaners");
+  revalidatePath("/websites-seo");
+  redirect("/admin?tab=staff&saved=roles");
 }
 
 export async function updateUserAction(formData: FormData) {
@@ -485,6 +522,7 @@ export async function updateUserAction(formData: FormData) {
     details: {
       name,
       email,
+      shift: updateData.shift,
       commissionRate: updateData.commissionRate,
       isActive,
       groups: selectedGroups,
@@ -494,6 +532,9 @@ export async function updateUserAction(formData: FormData) {
   revalidatePath("/admin");
   revalidatePath("/cleaners");
   revalidatePath("/dashboard");
+  revalidatePath("/leads");
+  revalidatePath("/websites-seo");
+  redirect("/admin?tab=staff&saved=user");
 }
 
 export async function createServiceTypeAction(formData: FormData) {

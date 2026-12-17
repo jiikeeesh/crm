@@ -378,3 +378,18 @@ export const webSeoComments = sqliteTable("web_seo_comments", {
   comment: text("comment").notNull(),
   createdAt: text("created_at").notNull(),
 });
+
+export const webSeoAttachments = sqliteTable("web_seo_attachments", {
+  id: text("id").primaryKey(), // WAT-0001
+  taskId: text("task_id")
+    .notNull()
+    .references(() => webSeoTasks.id, { onDelete: "cascade" }),
+  fileName: text("file_name").notNull(),
+  r2Key: text("r2_key").notNull().unique(),
+  contentType: text("content_type").notNull(),
+  sizeBytes: integer("size_bytes").notNull().default(0),
+  uploadedById: text("uploaded_by_id")
+    .notNull()
+    .references(() => users.id),
+  createdAt: text("created_at").notNull(),
+});

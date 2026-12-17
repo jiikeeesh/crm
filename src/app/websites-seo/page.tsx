@@ -2,10 +2,17 @@ import Link from "next/link";
 import { asc, desc } from "drizzle-orm";
 import { getDb } from "@/db";
 import { ensureSeeded } from "@/db/seed";
-import { userGroups, users, webSeoComments, webSeoTasks } from "@/db/schema";
+import {
+  userGroups,
+  users,
+  webSeoAttachments,
+  webSeoComments,
+  webSeoTasks,
+} from "@/db/schema";
 import { requirePagePermission } from "@/lib/auth";
 import { hasPermission } from "@/lib/rbac";
 import { AppShell } from "@/components/AppShell";
+import { WebSeoAttachments } from "@/components/WebSeoAttachments";
 import {
   addWebSeoCommentAction,
   createWebSeoTaskAction,
@@ -24,6 +31,7 @@ import {
   CheckCircle2,
   Clock,
   UserCheck,
+  Lock,
 } from "lucide-react";
 
 const STATUS_META: Record<
@@ -75,21 +83,32 @@ export default async function WebsitesSeoPage({
   const db = await getDb();
   await ensureSeeded(db);
 
-  const [allTasks, allComments, allUsers, allUserGroups] = await Promise.all([
-    db.select().from(webSeoTasks).orderBy(desc(webSeoTasks.updatedAt)),
-    db.select().from(webSeoComments).orderBy(asc(webSeoComments.createdAt)),
-    db
-      .select({
-        id: users.id,
-        name: users.name,
-        staffCode: users.staffCode,
-        isActive: users.isActive,
-      })
-      .from(users),
-    db.select().from(userGroups),
-  ]);
+  const [allTasks, allComments, allAttachments, allUsers, allUserGroups] =
+    await Promise.all([
+      db.select().from(webSeoTasks).orderBy(desc(webSeoTasks.updatedAt)),
+      db.select().from(webSeoComments).orderBy(asc(webSeoComments.createdAt)),
+      db
+        .select()
+        .from(webSeoAttachments)
+        .orderBy(asc(webSeoAttachments.createdAt)),
+      db
+        .select({
+          id: users.id,
+          name: users.name,
+          staffCode: users.staffCode,
+          isActive: users.isActive,
+        })
+        .from(users),
+      db.select().from(userGroups),
+    ]);
 
   const userMap = new Map(allUsers.map((u) => [u.id, u.name]));
+  const attachmentsByTask = new Map<string, typeof allAttachments>();
+  for (const att of allAttachments) {
+    const list = attachmentsByTask.get(att.taskId) || [];
+    list.push(att);
+    attachmentsByTask.set(att.taskId, list);
+  }
   const assignableUserIds = new Set(
     allUserGroups
       .filter((ug) => ug.groupId === "MANAGER" || ug.groupId === "DESIGN")
@@ -472,50 +491,81 @@ export default async function WebsitesSeoPage({
                       {task.description}
                     </div>
 
-                    {/* Status & Due Date Controls */}
-                    <form
-                      action={updateWebSeoTaskStatusAction}
-                      className="flex flex-col sm:flex-row sm:items-center gap-2.5 pt-1"
-                    >
-                      <input type="hidden" name="taskId" value={task.id} />
-                      <select
-                        name="status"
-                        defaultValue={task.status}
-                        className="px-3 py-1.5 text-xs font-semibold border border-slate-300 rounded-lg bg-white"
+                    {/* Attachments & Photos (R2, max 1 MB, locked on Completed) */}
+                    <WebSeoAttachments
+                      taskId={task.id}
+                      isCompleted={task.status === "COMPLETED"}
+                      attachments={(attachmentsByTask.get(task.id) || []).map(
+                        (a) => ({
+                          id: a.id,
+                          fileName: a.fileName,
+                          contentType: a.contentType,
+                          sizeBytes: a.sizeBytes,
+                          uploaderName: userMap.get(a.uploadedById) || "Staff",
+                          createdAt: a.createdAt,
+                        })
+                      )}
+                    />
+
+                    {/* Status & Due Date Controls (locked once Completed) */}
+                    {task.status === "COMPLETED" ? (
+                      <div className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-medium text-emerald-800">
+                        <Lock className="w-3.5 h-3.5 shrink-0 text-emerald-600" />
+                        <span>
+                          Completed &amp; Locked — No further changes or
+                          comments can be posted. Open a new Website &amp; SEO
+                          job above if more work is needed.
+                        </span>
+                      </div>
+                    ) : (
+                      <form
+                        action={updateWebSeoTaskStatusAction}
+                        className="flex flex-col sm:flex-row sm:items-center gap-2.5 pt-1"
                       >
-                        <option value="TODO">Status: To Do</option>
-                        <option value="IN_PROGRESS">Status: In Progress</option>
-                        <option value="REVIEW">Status: Ready for Review</option>
-                        <option value="COMPLETED">Status: Completed</option>
-                      </select>
-                      <select
-                        name="assignedToId"
-                        defaultValue={task.assignedToId || ""}
-                        title="Assigned Person (Manager / Design)"
-                        className="px-3 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
-                      >
-                        <option value="">Assigned: Unassigned</option>
-                        {assignableUsers.map((m) => (
-                          <option key={m.id} value={m.id}>
-                            Assigned: {m.name}
+                        <input type="hidden" name="taskId" value={task.id} />
+                        <select
+                          name="status"
+                          defaultValue={task.status}
+                          className="px-3 py-1.5 text-xs font-semibold border border-slate-300 rounded-lg bg-white"
+                        >
+                          <option value="TODO">Status: To Do</option>
+                          <option value="IN_PROGRESS">
+                            Status: In Progress
                           </option>
-                        ))}
-                      </select>
-                      <input
-                        name="dueDate"
-                        type="date"
-                        defaultValue={task.dueDate || ""}
-                        title="Update Due Date"
-                        className="px-3 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
-                      />
-                      <button
-                        type="submit"
-                        className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg cursor-pointer"
-                      >
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                        Update Status
-                      </button>
-                    </form>
+                          <option value="REVIEW">
+                            Status: Ready for Review
+                          </option>
+                          <option value="COMPLETED">Status: Completed</option>
+                        </select>
+                        <select
+                          name="assignedToId"
+                          defaultValue={task.assignedToId || ""}
+                          title="Assigned Person (Manager / Design)"
+                          className="px-3 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                        >
+                          <option value="">Assigned: Unassigned</option>
+                          {assignableUsers.map((m) => (
+                            <option key={m.id} value={m.id}>
+                              Assigned: {m.name}
+                            </option>
+                          ))}
+                        </select>
+                        <input
+                          name="dueDate"
+                          type="date"
+                          defaultValue={task.dueDate || ""}
+                          title="Update Due Date"
+                          className="px-3 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                        />
+                        <button
+                          type="submit"
+                          className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg cursor-pointer"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          Update Status
+                        </button>
+                      </form>
+                    )}
                   </div>
 
                   {/* Follow-Up Comments Thread */}
@@ -548,24 +598,26 @@ export default async function WebsitesSeoPage({
                       </div>
                     )}
 
-                    <form
-                      action={addWebSeoCommentAction}
-                      className="flex flex-col sm:flex-row gap-2"
-                    >
-                      <input type="hidden" name="taskId" value={task.id} />
-                      <input
-                        name="comment"
-                        required
-                        placeholder="Add a follow-up comment, progress update, or link..."
-                        className="flex-1 px-3 py-2 text-xs border border-slate-300 rounded-xl bg-white"
-                      />
-                      <button
-                        type="submit"
-                        className="px-4 py-2 bg-[#046bd2] hover:bg-[#045cb4] text-white text-xs font-semibold rounded-xl cursor-pointer shrink-0"
+                    {task.status !== "COMPLETED" && (
+                      <form
+                        action={addWebSeoCommentAction}
+                        className="flex flex-col sm:flex-row gap-2"
                       >
-                        Post Comment
-                      </button>
-                    </form>
+                        <input type="hidden" name="taskId" value={task.id} />
+                        <input
+                          name="comment"
+                          required
+                          placeholder="Add a follow-up comment, progress update, or link..."
+                          className="flex-1 px-3 py-2 text-xs border border-slate-300 rounded-xl bg-white"
+                        />
+                        <button
+                          type="submit"
+                          className="px-4 py-2 bg-[#046bd2] hover:bg-[#045cb4] text-white text-xs font-semibold rounded-xl cursor-pointer shrink-0"
+                        >
+                          Post Comment
+                        </button>
+                      </form>
+                    )}
                   </div>
                 </div>
               );
