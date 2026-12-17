@@ -47,22 +47,24 @@ export async function proxy(request: NextRequest) {
   const isDesignOnly =
     isDesign && !isOwner && !isManager && !isSales && !groups.includes("CLEANER");
 
-  // Cleaners can only access Cleaner Portal, Alerts, and their Photo APIs
+  // Cleaners can only access Cleaner Portal, Alerts, and their Photo/Notification APIs
   if (
     isCleanerOnly &&
     !pathname.startsWith("/cleaner") &&
     !pathname.startsWith("/notifications") &&
+    !pathname.startsWith("/api/notifications/") &&
     !pathname.startsWith("/api/jobs/") &&
     !pathname.startsWith("/api/photos/")
   ) {
     return NextResponse.redirect(new URL("/cleaner", request.url));
   }
 
-  // Design role can only access Websites & SEO and Alerts
+  // Design role can only access Websites & SEO, Alerts, and Notification polling API
   if (
     isDesignOnly &&
     !pathname.startsWith("/websites-seo") &&
-    !pathname.startsWith("/notifications")
+    !pathname.startsWith("/notifications") &&
+    !pathname.startsWith("/api/notifications/")
   ) {
     return NextResponse.redirect(new URL("/websites-seo", request.url));
   }
@@ -105,6 +107,6 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|sw.js|manifest.json|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
   ],
 };

@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { hasPermission, type AuthUser, type Permission } from "@/lib/rbac";
 import { logoutAction } from "@/actions/auth";
+import { NotificationPoller } from "@/components/NotificationPoller";
 
 interface NavItem {
   href: string;
@@ -122,6 +123,7 @@ export function AppShell({
 
   return (
     <div className="min-h-screen flex flex-col lg:flex-row bg-[#f4f7fb] text-slate-900">
+      <NotificationPoller userId={user.id} />
       {/* Desktop Left Sidebar (lg and up) */}
       <aside className="hidden lg:flex w-64 shrink-0 bg-[#0f1f38] text-slate-200 flex-col border-r border-[#1e3a5f] sticky top-0 h-screen">
         <div className="px-5 py-5 border-b border-[#1e3a5f]">

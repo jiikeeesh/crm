@@ -52,6 +52,7 @@ export async function assignCleanerAction(formData: FormData) {
   if (!existing) throw new Error("Job not found.");
 
   let payout = existing.cleanerPayoutAmount;
+  let assignedCleanerUserId: string | null = null;
   if (cleanerId) {
     const cln = (
       await db
@@ -61,6 +62,7 @@ export async function assignCleanerAction(formData: FormData) {
         .limit(1)
     )[0];
     if (!cln) throw new Error("Selected cleaner not found.");
+    assignedCleanerUserId = cln.userId;
     if (cleanerPayoutOverride && String(cleanerPayoutOverride).trim() !== "") {
       payout = Number(cleanerPayoutOverride);
     } else if (cln.rateType === "PERCENTAGE") {
@@ -96,8 +98,26 @@ export async function assignCleanerAction(formData: FormData) {
     details: { cleanerId, cleanerPayoutAmount: payout, status: nextStatus },
   });
 
+  if (
+    assignedCleanerUserId &&
+    cleanerId !== existing.cleanerId &&
+    assignedCleanerUserId !== actor.id
+  ) {
+    await sendNotification(db, {
+      channel: "IN_APP",
+      recipientUserId: assignedCleanerUserId,
+      eventType: "JOB_ASSIGNED",
+      title: `Job Assigned to You: ${jobId} (${existing.serviceType})`,
+      message: `${actor.name} assigned ${jobId} on ${existing.scheduledDate} ${existing.scheduledTime || ""} at ${existing.serviceAddress}. Payout: A$${Number(payout).toFixed(2)}.`,
+      entityType: "JOB",
+      entityId: jobId,
+    });
+  }
+
   revalidatePath(`/jobs/${jobId}`);
   revalidatePath("/jobs");
+  revalidatePath("/cleaner");
+  revalidatePath("/notifications");
   revalidatePath("/dashboard");
 }
 

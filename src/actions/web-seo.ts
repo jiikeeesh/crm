@@ -143,6 +143,18 @@ export async function createWebSeoTaskAction(formData: FormData) {
     details: { title, category, priority, dueDate, pageUrl, assignedToId },
   });
 
+  if (assignedToId && assignedToId !== actor.id) {
+    await sendNotification(db, {
+      channel: "IN_APP",
+      recipientUserId: assignedToId,
+      eventType: "WEB_SEO_ASSIGNED",
+      title: `Assigned to You (${category}): ${taskId} — ${title}`,
+      message: `${actor.name} assigned "${title}" to you${dueDate ? ` (Due ${dueDate})` : ""}: ${description.slice(0, 140)}`,
+      entityType: "WEB_SEO_TASK",
+      entityId: taskId,
+    });
+  }
+
   await notifyWebSeoTeam(db, actor.id, {
     eventType: "WEB_SEO_TASK",
     title: `New ${category} Task: ${taskId} — ${title}`,
@@ -209,6 +221,22 @@ export async function updateWebSeoTaskStatusAction(formData: FormData) {
       assignedToId: nextAssignedToId,
     },
   });
+
+  if (
+    nextAssignedToId &&
+    nextAssignedToId !== existing.assignedToId &&
+    nextAssignedToId !== actor.id
+  ) {
+    await sendNotification(db, {
+      channel: "IN_APP",
+      recipientUserId: nextAssignedToId,
+      eventType: "WEB_SEO_ASSIGNED",
+      title: `Website & SEO Task Assigned to You: ${taskId}`,
+      message: `${actor.name} assigned "${existing.title}" to you${nextDueDate ? ` (Due ${nextDueDate})` : ""}.`,
+      entityType: "WEB_SEO_TASK",
+      entityId: taskId,
+    });
+  }
 
   if (statusRaw !== existing.status) {
     await notifyWebSeoTeam(db, actor.id, {

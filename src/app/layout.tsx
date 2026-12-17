@@ -5,6 +5,7 @@ export const metadata: Metadata = {
   title: "Squeaky Kleaners Operations CRM",
   description:
     "Squeaky Kleaners Australia CRM — RBAC-protected leads pipeline, $100 deposit booking gate, cleaner dispatch, and cash reconciliation.",
+  manifest: "/manifest.json",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

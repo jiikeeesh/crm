@@ -99,8 +99,33 @@ export async function createLeadAction(formData: FormData) {
     details: { customerName, serviceType, leadSource, quotedAmount, leadOwnerId },
   });
 
+  // Notify assigned Lead Owner / Assisting Rep if someone else assigned them
+  if (leadOwnerId && leadOwnerId !== actor.id) {
+    await sendNotification(db, {
+      channel: "IN_APP",
+      recipientUserId: leadOwnerId,
+      eventType: "LEAD_ASSIGNED",
+      title: `New Lead Assigned: ${leadId} (${customerName})`,
+      message: `${actor.name} assigned ${leadId} — ${serviceType} in ${serviceArea} (${leadSource}) to you.`,
+      entityType: "LEAD",
+      entityId: leadId,
+    });
+  }
+  if (assistedById && assistedById !== actor.id && assistedById !== leadOwnerId) {
+    await sendNotification(db, {
+      channel: "IN_APP",
+      recipientUserId: assistedById,
+      eventType: "LEAD_ASSIGNED",
+      title: `Added as Assisting Rep: ${leadId} (${customerName})`,
+      message: `${actor.name} added you to assist on ${leadId} (${serviceType}).`,
+      entityType: "LEAD",
+      entityId: leadId,
+    });
+  }
+
   revalidatePath("/leads");
   revalidatePath("/dashboard");
+  revalidatePath("/notifications");
   redirect(`/leads/${leadId}`);
 }
 
@@ -182,7 +207,55 @@ export async function updateLeadAction(formData: FormData) {
     details: { fromStatus: existing.status, toStatus: nextStatus, leadSource: leadSourceInput || existing.leadSource, quotedAmount, leadOwnerId, convertedById, assistedById },
   });
 
+  // Notify when a lead is transferred to a new owner or a rep is assigned to assist/convert
+  const nextOwnerId = leadOwnerId || existing.leadOwnerId;
+  if (nextOwnerId && nextOwnerId !== existing.leadOwnerId && nextOwnerId !== actor.id) {
+    await sendNotification(db, {
+      channel: "IN_APP",
+      recipientUserId: nextOwnerId,
+      eventType: "LEAD_TRANSFERRED",
+      title: `Lead Transferred to You: ${leadId} (${existing.customerName})`,
+      message: `${actor.name} transferred ownership of ${leadId} (${existing.serviceType}, ${existing.serviceArea}) to you.`,
+      entityType: "LEAD",
+      entityId: leadId,
+    });
+  }
+  if (
+    assistedById &&
+    assistedById !== existing.assistedById &&
+    assistedById !== actor.id &&
+    assistedById !== nextOwnerId
+  ) {
+    await sendNotification(db, {
+      channel: "IN_APP",
+      recipientUserId: assistedById,
+      eventType: "LEAD_ASSIGNED",
+      title: `Assigned to Assist on Lead: ${leadId} (${existing.customerName})`,
+      message: `${actor.name} assigned you to assist on ${leadId} (${existing.serviceType}).`,
+      entityType: "LEAD",
+      entityId: leadId,
+    });
+  }
+  if (
+    convertedById &&
+    convertedById !== existing.convertedById &&
+    convertedById !== actor.id &&
+    convertedById !== nextOwnerId &&
+    convertedById !== assistedById
+  ) {
+    await sendNotification(db, {
+      channel: "IN_APP",
+      recipientUserId: convertedById,
+      eventType: "LEAD_ASSIGNED",
+      title: `Lead Conversion Attributed: ${leadId} (${existing.customerName})`,
+      message: `${actor.name} set you as Converted By on ${leadId}.`,
+      entityType: "LEAD",
+      entityId: leadId,
+    });
+  }
+
   revalidatePath(`/leads/${leadId}`);
+  revalidatePath("/notifications");
   revalidatePath("/leads");
   revalidatePath("/dashboard");
 }
