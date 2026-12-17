@@ -19,20 +19,30 @@ import { sendNotification } from "@/lib/notifications";
 import { buildTemporaryPasswordEmail } from "@/lib/titan-smtp";
 import type { GroupId } from "@/lib/rbac";
 
-type AssignableGroupId = Exclude<GroupId, "DEVELOPER">;
-
-const VALID_GROUPS: AssignableGroupId[] = [
+const ALL_GROUP_IDS: GroupId[] = [
+  "DEVELOPER",
   "OWNER",
   "MANAGER",
   "SALES_REP",
   "CLEANER",
+  "DESIGN",
 ];
 
-const ROLE_CODE_SEQUENCE: Record<AssignableGroupId, SequenceKey> = {
+const PUBLIC_GROUP_IDS: Exclude<GroupId, "DEVELOPER">[] = [
+  "OWNER",
+  "MANAGER",
+  "SALES_REP",
+  "CLEANER",
+  "DESIGN",
+];
+
+const ROLE_CODE_SEQUENCE: Record<GroupId, SequenceKey> = {
+  DEVELOPER: "CODE_DEVELOPER",
   OWNER: "CODE_OWNER",
   MANAGER: "CODE_MANAGER",
   SALES_REP: "CODE_SALES",
   CLEANER: "CODE_CLEANER",
+  DESIGN: "CODE_DESIGN",
 };
 
 interface CreateUserActionState {
@@ -65,14 +75,18 @@ export async function createUserAction(
     .trim()
     .toLowerCase();
   const commissionRate = Number(formData.get("commissionRate") || 0.1);
-  const groupId = String(formData.get("groupId") || "SALES_REP").trim() as AssignableGroupId;
+  const groupId = String(formData.get("groupId") || "SALES_REP").trim() as GroupId;
   const shiftRaw = String(formData.get("shift") || "ANY").trim().toUpperCase();
   const shift = shiftRaw === "AM" || shiftRaw === "PM" ? shiftRaw : "ANY";
+  const actorIsDeveloper = actor.groups.includes("DEVELOPER");
+  const allowedGroups: readonly GroupId[] = actorIsDeveloper
+    ? ALL_GROUP_IDS
+    : PUBLIC_GROUP_IDS;
 
   if (!name || !email) {
     return { error: "Name and email are required." };
   }
-  if (!VALID_GROUPS.includes(groupId)) {
+  if (!allowedGroups.includes(groupId)) {
     return { error: "Invalid role group." };
   }
 
@@ -315,10 +329,14 @@ export async function updateUserGroupsAction(formData: FormData) {
   const db = await getDb();
 
   const userId = String(formData.get("userId") || "").trim();
+  const actorIsDeveloper = actor.groups.includes("DEVELOPER");
+  const allowedGroups: readonly GroupId[] = actorIsDeveloper
+    ? ALL_GROUP_IDS
+    : PUBLIC_GROUP_IDS;
   const selected = formData
     .getAll("groups")
-    .map((g) => String(g) as AssignableGroupId)
-    .filter((g) => VALID_GROUPS.includes(g));
+    .map((g) => String(g) as GroupId)
+    .filter((g) => allowedGroups.includes(g));
 
   if (!userId || selected.length === 0) {
     throw new Error("A user must belong to at least one role group.");
@@ -370,10 +388,14 @@ export async function updateUserAction(formData: FormData) {
   const commissionRate = Number(formData.get("commissionRate") || 0);
   const shiftRaw = String(formData.get("shift") || "").trim().toUpperCase();
   const isActive = formData.get("isActive") === "on";
+  const actorIsDeveloper = actor.groups.includes("DEVELOPER");
+  const allowedGroups: readonly GroupId[] = actorIsDeveloper
+    ? ALL_GROUP_IDS
+    : PUBLIC_GROUP_IDS;
   const selectedGroups = formData
     .getAll("groups")
-    .map((g) => String(g) as AssignableGroupId)
-    .filter((g) => VALID_GROUPS.includes(g));
+    .map((g) => String(g) as GroupId)
+    .filter((g) => allowedGroups.includes(g));
 
   if (!userId || !name || !email) {
     throw new Error("User ID, name, and email are required.");

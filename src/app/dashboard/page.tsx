@@ -45,8 +45,8 @@ export default async function DashboardPage() {
   const canDirectDelete = hasPermission(user, "records:delete");
   const canRequestDeleteAll = hasPermission(user, "delete:request_all");
   const canResetPasswords = hasPermission(user, "users:reset_password");
-  const isOwner =
-    user.groups.includes("OWNER") || user.groups.includes("DEVELOPER");
+  const isDeveloper = user.groups.includes("DEVELOPER");
+  const isOwner = user.groups.includes("OWNER") || isDeveloper;
   const db = await getDb();
   await ensureSeeded(db);
 
@@ -105,7 +105,7 @@ export default async function DashboardPage() {
   }
   const resettableUsers = allUsers.filter((u) => {
     const roles = userRolesMap.get(u.id) || [];
-    if (roles.includes("DEVELOPER")) return false;
+    if (!isDeveloper && roles.includes("DEVELOPER")) return false;
     if (!isOwner && roles.includes("OWNER")) return false;
     return true;
   });

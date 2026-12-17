@@ -66,7 +66,7 @@ export default async function WebsitesSeoPage({
 }: {
   searchParams: Promise<{ status?: string; category?: string }>;
 }) {
-  const user = await requirePagePermission("dashboard:management");
+  const user = await requirePagePermission("websites_seo:manage");
   const canDelete = hasPermission(user, "records:delete");
   const sp = await searchParams;
   const statusFilter = sp.status || "ALL";
@@ -90,9 +90,9 @@ export default async function WebsitesSeoPage({
   ]);
 
   const userMap = new Map(allUsers.map((u) => [u.id, u.name]));
-  const managerUserIds = new Set(
+  const assignableUserIds = new Set(
     allUserGroups
-      .filter((ug) => ug.groupId === "MANAGER")
+      .filter((ug) => ug.groupId === "MANAGER" || ug.groupId === "DESIGN")
       .map((ug) => ug.userId)
   );
   const developerUserIds = new Set(
@@ -100,8 +100,9 @@ export default async function WebsitesSeoPage({
       .filter((ug) => ug.groupId === "DEVELOPER")
       .map((ug) => ug.userId)
   );
-  const managerUsers = allUsers.filter(
-    (u) => u.isActive && managerUserIds.has(u.id) && !developerUserIds.has(u.id)
+  const assignableUsers = allUsers.filter(
+    (u) =>
+      u.isActive && assignableUserIds.has(u.id) && !developerUserIds.has(u.id)
   );
   const commentsByTask = new Map<string, typeof allComments>();
   for (const c of allComments) {
@@ -253,7 +254,7 @@ export default async function WebsitesSeoPage({
 
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">
-                  Assign To (Manager Only)
+                  Assign To (Manager / Design)
                 </label>
                 <select
                   name="assignedToId"
@@ -261,7 +262,7 @@ export default async function WebsitesSeoPage({
                   className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white"
                 >
                   <option value="">Unassigned</option>
-                  {managerUsers.map((m) => (
+                  {assignableUsers.map((m) => (
                     <option key={m.id} value={m.id}>
                       {m.name} {m.staffCode ? `(${m.staffCode})` : ""}
                     </option>
@@ -490,13 +491,13 @@ export default async function WebsitesSeoPage({
                       <select
                         name="assignedToId"
                         defaultValue={task.assignedToId || ""}
-                        title="Assigned Manager"
+                        title="Assigned Person (Manager / Design)"
                         className="px-3 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
                       >
-                        <option value="">Manager: Unassigned</option>
-                        {managerUsers.map((m) => (
+                        <option value="">Assigned: Unassigned</option>
+                        {assignableUsers.map((m) => (
                           <option key={m.id} value={m.id}>
-                            Manager: {m.name}
+                            Assigned: {m.name}
                           </option>
                         ))}
                       </select>

@@ -15,7 +15,9 @@ export default async function ChangePasswordPage() {
         ? "/dashboard"
         : user.groups.includes("SALES_REP")
           ? "/leads"
-          : "/cleaner";
+          : user.groups.includes("DESIGN")
+            ? "/websites-seo"
+            : "/cleaner";
     redirect(target);
   }
 

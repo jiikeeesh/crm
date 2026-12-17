@@ -143,12 +143,24 @@ async function executeEntityDelete(
   )[0];
   if (!targetUser) throw new Error("User not found.");
 
-  // Hidden DEVELOPER role accounts cannot be deleted through the CRM
-  const targetUserGroups = await db
-    .select({ groupId: userGroups.groupId })
-    .from(userGroups)
-    .where(eq(userGroups.userId, entityId));
-  if (targetUserGroups.some((g) => g.groupId === "DEVELOPER")) {
+  // Hidden DEVELOPER role accounts cannot be deleted by non-developers
+  const [targetUserGroups, actorUserGroups] = await Promise.all([
+    db
+      .select({ groupId: userGroups.groupId })
+      .from(userGroups)
+      .where(eq(userGroups.userId, entityId)),
+    db
+      .select({ groupId: userGroups.groupId })
+      .from(userGroups)
+      .where(eq(userGroups.userId, actorId)),
+  ]);
+  const actorIsDeveloper = actorUserGroups.some(
+    (g) => g.groupId === "DEVELOPER"
+  );
+  if (
+    targetUserGroups.some((g) => g.groupId === "DEVELOPER") &&
+    !actorIsDeveloper
+  ) {
     throw new Error("User not found.");
   }
 

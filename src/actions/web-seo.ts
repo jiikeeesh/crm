@@ -18,13 +18,13 @@ const VALID_CATEGORIES = ["WEBSITE", "SEO", "BOTH"] as const;
 const VALID_PRIORITIES = ["LOW", "MEDIUM", "HIGH", "URGENT"] as const;
 const VALID_STATUSES = ["TODO", "IN_PROGRESS", "REVIEW", "COMPLETED"] as const;
 
-async function assertValidManagerAssignee(
+async function assertValidWebSeoAssignee(
   db: Awaited<ReturnType<typeof getDb>>,
   assignedToId: string | null
 ): Promise<string | null> {
   if (!assignedToId) return null;
 
-  const [targetUser, mgrMembership] = await Promise.all([
+  const [targetUser, eligibleMembership] = await Promise.all([
     db
       .select({ id: users.id, isActive: users.isActive })
       .from(users)
@@ -36,15 +36,19 @@ async function assertValidManagerAssignee(
       .where(
         and(
           eq(userGroups.userId, assignedToId),
-          eq(userGroups.groupId, "MANAGER")
+          inArray(userGroups.groupId, ["MANAGER", "DESIGN"])
         )
       )
       .limit(1),
   ]);
 
-  if (!targetUser[0] || !targetUser[0].isActive || mgrMembership.length === 0) {
+  if (
+    !targetUser[0] ||
+    !targetUser[0].isActive ||
+    eligibleMembership.length === 0
+  ) {
     throw new Error(
-      "Only active staff members with the MANAGER role can be assigned to Website & SEO tasks."
+      "Only active staff members with the MANAGER or DESIGN role can be assigned to Website & SEO tasks."
     );
   }
   return assignedToId;
@@ -63,7 +67,7 @@ async function notifyWebSeoTeam(
   const rows = await db
     .select({ userId: userGroups.userId })
     .from(userGroups)
-    .where(inArray(userGroups.groupId, ["DEVELOPER", "OWNER", "MANAGER"]));
+    .where(inArray(userGroups.groupId, ["DEVELOPER", "OWNER", "MANAGER", "DESIGN"]));
 
   const uniqueRecipientIds = Array.from(new Set(rows.map((r) => r.userId))).filter(
     (uid) => uid !== actorId
@@ -83,7 +87,7 @@ async function notifyWebSeoTeam(
 }
 
 export async function createWebSeoTaskAction(formData: FormData) {
-  const actor = await requirePermission("dashboard:management");
+  const actor = await requirePermission("websites_seo:manage");
   const db = await getDb();
 
   const title = String(formData.get("title") || "").trim();
@@ -98,7 +102,7 @@ export async function createWebSeoTaskAction(formData: FormData) {
     throw new Error("Task title and description (what needs to be done) are required.");
   }
 
-  const assignedToId = await assertValidManagerAssignee(db, assignedToIdRaw);
+  const assignedToId = await assertValidWebSeoAssignee(db, assignedToIdRaw);
 
   const category = (VALID_CATEGORIES as readonly string[]).includes(categoryRaw)
     ? categoryRaw
@@ -151,7 +155,7 @@ export async function createWebSeoTaskAction(formData: FormData) {
 }
 
 export async function updateWebSeoTaskStatusAction(formData: FormData) {
-  const actor = await requirePermission("dashboard:management");
+  const actor = await requirePermission("websites_seo:manage");
   const db = await getDb();
 
   const taskId = String(formData.get("taskId") || "").trim();
@@ -176,7 +180,7 @@ export async function updateWebSeoTaskStatusAction(formData: FormData) {
     dueDateRaw !== null ? String(dueDateRaw).trim() || null : existing.dueDate;
   const nextAssignedToId =
     assignedToIdRaw !== null
-      ? await assertValidManagerAssignee(
+      ? await assertValidWebSeoAssignee(
           db,
           String(assignedToIdRaw).trim() || null
         )
@@ -220,7 +224,7 @@ export async function updateWebSeoTaskStatusAction(formData: FormData) {
 }
 
 export async function addWebSeoCommentAction(formData: FormData) {
-  const actor = await requirePermission("dashboard:management");
+  const actor = await requirePermission("websites_seo:manage");
   const db = await getDb();
 
   const taskId = String(formData.get("taskId") || "").trim();

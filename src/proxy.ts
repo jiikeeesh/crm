@@ -41,8 +41,11 @@ export async function proxy(request: NextRequest) {
   const isOwner = groups.includes("OWNER") || isDeveloper;
   const isManager = groups.includes("MANAGER");
   const isSales = groups.includes("SALES_REP");
+  const isDesign = groups.includes("DESIGN");
   const isCleanerOnly =
-    groups.includes("CLEANER") && !isOwner && !isManager && !isSales;
+    groups.includes("CLEANER") && !isOwner && !isManager && !isSales && !isDesign;
+  const isDesignOnly =
+    isDesign && !isOwner && !isManager && !isSales && !groups.includes("CLEANER");
 
   // Cleaners can only access Cleaner Portal, Alerts, and their Photo APIs
   if (
@@ -53,6 +56,15 @@ export async function proxy(request: NextRequest) {
     !pathname.startsWith("/api/photos/")
   ) {
     return NextResponse.redirect(new URL("/cleaner", request.url));
+  }
+
+  // Design role can only access Websites & SEO and Alerts
+  if (
+    isDesignOnly &&
+    !pathname.startsWith("/websites-seo") &&
+    !pathname.startsWith("/notifications")
+  ) {
+    return NextResponse.redirect(new URL("/websites-seo", request.url));
   }
 
   if (pathname.startsWith("/admin") && !isOwner) {
@@ -67,7 +79,12 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
-  if (pathname.startsWith("/websites-seo") && !isOwner && !isManager) {
+  if (
+    pathname.startsWith("/websites-seo") &&
+    !isOwner &&
+    !isManager &&
+    !isDesign
+  ) {
     const url = new URL("/leads", request.url);
     url.searchParams.set("error", "websites_seo_restricted");
     return NextResponse.redirect(url);

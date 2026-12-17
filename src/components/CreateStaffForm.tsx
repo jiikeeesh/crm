@@ -4,7 +4,11 @@ import { useActionState, useState } from "react";
 import { createUserAction } from "@/actions/admin";
 import { Check, Copy, KeyRound } from "lucide-react";
 
-export function CreateStaffForm() {
+export function CreateStaffForm({
+  isDeveloper = false,
+}: {
+  isDeveloper?: boolean;
+}) {
   const [state, action, pending] = useActionState(createUserAction, undefined);
   const [copied, setCopied] = useState(false);
 
@@ -104,8 +108,12 @@ export function CreateStaffForm() {
           >
             <option value="SALES_REP">SALES_REP (SLS-XXX)</option>
             <option value="CLEANER">CLEANER (CLN-XXX)</option>
+            <option value="DESIGN">DESIGN (DSN-XXX)</option>
             <option value="MANAGER">MANAGER (MGR-XXX)</option>
             <option value="OWNER">OWNER (OWN-XXX)</option>
+            {isDeveloper && (
+              <option value="DEVELOPER">DEVELOPER (DEV-XXX — Hidden)</option>
+            )}
           </select>
           <select
             name="shift"

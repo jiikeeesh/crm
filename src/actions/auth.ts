@@ -93,7 +93,9 @@ export async function loginAction(
       ? "/dashboard"
       : groupIds.includes("SALES_REP")
         ? "/leads"
-        : "/cleaner";
+        : groupIds.includes("DESIGN")
+          ? "/websites-seo"
+          : "/cleaner";
 
   const isSafeInternalPath =
     nextPath.startsWith("/") &&
@@ -179,7 +181,9 @@ export async function changeOwnPasswordAction(
       ? "/dashboard"
       : actor.groups.includes("SALES_REP")
         ? "/leads"
-        : "/cleaner";
+        : actor.groups.includes("DESIGN")
+          ? "/websites-seo"
+          : "/cleaner";
 
   redirect(defaultTarget);
 }

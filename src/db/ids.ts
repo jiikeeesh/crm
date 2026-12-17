@@ -4,10 +4,12 @@ import { sequences } from "./schema";
 
 export type SequenceKey =
   | "USER"
+  | "CODE_DEVELOPER"
   | "CODE_OWNER"
   | "CODE_MANAGER"
   | "CODE_SALES"
   | "CODE_CLEANER"
+  | "CODE_DESIGN"
   | "LEAD"
   | "ACTIVITY"
   | "CLEANER"
@@ -26,10 +28,12 @@ export type SequenceKey =
 
 const DEFAULTS: Record<SequenceKey, { prefix: string; padLength: number }> = {
   USER: { prefix: "USR-", padLength: 3 },
+  CODE_DEVELOPER: { prefix: "DEV-", padLength: 3 },
   CODE_OWNER: { prefix: "OWN-", padLength: 3 },
   CODE_MANAGER: { prefix: "MGR-", padLength: 3 },
   CODE_SALES: { prefix: "SLS-", padLength: 3 },
   CODE_CLEANER: { prefix: "CLN-", padLength: 3 },
+  CODE_DESIGN: { prefix: "DSN-", padLength: 3 },
   LEAD: { prefix: "SK-L", padLength: 3 },
   ACTIVITY: { prefix: "ACT-", padLength: 4 },
   CLEANER: { prefix: "CLN-", padLength: 3 },

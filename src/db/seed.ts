@@ -58,6 +58,12 @@ export async function ensureSeeded(db: Database): Promise<void> {
       description:
         "Cleaner Portal access: receive job offers from Owner/Manager and Accept or Decline jobs",
     },
+    {
+      id: "DESIGN",
+      name: "Design",
+      description:
+        "Websites & SEO access: manage Website & SEO tasks, due dates, and follow-up comments",
+    },
   ];
 
   for (const g of groupDefs) {
@@ -124,10 +130,12 @@ export async function ensureSeeded(db: Database): Promise<void> {
   // 5. Initialize ID Sequences cleanly starting at 1
   const seqRows = [
     { key: "USER", prefix: "USR-", padLength: 3, nextValue: 1 },
+    { key: "CODE_DEVELOPER", prefix: "DEV-", padLength: 3, nextValue: 2 },
     { key: "CODE_OWNER", prefix: "OWN-", padLength: 3, nextValue: 1 },
     { key: "CODE_MANAGER", prefix: "MGR-", padLength: 3, nextValue: 1 },
     { key: "CODE_SALES", prefix: "SLS-", padLength: 3, nextValue: 1 },
     { key: "CODE_CLEANER", prefix: "CLN-", padLength: 3, nextValue: 1 },
+    { key: "CODE_DESIGN", prefix: "DSN-", padLength: 3, nextValue: 1 },
     { key: "CLEANER", prefix: "CLN-", padLength: 3, nextValue: 1 },
     { key: "LEAD", prefix: "SK-L", padLength: 3, nextValue: 1 },
     { key: "ACTIVITY", prefix: "ACT-", padLength: 4, nextValue: 1 },

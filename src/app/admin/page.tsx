@@ -114,11 +114,16 @@ export default async function AdminPage({
     userGroupMap.set(ug.userId, arr);
   }
 
-  // Hidden DEVELOPER role and accounts are invisible to everyone in the UI
-  const allGroups = rawGroups.filter((g) => g.id !== "DEVELOPER");
-  const allUsers = rawUsers.filter(
-    (u) => !(userGroupMap.get(u.id) || []).includes("DEVELOPER")
-  );
+  // Hidden DEVELOPER role and accounts are visible ONLY to other DEVELOPERs
+  const isDeveloper = user.groups.includes("DEVELOPER");
+  const allGroups = isDeveloper
+    ? rawGroups
+    : rawGroups.filter((g) => g.id !== "DEVELOPER");
+  const allUsers = isDeveloper
+    ? rawUsers
+    : rawUsers.filter(
+        (u) => !(userGroupMap.get(u.id) || []).includes("DEVELOPER")
+      );
 
   const groupPermMap = new Map<string, string[]>();
   for (const gp of allGroupPerms) {
@@ -204,7 +209,7 @@ export default async function AdminPage({
                 <UserPlus className="w-4 h-4 text-[#046bd2]" />
                 Add New Staff Login (auto-generates code &amp; random first-login password)
               </summary>
-              <CreateStaffForm />
+              <CreateStaffForm isDeveloper={isDeveloper} />
             </details>
 
             <div className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">

@@ -74,7 +74,7 @@ const NAV_ITEMS: NavItem[] = [
     label: "Websites & SEO",
     shortLabel: "Web & SEO",
     icon: Globe,
-    permission: "dashboard:management",
+    permission: "websites_seo:manage",
     mobileSecondary: true,
   },
   {
