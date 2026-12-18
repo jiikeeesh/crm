@@ -110,11 +110,19 @@ function buildMimeMessage(params: {
 export async function sendTitanEmail(
   input: TitanEmailInput
 ): Promise<TitanEmailResult> {
-  const host = (process.env.TITAN_SMTP_HOST || "smtp.titan.email").trim();
-  const port = Number(process.env.TITAN_SMTP_PORT || 465);
   const useNoReply =
     input.senderProfile === "NOREPLY" &&
     Boolean(process.env.TITAN_NOREPLY_USER && process.env.TITAN_NOREPLY_PASS);
+  const host = (
+    useNoReply
+      ? process.env.TITAN_NOREPLY_HOST || "smtp.hostinger.com"
+      : process.env.TITAN_SMTP_HOST || "smtp.titan.email"
+  ).trim();
+  const port = Number(
+    useNoReply
+      ? process.env.TITAN_NOREPLY_PORT || 465
+      : process.env.TITAN_SMTP_PORT || 465
+  );
   const user = (
     useNoReply
       ? process.env.TITAN_NOREPLY_USER || ""
