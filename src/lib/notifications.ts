@@ -227,19 +227,23 @@ export async function notifyManagersAndOwners(
     html?: string;
     entityType?: string;
     entityId?: string;
+    excludeUserId?: string;
   }
 ): Promise<void> {
+  const { excludeUserId, ...notifParams } = params;
   const rows = await db
     .select({ userId: userGroups.userId })
     .from(userGroups)
     .where(inArray(userGroups.groupId, ["OWNER", "MANAGER"]));
 
-  const uniqueUserIds = Array.from(new Set(rows.map((r) => r.userId)));
+  const uniqueUserIds = Array.from(new Set(rows.map((r) => r.userId))).filter(
+    (uid) => uid !== excludeUserId
+  );
   for (const uid of uniqueUserIds) {
     await sendNotification(db, {
       channel: "IN_APP",
       recipientUserId: uid,
-      ...params,
+      ...notifParams,
     });
   }
 }

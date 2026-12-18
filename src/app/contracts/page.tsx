@@ -1,7 +1,7 @@
-import { desc } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { ensureSeeded } from "@/db/seed";
-import { contracts, users } from "@/db/schema";
+import { contracts, userGroups, users } from "@/db/schema";
 import { requirePagePermission } from "@/lib/auth";
 import { hasPermission } from "@/lib/rbac";
 import { getAppBaseUrl } from "@/lib/app-url";
@@ -36,7 +36,7 @@ export default async function ContractsPage() {
   const db = await getDb();
   await ensureSeeded(db);
 
-  const [allContracts, allUsers, baseUrl] = await Promise.all([
+  const [allContracts, allUsers, devGroups, baseUrl] = await Promise.all([
     db.select().from(contracts).orderBy(desc(contracts.createdAt)),
     db
       .select({
@@ -45,13 +45,22 @@ export default async function ContractsPage() {
         staffCode: users.staffCode,
       })
       .from(users),
+    db
+      .select({ userId: userGroups.userId })
+      .from(userGroups)
+      .where(eq(userGroups.groupId, "DEVELOPER")),
     getAppBaseUrl(),
   ]);
 
+  const devUserIds = new Set(devGroups.map((g) => g.userId));
   const userMap = new Map(
     allUsers.map((u) => [
       u.id,
-      u.staffCode ? `${u.name} (${u.staffCode})` : u.name,
+      devUserIds.has(u.id)
+        ? "Management"
+        : u.staffCode
+          ? `${u.name} (${u.staffCode})`
+          : u.name,
     ])
   );
 

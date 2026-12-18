@@ -153,14 +153,17 @@ export async function sendContractAction(
     details: { recipientName, recipientEmail, roleTitle, payType, payRate, startDate },
   });
 
-  // Sync notification to Managers & Owners when a contract is sent
-  await notifyManagersAndOwners(db, {
-    eventType: "CONTRACT_SENT",
-    title: `Contract Sent: ${contractId}`,
-    message: `${actor.name} sent a ${roleTitle} agreement to ${recipientEmail}.`,
-    entityType: "CONTRACT",
-    entityId: contractId,
-  });
+  // Sync notification to Managers & Owners when a non-developer sends a contract
+  if (!actor.groups.includes("DEVELOPER")) {
+    await notifyManagersAndOwners(db, {
+      eventType: "CONTRACT_SENT",
+      title: `Contract Sent: ${contractId}`,
+      message: `${actor.name} sent a ${roleTitle} agreement to ${recipientEmail}.`,
+      entityType: "CONTRACT",
+      entityId: contractId,
+      excludeUserId: actor.id,
+    });
+  }
 
   revalidatePath("/contracts");
   revalidatePath("/sales");
@@ -610,7 +613,11 @@ export async function importContractToStaffAction(
   });
 
   // Notify original sender (e.g. Sales Rep) when their contract is imported to Staff
-  if (contract.sentById && contract.sentById !== actor.id) {
+  if (
+    contract.sentById &&
+    contract.sentById !== actor.id &&
+    !actor.groups.includes("DEVELOPER")
+  ) {
     await sendNotification(db, {
       channel: "IN_APP",
       recipientUserId: contract.sentById,

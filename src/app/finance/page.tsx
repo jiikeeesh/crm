@@ -1,8 +1,16 @@
 import Link from "next/link";
-import { desc } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { ensureSeeded } from "@/db/seed";
-import { auditLogs, cleaners, jobs, leads, payments, users } from "@/db/schema";
+import {
+  auditLogs,
+  cleaners,
+  jobs,
+  leads,
+  payments,
+  userGroups,
+  users,
+} from "@/db/schema";
 import { requirePagePermission } from "@/lib/auth";
 import { hasPermission } from "@/lib/rbac";
 import { AppShell } from "@/components/AppShell";
@@ -33,17 +41,35 @@ export default async function FinancePage() {
   const db = await getDb();
   await ensureSeeded(db);
 
-  const [allPayments, allJobs, allLeads, allCleaners, allUsers, recentAudits] =
-    await Promise.all([
-      db.select().from(payments).orderBy(desc(payments.recordedAt)),
-      db.select().from(jobs).orderBy(desc(jobs.updatedAt)),
-      db.select().from(leads),
-      db.select().from(cleaners),
-      db.select().from(users),
-      db.select().from(auditLogs).orderBy(desc(auditLogs.createdAt)).limit(25),
-    ]);
+  const [
+    allPayments,
+    allJobs,
+    allLeads,
+    allCleaners,
+    allUsers,
+    devGroups,
+    rawAudits,
+  ] = await Promise.all([
+    db.select().from(payments).orderBy(desc(payments.recordedAt)),
+    db.select().from(jobs).orderBy(desc(jobs.updatedAt)),
+    db.select().from(leads),
+    db.select().from(cleaners),
+    db.select().from(users),
+    db
+      .select({ userId: userGroups.userId })
+      .from(userGroups)
+      .where(eq(userGroups.groupId, "DEVELOPER")),
+    db.select().from(auditLogs).orderBy(desc(auditLogs.createdAt)).limit(40),
+  ]);
 
-  const userMap = new Map(allUsers.map((u) => [u.id, u.name]));
+  const devUserIds = new Set(devGroups.map((g) => g.userId));
+  const recentAudits = rawAudits
+    .filter((a) => !devUserIds.has(a.actorId))
+    .slice(0, 25);
+
+  const userMap = new Map(
+    allUsers.map((u) => [u.id, devUserIds.has(u.id) ? "Management" : u.name])
+  );
   const leadMap = new Map(allLeads.map((l) => [l.id, l]));
   const cleanerMap = new Map(allCleaners.map((c) => [c.id, c]));
   const jobMap = new Map(allJobs.map((j) => [j.id, j]));
