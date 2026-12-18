@@ -414,15 +414,11 @@ export function validateContractForm(v: ContractFormValues): ContractFieldErrors
   if (v.phone.replace(/\D/g, "").length < 8) e.phone = "Enter a valid phone number.";
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email)) e.email = "Enter a valid email address.";
 
-  if (v.emergencyName.length < 2) e.emergencyName = "Emergency contact name is required.";
-  if (v.emergencyRelationship.length < 2)
-    e.emergencyRelationship = "Relationship is required.";
-  if (v.emergencyPhone.replace(/\D/g, "").length < 8)
+  if (v.emergencyPhone && v.emergencyPhone.replace(/\D/g, "").length < 8)
     e.emergencyPhone = "Enter a valid emergency phone number.";
 
-  if (v.bankAccountName.length < 2) e.bankAccountName = "Account name is required.";
-  if (!/^\d{6}$/.test(v.bankBsb)) e.bankBsb = "BSB must be 6 digits.";
-  if (!/^\d{5,9}$/.test(v.bankAccountNumber))
+  if (v.bankBsb && !/^\d{6}$/.test(v.bankBsb)) e.bankBsb = "BSB must be 6 digits.";
+  if (v.bankAccountNumber && !/^\d{5,9}$/.test(v.bankAccountNumber))
     e.bankAccountNumber = "Account number must be 5\u20139 digits.";
 
   if (!/^\d{4}-\d{2}-\d{2}$/.test(v.startDate)) e.startDate = "Start date is required.";

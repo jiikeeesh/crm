@@ -324,14 +324,23 @@ export async function buildContractPdf(
 
   // ---- Contractor supporting details ------------------------------------
   heading("CONTRACTOR SUPPORTING DETAILS");
+  const emergencySummary =
+    input.form.emergencyName || input.form.emergencyPhone
+      ? [
+          input.form.emergencyName,
+          input.form.emergencyRelationship
+            ? `(${input.form.emergencyRelationship})`
+            : "",
+          input.form.emergencyPhone ? `\u2014 ${input.form.emergencyPhone}` : "",
+        ]
+          .filter(Boolean)
+          .join(" ")
+      : "Not provided at signing";
   kvRows([
-    [
-      "Emergency Contact",
-      `${input.form.emergencyName} (${input.form.emergencyRelationship}) \u2014 ${input.form.emergencyPhone}`,
-    ],
-    ["Bank Account Name", input.form.bankAccountName],
-    ["BSB", input.form.bankBsb],
-    ["Account Number", input.form.bankAccountNumber],
+    ["Emergency Contact", emergencySummary],
+    ["Bank Account Name", input.form.bankAccountName || "Not provided at signing"],
+    ["BSB", input.form.bankBsb || "Not provided at signing"],
+    ["Account Number", input.form.bankAccountNumber || "Not provided at signing"],
     [
       "Public Liability Insurance",
       input.form.insuranceProvider

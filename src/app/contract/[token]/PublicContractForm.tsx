@@ -272,16 +272,15 @@ export function PublicContractForm({
       {/* Emergency Contact */}
       <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-4">
         <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wide">
-          2. Emergency Contact
+          2. Emergency Contact <span className="text-slate-400 font-normal normal-case">(optional)</span>
         </h3>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Contact Name *
+              Contact Name (optional)
             </label>
             <input
               name="emergencyName"
-              required
               placeholder="Full name"
               className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white"
             />
@@ -291,11 +290,10 @@ export function PublicContractForm({
           </div>
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Relationship *
+              Relationship (optional)
             </label>
             <input
               name="emergencyRelationship"
-              required
               placeholder="e.g. Spouse, Parent, Friend"
               className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white"
             />
@@ -307,12 +305,11 @@ export function PublicContractForm({
           </div>
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Emergency Phone *
+              Emergency Phone (optional)
             </label>
             <input
               name="emergencyPhone"
               type="tel"
-              required
               placeholder="04XX XXX XXX"
               className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white"
             />
@@ -326,16 +323,16 @@ export function PublicContractForm({
       {/* Bank & Insurance Details */}
       <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-4">
         <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wide">
-          3. Bank Details (For Fortnightly Invoice Payments) &amp; Insurance
+          3. Bank Details (For Fortnightly Invoice Payments) &amp; Insurance{" "}
+          <span className="text-slate-400 font-normal normal-case">(optional)</span>
         </h3>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Bank Account Name *
+              Bank Account Name (optional)
             </label>
             <input
               name="bankAccountName"
-              required
               placeholder="Account holder name"
               className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white"
             />
@@ -345,11 +342,10 @@ export function PublicContractForm({
           </div>
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">
-              BSB (6 Digits) *
+              BSB (6 Digits, optional)
             </label>
             <input
               name="bankBsb"
-              required
               inputMode="numeric"
               placeholder="e.g. 062-000"
               className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-xl bg-white"
@@ -360,11 +356,10 @@ export function PublicContractForm({
           </div>
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Account Number *
+              Account Number (optional)
             </label>
             <input
               name="bankAccountNumber"
-              required
               inputMode="numeric"
               placeholder="5–9 digits"
               className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-xl bg-white"

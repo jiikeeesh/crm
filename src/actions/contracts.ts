@@ -504,8 +504,12 @@ export async function importContractToStaffAction(
       `Imported from Contract ${contract.id}`,
       `ABN: ${parsed.abn}`,
       `Address: ${parsed.address}`,
-      `Emergency: ${parsed.emergencyName} (${parsed.emergencyRelationship}) ${parsed.emergencyPhone}`,
-      `Bank: ${parsed.bankAccountName} | BSB ${parsed.bankBsb} | Acc ${parsed.bankAccountNumber}`,
+      parsed.emergencyName || parsed.emergencyPhone
+        ? `Emergency: ${parsed.emergencyName || ""} ${parsed.emergencyRelationship ? `(${parsed.emergencyRelationship})` : ""} ${parsed.emergencyPhone || ""}`.replace(/\s+/g, " ").trim()
+        : null,
+      parsed.bankAccountName || parsed.bankBsb || parsed.bankAccountNumber
+        ? `Bank: ${parsed.bankAccountName || "—"} | BSB ${parsed.bankBsb || "—"} | Acc ${parsed.bankAccountNumber || "—"}`
+        : null,
       parsed.gstRegistered ? "GST Registered: Yes" : "GST Registered: No",
       parsed.insuranceProvider
         ? `Insurance: ${parsed.insuranceProvider} ${parsed.insurancePolicyNumber || ""}`.trim()
