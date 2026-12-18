@@ -350,27 +350,36 @@ export async function sendTitanEmail(
 
 const CRM_LOGO_URL = "https://squeakycrm.com/logo.png";
 
-function wrapBrandedHtml(title: string, badge: string, bodyHtml: string): string {
+function wrapBrandedHtml(
+  title: string,
+  badge: string,
+  bodyHtml: string,
+  options?: { isNoReply?: boolean }
+): string {
+  const footerLine = options?.isNoReply
+    ? `This is an automated no-reply email. Need help? Contact <a href="mailto:sales@squeakykleaners.com.au" style="color:#0a6c7a;text-decoration:none;font-weight:600;">sales@squeakykleaners.com.au</a>.`
+    : `Need help or want to reschedule? Contact <a href="mailto:sales@squeakykleaners.com.au" style="color:#0a6c7a;text-decoration:none;font-weight:600;">sales@squeakykleaners.com.au</a>.`;
+
   return `<!DOCTYPE html>
 <html>
-<body style="margin:0;padding:0;background:#F4F7FB;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#0F1F38;">
+<body style="margin:0;padding:0;background:#f3f8f8;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#07222b;">
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="padding:24px 12px;">
     <tr>
       <td align="center">
-        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:580px;background:#FFFFFF;border-radius:14px;overflow:hidden;border:1px solid #E2E8F0;">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:580px;background:#FFFFFF;border-radius:14px;overflow:hidden;border:1px solid #cde0e3;">
           <tr>
-            <td style="height:4px;line-height:4px;font-size:4px;background-color:#2563eb;">&nbsp;</td>
+            <td style="height:4px;line-height:4px;font-size:4px;background-color:#f5b841;">&nbsp;</td>
           </tr>
           <tr>
-            <td style="background:#0F172A;padding:20px 28px;">
+            <td style="background:#07222b;padding:20px 28px;">
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
                 <tr>
                   <td width="56" valign="middle" style="padding-right:12px;">
                     <img src="${CRM_LOGO_URL}" alt="Squeaky Kleaners" width="48" height="48" style="display:block;width:48px;height:48px;border:0;outline:none;border-radius:10px;" />
                   </td>
                   <td valign="middle">
-                    <div style="font-size:18px;font-weight:800;color:#FFFFFF;letter-spacing:-0.02em;line-height:1.2;">Squeaky Kleaners</div>
-                    <div style="font-size:12px;color:#93C5FD;margin-top:3px;">${escapeHtml(badge)}</div>
+                    <div style="font-size:18px;font-weight:800;color:#f5b841;letter-spacing:-0.02em;line-height:1.2;">Squeaky Kleaners</div>
+                    <div style="font-size:12px;color:#9ed6e0;margin-top:3px;">${escapeHtml(badge)}</div>
                   </td>
                 </tr>
               </table>
@@ -378,14 +387,14 @@ function wrapBrandedHtml(title: string, badge: string, bodyHtml: string): string
           </tr>
           <tr>
             <td style="padding:28px;">
-              <h1 style="margin:0 0 14px;font-size:20px;color:#0F1F38;">${escapeHtml(title)}</h1>
+              <h1 style="margin:0 0 14px;font-size:20px;color:#07222b;">${escapeHtml(title)}</h1>
               ${bodyHtml}
             </td>
           </tr>
           <tr>
-            <td style="background:#F8FAFC;padding:16px 28px;border-top:1px solid #E2E8F0;font-size:12px;color:#64748B;">
-              Need help or want to reschedule? Simply reply to this email at <a href="mailto:sales@squeakykleaners.com.au" style="color:#046BD2;text-decoration:none;">sales@squeakykleaners.com.au</a>.<br/>
-              Squeaky Kleaners &bull; Greater Sydney, Australia
+            <td style="background:#f3f8f8;padding:16px 28px;border-top:1px solid #d9e7e9;font-size:12px;color:#475569;line-height:1.6;">
+              ${footerLine}<br/>
+              <span style="color:#64748b;">Squeaky Kleaners &bull; Greater Sydney, Australia</span>
             </td>
           </tr>
         </table>
@@ -560,7 +569,7 @@ export function buildTemporaryPasswordEmail(params: {
     ``,
     `FIRST-LOGIN REQUIREMENT: For security, you must change this temporary password immediately after signing in. Do not share your login credentials with anyone.`,
     ``,
-    `Having trouble signing in? Reply to this email or contact sales@squeakykleaners.com.au.`,
+    `This is an automated no-reply email. Having trouble signing in? Contact sales@squeakykleaners.com.au.`,
     `Squeaky Kleaners • Greater Sydney, Australia`,
   ]
     .filter(Boolean)
@@ -590,17 +599,18 @@ export function buildTemporaryPasswordEmail(params: {
 
   if (params.staffCode) {
     credentialRows.push(`<tr>
-      <td style="padding:11px 16px;font-size:13px;color:#64748b;border-bottom:1px solid #e2e8f0;">Staff Code</td>
-      <td style="padding:11px 16px;text-align:right;border-bottom:1px solid #e2e8f0;">
-        <span style="display:inline-block;padding:3px 10px;background:#dbeafe;border:1px solid #bfdbfe;border-radius:999px;font-family:${monoFont};font-size:12px;font-weight:700;color:#1d4ed8;">${escapeHtml(params.staffCode)}</span>
+      <td style="padding:11px 16px;font-size:13px;color:#64748b;border-bottom:1px solid #d9e7e9;">Staff Code</td>
+      <td style="padding:11px 16px;text-align:right;border-bottom:1px solid #d9e7e9;">
+        <span style="display:inline-block;padding:3px 10px;background:#e9f6f8;border:1px solid #9ed6e0;border-radius:999px;font-family:${monoFont};font-size:12px;font-weight:700;color:#0a6c7a;user-select:all;-webkit-user-select:all;">${escapeHtml(params.staffCode)}</span>
       </td>
     </tr>`);
   }
 
   credentialRows.push(`<tr>
-    <td style="padding:12px 16px;font-size:13px;color:#64748b;">Temporary Password</td>
+    <td style="padding:12px 16px;font-size:13px;color:#64748b;vertical-align:top;">Temporary Password</td>
     <td style="padding:12px 16px;text-align:right;">
-      <span style="display:inline-block;padding:5px 12px;background:#ffffff;border:1px solid #cbd5e1;border-radius:8px;font-family:${monoFont};font-size:14px;font-weight:700;color:#0f172a;letter-spacing:0.03em;">${escapeHtml(params.temporaryPassword)}</span>
+      <span style="display:inline-block;padding:6px 14px;background:#ffffff;border:1.5px solid #0a6c7a;border-radius:8px;font-family:${monoFont};font-size:15px;font-weight:700;color:#07222b;letter-spacing:0.04em;user-select:all;-webkit-user-select:all;cursor:text;">${escapeHtml(params.temporaryPassword)}</span>
+      <div style="font-size:11px;color:#0a6c7a;margin-top:5px;font-weight:600;">Tap or click password to select &amp; copy</div>
     </td>
   </tr>`);
 
@@ -615,35 +625,35 @@ export function buildTemporaryPasswordEmail(params: {
   <meta name="viewport" content="width=device-width,initial-scale=1.0" />
   <title>${escapeHtml(subject)}</title>
 </head>
-<body style="margin:0;padding:0;background-color:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0f172a;-webkit-font-smoothing:antialiased;">
+<body style="margin:0;padding:0;background-color:#f3f8f8;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#07222b;-webkit-font-smoothing:antialiased;">
   <!-- Hidden Inbox Preheader -->
-  <div style="display:none;max-height:0;overflow:hidden;opacity:0;font-size:1px;line-height:1px;color:#f1f5f9;">
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;font-size:1px;line-height:1px;color:#f3f8f8;">
     ${escapeHtml(preheaderText)}&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;
   </div>
 
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#f1f5f9;padding:28px 12px;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#f3f8f8;padding:28px 12px;">
     <tr>
       <td align="center">
-        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:580px;background-color:#ffffff;border:1px solid #e2e8f0;border-radius:14px;overflow:hidden;">
-          <!-- 4px Blue Top Accent Bar -->
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:580px;background-color:#ffffff;border:1px solid #cde0e3;border-radius:14px;overflow:hidden;">
+          <!-- 4px Kangaroo Gold Top Accent Bar -->
           <tr>
-            <td style="height:4px;line-height:4px;font-size:4px;background-color:#2563eb;">&nbsp;</td>
+            <td style="height:4px;line-height:4px;font-size:4px;background-color:#f5b841;">&nbsp;</td>
           </tr>
 
-          <!-- Dark Navy Header -->
+          <!-- Deep Midnight Teal Header (Matches Logo & CRM Sidebar) -->
           <tr>
-            <td style="background-color:#0f172a;padding:20px 28px;">
+            <td style="background-color:#07222b;padding:20px 28px;">
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
                 <tr>
                   <td width="56" valign="middle" style="padding-right:12px;">
                     <img src="${CRM_LOGO_URL}" alt="Squeaky Kleaners" width="48" height="48" style="display:block;width:48px;height:48px;border:0;outline:none;border-radius:10px;" />
                   </td>
                   <td align="left" valign="middle">
-                    <div style="font-size:19px;font-weight:800;color:#ffffff;letter-spacing:-0.02em;line-height:1.2;">Squeaky Kleaners</div>
-                    <div style="font-size:12px;color:#93c5fd;margin-top:4px;font-weight:500;">Staff Account Security</div>
+                    <div style="font-size:19px;font-weight:800;color:#f5b841;letter-spacing:-0.02em;line-height:1.2;">Squeaky Kleaners</div>
+                    <div style="font-size:12px;color:#9ed6e0;margin-top:4px;font-weight:500;">Staff Account Security</div>
                   </td>
                   <td align="right" valign="middle">
-                    <span style="display:inline-block;padding:4px 11px;background-color:#1e293b;border:1px solid #334155;border-radius:999px;font-size:11px;font-weight:600;color:#e2e8f0;letter-spacing:0.02em;">CRM Portal</span>
+                    <span style="display:inline-block;padding:4px 11px;background-color:#0e3642;border:1px solid #1a5263;border-radius:999px;font-size:11px;font-weight:600;color:#f5b841;letter-spacing:0.02em;">CRM Portal</span>
                   </td>
                 </tr>
               </table>
@@ -653,32 +663,32 @@ export function buildTemporaryPasswordEmail(params: {
           <!-- Main Body -->
           <tr>
             <td style="padding:28px;">
-              <h1 style="margin:0 0 12px;font-size:21px;font-weight:800;color:#0f172a;letter-spacing:-0.02em;line-height:1.3;">${escapeHtml(heading)}</h1>
+              <h1 style="margin:0 0 12px;font-size:21px;font-weight:800;color:#07222b;letter-spacing:-0.02em;line-height:1.3;">${escapeHtml(heading)}</h1>
 
               <p style="margin:0 0 12px;font-size:14px;line-height:1.6;color:#334155;">
-                Hi <strong style="color:#0f172a;">${escapeHtml(params.name)}</strong>,
+                Hi <strong style="color:#07222b;">${escapeHtml(params.name)}</strong>,
               </p>
 
               <p style="margin:0 0 20px;font-size:14px;line-height:1.6;color:#334155;">
                 ${
                   isReset
-                    ? `Your Squeaky Kleaners CRM password has been reset${params.resetByName ? ` by <strong style="color:#0f172a;">${escapeHtml(params.resetByName)}</strong>` : ""}. Use the temporary credentials below to sign back in:`
+                    ? `Your Squeaky Kleaners CRM password has been reset${params.resetByName ? ` by <strong style="color:#07222b;">${escapeHtml(params.resetByName)}</strong>` : ""}. Use the temporary credentials below to sign back in:`
                     : `Your Squeaky Kleaners CRM staff account is ready. Use the temporary credentials below to sign in to the portal:`
                 }
               </p>
 
               <!-- Credentials Box -->
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;border-collapse:separate;margin-bottom:22px;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#f3f8f8;border:1px solid #cde0e3;border-radius:12px;border-collapse:separate;margin-bottom:22px;">
                 ${credentialRows.join("\n")}
               </table>
 
-              <!-- Primary CTA Button -->
+              <!-- Primary CTA Button (Logo Australian Teal) -->
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-bottom:14px;">
                 <tr>
                   <td align="center">
                     <table role="presentation" cellspacing="0" cellpadding="0" border="0">
                       <tr>
-                        <td align="center" bgcolor="#2563eb" style="border-radius:10px;background-color:#2563eb;">
+                        <td align="center" bgcolor="#0a6c7a" style="border-radius:10px;background-color:#0a6c7a;">
                           <a href="${crmLoginUrl}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:13px 28px;font-size:14px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:10px;">
                             Sign In to Squeaky CRM &rarr;
                           </a>
@@ -692,11 +702,11 @@ export function buildTemporaryPasswordEmail(params: {
               <!-- Fallback Text Link -->
               <p style="margin:0 0 22px;font-size:12px;line-height:1.5;color:#64748b;text-align:center;">
                 Or copy this link into your browser:
-                <a href="${crmLoginUrl}" target="_blank" rel="noopener noreferrer" style="color:#2563eb;text-decoration:underline;word-break:break-all;">${crmLoginUrl}</a>
+                <a href="${crmLoginUrl}" target="_blank" rel="noopener noreferrer" style="color:#0a6c7a;text-decoration:underline;word-break:break-all;">${crmLoginUrl}</a>
               </p>
 
               <!-- Security Warning Banner -->
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#fffbeb;border:1px solid #fde68a;border-left:4px solid #d97706;border-radius:8px;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#fffbeb;border:1px solid #fde68a;border-left:4px solid #f5b841;border-radius:8px;">
                 <tr>
                   <td style="padding:12px 14px;font-size:13px;line-height:1.55;color:#92400e;">
                     <strong style="color:#78350f;">First-Login Requirement:</strong> For your security, you must change this temporary password immediately after signing in. Please keep your credentials private and do not share them with anyone.
@@ -706,14 +716,14 @@ export function buildTemporaryPasswordEmail(params: {
             </td>
           </tr>
 
-          <!-- Staff Footer -->
+          <!-- No-Reply Staff Footer -->
           <tr>
-            <td style="background-color:#f8fafc;padding:18px 28px;border-top:1px solid #e2e8f0;font-size:12px;line-height:1.6;color:#64748b;">
+            <td style="background-color:#f3f8f8;padding:18px 28px;border-top:1px solid #d9e7e9;font-size:12px;line-height:1.6;color:#475569;">
               <div>
-                Having trouble signing in? Reply to this email or contact
-                <a href="mailto:sales@squeakykleaners.com.au" style="color:#2563eb;text-decoration:none;font-weight:600;">sales@squeakykleaners.com.au</a>.
+                This is an automated no-reply email. Having trouble signing in? Contact
+                <a href="mailto:sales@squeakykleaners.com.au" style="color:#0a6c7a;text-decoration:none;font-weight:600;">sales@squeakykleaners.com.au</a>.
               </div>
-              <div style="margin-top:6px;color:#94a3b8;">
+              <div style="margin-top:6px;color:#64748b;">
                 Squeaky Kleaners &bull; Greater Sydney, Australia
               </div>
             </td>
@@ -865,7 +875,7 @@ export function buildContractRequestEmail(params: {
     `2. Fill in your Full Legal Name, ABN, address, phone, and email.`,
     `3. Sign digitally and submit.`,
     ``,
-    `This link is unique to you. Please do not share it. Questions? Reply to this email or contact sales@squeakykleaners.com.au.`,
+    `This link is unique to you. Please do not share it. This is an automated no-reply email — for questions, contact sales@squeakykleaners.com.au.`,
     ``,
     `Squeaky Kleaners Pty Ltd \u2022 Greater Sydney, Australia`,
   ]
@@ -891,7 +901,7 @@ export function buildContractRequestEmail(params: {
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-bottom:14px;">
       <tr><td align="center">
         <table role="presentation" cellspacing="0" cellpadding="0" border="0"><tr>
-          <td align="center" bgcolor="#2563eb" style="border-radius:10px;background-color:#2563eb;">
+          <td align="center" bgcolor="#0a6c7a" style="border-radius:10px;background-color:#0a6c7a;">
             <a href="${escapeHtml(params.contractUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:13px 28px;font-size:14px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:10px;">Open Contract Form &amp; Sign &rarr;</a>
           </td>
         </tr></table>
@@ -899,7 +909,7 @@ export function buildContractRequestEmail(params: {
     </table>
     <p style="margin:0 0 18px;font-size:12px;line-height:1.5;color:#64748b;text-align:center;">
       Or copy this link into your browser:<br/>
-      <a href="${escapeHtml(params.contractUrl)}" style="color:#2563eb;word-break:break-all;">${escapeHtml(params.contractUrl)}</a>
+      <a href="${escapeHtml(params.contractUrl)}" style="color:#0a6c7a;word-break:break-all;">${escapeHtml(params.contractUrl)}</a>
     </p>
     <p style="margin:0 0 6px;font-size:13px;font-weight:700;color:#0f172a;">What to do</p>
     <ol style="margin:0 0 16px;padding-left:18px;font-size:13px;line-height:1.7;color:#475569;">
@@ -915,7 +925,7 @@ export function buildContractRequestEmail(params: {
   return {
     subject,
     text,
-    html: wrapBrandedHtml("Your Contractor Agreement Is Ready", "Contract Signing", bodyHtml),
+    html: wrapBrandedHtml("Your Contractor Agreement Is Ready", "Contract Signing", bodyHtml, { isNoReply: true }),
   };
 }
 
@@ -957,7 +967,7 @@ export function buildContractSignedEmail(params: {
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-bottom:14px;">
       <tr><td align="center">
         <table role="presentation" cellspacing="0" cellpadding="0" border="0"><tr>
-          <td align="center" bgcolor="#2563eb" style="border-radius:10px;background-color:#2563eb;">
+          <td align="center" bgcolor="#0a6c7a" style="border-radius:10px;background-color:#0a6c7a;">
             <a href="${escapeHtml(params.contractUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:13px 28px;font-size:14px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:10px;">View Signed Contract Page &rarr;</a>
           </td>
         </tr></table>
@@ -965,7 +975,7 @@ export function buildContractSignedEmail(params: {
     </table>
     <p style="margin:0 0 14px;font-size:12px;line-height:1.5;color:#64748b;text-align:center;">
       Or copy this link into your browser:<br/>
-      <a href="${escapeHtml(params.contractUrl)}" style="color:#2563eb;word-break:break-all;">${escapeHtml(params.contractUrl)}</a>
+      <a href="${escapeHtml(params.contractUrl)}" style="color:#0a6c7a;word-break:break-all;">${escapeHtml(params.contractUrl)}</a>
     </p>
     <p style="margin:0;font-size:13px;line-height:1.6;color:#475569;">
       Please keep this email for your records. Our team will be in touch shortly with your staff login details.
@@ -975,6 +985,6 @@ export function buildContractSignedEmail(params: {
   return {
     subject,
     text,
-    html: wrapBrandedHtml("Contract Signed", "Contract Confirmation", bodyHtml),
+    html: wrapBrandedHtml("Contract Signed", "Contract Confirmation", bodyHtml, { isNoReply: true }),
   };
 }
