@@ -10,10 +10,29 @@ import {
 
 const EMPLOYEE_NOREPLY_EVENTS = new Set([
   "USER_TEMP_PASSWORD",
+  "USER_PASSWORD_RESET",
   "CONTRACT_SENT",
   "CONTRACT_RESENT",
   "CONTRACT_SIGNED_COPY",
 ]);
+
+function resolveEmailSenderProfile(params: {
+  senderProfile?: TitanSenderProfile;
+  eventType: string;
+  recipientUserId?: string | null;
+  entityType?: string;
+}): TitanSenderProfile {
+  if (params.senderProfile) return params.senderProfile;
+  if (
+    EMPLOYEE_NOREPLY_EVENTS.has(params.eventType) ||
+    Boolean(params.recipientUserId) ||
+    params.entityType === "USER" ||
+    params.entityType === "CONTRACT"
+  ) {
+    return "NOREPLY";
+  }
+  return "SALES";
+}
 
 export type NotificationChannel =
   | "IN_APP"
@@ -168,18 +187,9 @@ export async function sendNotification(
       } else if (
         channel === "EMAIL" &&
         params.recipientContact &&
-        isTitanSmtpConfigured(
-          params.senderProfile ||
-            (EMPLOYEE_NOREPLY_EVENTS.has(params.eventType)
-              ? "NOREPLY"
-              : "SALES")
-        )
+        isTitanSmtpConfigured(resolveEmailSenderProfile(params))
       ) {
-        const senderProfile: TitanSenderProfile =
-          params.senderProfile ||
-          (EMPLOYEE_NOREPLY_EVENTS.has(params.eventType)
-            ? "NOREPLY"
-            : "SALES");
+        const senderProfile = resolveEmailSenderProfile(params);
         const smtpRes = await sendTitanEmail({
           to: params.recipientContact,
           subject: params.title,
