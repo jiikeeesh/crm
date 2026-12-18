@@ -8,9 +8,12 @@ import { getAppBaseUrl } from "@/lib/app-url";
 import { AppShell } from "@/components/AppShell";
 import { SendContractForm } from "@/components/SendContractForm";
 import { ContractRowActions } from "@/components/ContractRowActions";
+import { ContractsAutoSync } from "@/components/ContractsAutoSync";
 import { formatDateTime } from "@/lib/format";
 import { formatPayStructure } from "@/lib/contract-template";
 import { FileSignature, Send } from "lucide-react";
+
+export const dynamic = "force-dynamic";
 
 const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
   PENDING: {
@@ -121,8 +124,14 @@ export default async function ContractsPage() {
 
         {/* Contracts List */}
         <div className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-slate-200 text-sm font-bold text-slate-900">
-            Sent Contracts ({allContracts.length})
+          <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-2">
+            <div className="text-sm font-bold text-slate-900">
+              Sent Contracts ({allContracts.length})
+              <span className="ml-2 text-[11px] font-medium text-slate-400">
+                Synced across Sales, Manager, Admin &amp; Developer
+              </span>
+            </div>
+            <ContractsAutoSync />
           </div>
 
           {allContracts.length === 0 ? (
@@ -163,7 +172,11 @@ export default async function ContractsPage() {
                           {formatPayStructure(c.payType, c.payRate)}
                         </div>
                         <div className="text-[11px] text-slate-400">
-                          Sent: {formatDateTime(c.createdAt)}
+                          Sent by{" "}
+                          <strong className="text-slate-600">
+                            {userMap.get(c.sentById) || c.sentById}
+                          </strong>{" "}
+                          &bull; {formatDateTime(c.createdAt)}
                           {c.signedAt
                             ? ` • Signed: ${formatDateTime(c.signedAt)}`
                             : ""}
@@ -234,6 +247,12 @@ export default async function ContractsPage() {
                             </span>
                           </td>
                           <td className="px-4 py-3 text-xs text-slate-500">
+                            <div>
+                              Sent by{" "}
+                              <strong className="text-slate-700">
+                                {userMap.get(c.sentById) || c.sentById}
+                              </strong>
+                            </div>
                             <div>Sent: {formatDateTime(c.createdAt)}</div>
                             <div>
                               Signed:{" "}

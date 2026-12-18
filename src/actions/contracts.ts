@@ -153,7 +153,18 @@ export async function sendContractAction(
     details: { recipientName, recipientEmail, roleTitle, payType, payRate, startDate },
   });
 
+  // Sync notification to Managers & Owners when a contract is sent
+  await notifyManagersAndOwners(db, {
+    eventType: "CONTRACT_SENT",
+    title: `Contract Sent: ${contractId}`,
+    message: `${actor.name} sent a ${roleTitle} agreement to ${recipientEmail}.`,
+    entityType: "CONTRACT",
+    entityId: contractId,
+  });
+
   revalidatePath("/contracts");
+  revalidatePath("/sales");
+  revalidatePath("/admin");
   revalidatePath("/notifications");
 
   return {
@@ -380,8 +391,33 @@ export async function submitPublicContractAction(
     entityId: existing.id,
   });
 
+  // Also notify the original sender (e.g. Sales Rep) if they aren't a Manager/Owner
+  const senderGroups = await db
+    .select({ groupId: userGroups.groupId })
+    .from(userGroups)
+    .where(eq(userGroups.userId, existing.sentById));
+  const senderIsManagement = senderGroups.some(
+    (g) =>
+      g.groupId === "OWNER" ||
+      g.groupId === "MANAGER" ||
+      g.groupId === "DEVELOPER"
+  );
+  if (!senderIsManagement) {
+    await sendNotification(db, {
+      channel: "IN_APP",
+      recipientUserId: existing.sentById,
+      eventType: "CONTRACT_SIGNED",
+      title: `Contract Signed: ${existing.id} (${values.fullLegalName})`,
+      message: `${values.fullLegalName} signed the ${existing.roleTitle} agreement you sent. Open Contracts to download PDF or Import as Staff.`,
+      entityType: "CONTRACT",
+      entityId: existing.id,
+    });
+  }
+
   revalidatePath(`/contract/${token}`);
   revalidatePath("/contracts");
+  revalidatePath("/sales");
+  revalidatePath("/admin");
   revalidatePath("/notifications");
 
   return {
@@ -573,10 +609,25 @@ export async function importContractToStaffAction(
     entityId: userId,
   });
 
+  // Notify original sender (e.g. Sales Rep) when their contract is imported to Staff
+  if (contract.sentById && contract.sentById !== actor.id) {
+    await sendNotification(db, {
+      channel: "IN_APP",
+      recipientUserId: contract.sentById,
+      eventType: "CONTRACT_IMPORTED",
+      title: `Contract Imported to Staff: ${contract.id}`,
+      message: `${actor.name} imported ${name} as ${staffCode} (${groupId}) from Contract ${contract.id}.`,
+      entityType: "CONTRACT",
+      entityId: contract.id,
+    });
+  }
+
   revalidatePath("/contracts");
+  revalidatePath("/sales");
   revalidatePath("/admin");
   revalidatePath("/cleaners");
   revalidatePath("/dashboard");
+  revalidatePath("/notifications");
 
   return {
     imported: {
