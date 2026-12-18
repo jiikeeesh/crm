@@ -37,6 +37,7 @@ import {
   Database as DatabaseIcon,
   HardDrive,
   KeyRound,
+  Bell,
 } from "lucide-react";
 
 export default async function DashboardPage() {
@@ -188,6 +189,13 @@ export default async function DashboardPage() {
                 </p>
               </div>
             </div>
+            <Link
+              href="/notifications"
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/20 text-xs font-semibold shrink-0 transition"
+            >
+              <Bell className="w-4 h-4 text-[#f5b841]" />
+              Alerts
+            </Link>
           </div>
         </div>
 

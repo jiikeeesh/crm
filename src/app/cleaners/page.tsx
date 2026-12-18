@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { desc } from "drizzle-orm";
 import { getDb } from "@/db";
 import { ensureSeeded } from "@/db/seed";
@@ -11,7 +12,15 @@ import {
   toggleCleanerActiveAction,
 } from "@/actions/cleaners";
 import { formatCurrency } from "@/lib/format";
-import { Plus, Phone, MapPin, Calendar, Trash2 } from "lucide-react";
+import {
+  Plus,
+  Phone,
+  MapPin,
+  Calendar,
+  Trash2,
+  Sparkles,
+  ClipboardCheck,
+} from "lucide-react";
 
 export default async function CleanersPage() {
   const user = await requirePagePermission("cleaners:manage");
@@ -28,14 +37,33 @@ export default async function CleanersPage() {
   return (
     <AppShell user={user} activePath="/cleaners">
       <div className="space-y-6">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">
-            Cleaners Directory
-          </h1>
-          <p className="text-sm text-slate-500">
-            Contractor profiles, service areas, availability, and agreed payout
-            rates.
-          </p>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="min-w-0 flex-1">
+            <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
+              <Sparkles className="w-6 h-6 text-[#0a6c7a] shrink-0" />
+              Cleaners
+            </h1>
+            <p className="text-sm text-slate-500">
+              Contractor profiles, service areas, availability, agreed payout
+              rates, and Cleaner Portal access.
+            </p>
+          </div>
+          <div className="inline-flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl p-1 shadow-xs shrink-0 self-start sm:self-center">
+            <Link
+              href="/cleaners"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0a6c7a] text-white text-xs font-semibold whitespace-nowrap"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              Directory
+            </Link>
+            <Link
+              href="/cleaner"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-slate-600 hover:bg-slate-100 text-xs font-semibold transition whitespace-nowrap"
+            >
+              <ClipboardCheck className="w-3.5 h-3.5" />
+              Cleaner Portal
+            </Link>
+          </div>
         </div>
 
         {canManage && (

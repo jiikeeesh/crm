@@ -10,11 +10,14 @@ export default async function HomePage() {
   if (hasPermission(user, "dashboard:management")) {
     redirect("/dashboard");
   }
+  if (user.groups.includes("SALES_REP")) {
+    redirect("/sales");
+  }
   if (hasPermission(user, "leads:read")) {
     redirect("/leads");
   }
   if (hasPermission(user, "websites_seo:manage")) {
-    redirect("/websites-seo");
+    redirect("/designer");
   }
   redirect("/cleaner");
 }

@@ -90,9 +90,9 @@ export async function loginAction(
     groupIds.includes("MANAGER")
       ? "/dashboard"
       : groupIds.includes("SALES_REP")
-        ? "/leads"
+        ? "/sales"
         : groupIds.includes("DESIGN")
-          ? "/websites-seo"
+          ? "/designer"
           : "/cleaner";
 
   const isSafeInternalPath =

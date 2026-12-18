@@ -15,14 +15,22 @@ import {
 import { hasPermission, type AuthUser, type Permission } from "@/lib/rbac";
 import { logoutAction } from "@/actions/auth";
 import { NotificationPoller } from "@/components/NotificationPoller";
+import {
+  CollapsibleSidebar,
+  type SidebarIconName,
+} from "@/components/CollapsibleSidebar";
 
 interface NavItem {
   href: string;
   label: string;
   shortLabel: string;
   icon: React.ComponentType<{ className?: string }>;
+  iconName: SidebarIconName;
   permission?: Permission;
   cleanerOnly?: boolean;
+  designOnly?: boolean;
+  salesOnly?: boolean;
+  hideForManagement?: boolean;
   mobileSecondary?: boolean;
 }
 
@@ -32,13 +40,33 @@ const NAV_ITEMS: NavItem[] = [
     label: "Dashboard",
     shortLabel: "Home",
     icon: LayoutDashboard,
+    iconName: "LayoutDashboard",
     permission: "dashboard:management",
+  },
+  {
+    href: "/sales",
+    label: "Sales Dashboard",
+    shortLabel: "Home",
+    icon: LayoutDashboard,
+    iconName: "LayoutDashboard",
+    permission: "leads:read",
+    salesOnly: true,
+  },
+  {
+    href: "/designer",
+    label: "Designer Dashboard",
+    shortLabel: "Home",
+    icon: LayoutDashboard,
+    iconName: "LayoutDashboard",
+    permission: "websites_seo:manage",
+    designOnly: true,
   },
   {
     href: "/leads",
     label: "Leads & Pipeline",
     shortLabel: "Leads",
     icon: Users,
+    iconName: "Users",
     permission: "leads:read",
   },
   {
@@ -46,6 +74,7 @@ const NAV_ITEMS: NavItem[] = [
     label: "Job Board",
     shortLabel: "Jobs",
     icon: Briefcase,
+    iconName: "Briefcase",
     permission: "jobs:read",
   },
   {
@@ -53,6 +82,7 @@ const NAV_ITEMS: NavItem[] = [
     label: "Cleaners",
     shortLabel: "Cleaners",
     icon: Sparkles,
+    iconName: "Sparkles",
     permission: "cleaners:manage",
     mobileSecondary: true,
   },
@@ -61,6 +91,7 @@ const NAV_ITEMS: NavItem[] = [
     label: "Cleaner Portal",
     shortLabel: "Portal",
     icon: ClipboardCheck,
+    iconName: "ClipboardCheck",
     permission: "cleaner:portal",
     cleanerOnly: true,
   },
@@ -69,6 +100,7 @@ const NAV_ITEMS: NavItem[] = [
     label: "Finance",
     shortLabel: "Finance",
     icon: Wallet,
+    iconName: "Wallet",
     permission: "finance:view",
   },
   {
@@ -76,7 +108,9 @@ const NAV_ITEMS: NavItem[] = [
     label: "Websites & SEO",
     shortLabel: "Web & SEO",
     icon: Globe,
+    iconName: "Globe",
     permission: "websites_seo:manage",
+    designOnly: true,
     mobileSecondary: true,
   },
   {
@@ -84,6 +118,7 @@ const NAV_ITEMS: NavItem[] = [
     label: "Contracts",
     shortLabel: "Contracts",
     icon: FileSignature,
+    iconName: "FileSignature",
     permission: "contracts:manage",
     mobileSecondary: true,
   },
@@ -92,6 +127,8 @@ const NAV_ITEMS: NavItem[] = [
     label: "Alerts",
     shortLabel: "Alerts",
     icon: Bell,
+    iconName: "Bell",
+    hideForManagement: true,
     mobileSecondary: true,
   },
   {
@@ -99,6 +136,7 @@ const NAV_ITEMS: NavItem[] = [
     label: "Admin",
     shortLabel: "Admin",
     icon: Shield,
+    iconName: "Shield",
     permission: "admin:manage",
   },
 ];
@@ -112,11 +150,18 @@ export function AppShell({
   activePath: string;
   children: React.ReactNode;
 }) {
-  const isCleaner =
-    user.groups.includes("CLEANER") || user.groups.includes("DEVELOPER");
+  const canManageCleaners = hasPermission(user, "cleaners:manage");
+  const isManagement = hasPermission(user, "dashboard:management");
+  const isCleanerOnlyNav =
+    user.groups.includes("CLEANER") && !canManageCleaners;
+  const isDesigner = user.groups.includes("DESIGN");
+  const isSales = user.groups.includes("SALES_REP");
 
   const visibleNav = NAV_ITEMS.filter((item) => {
-    if (item.cleanerOnly && !isCleaner) return false;
+    if (item.cleanerOnly && !isCleanerOnlyNav) return false;
+    if (item.designOnly && !isDesigner) return false;
+    if (item.salesOnly && !isSales) return false;
+    if (item.hideForManagement && isManagement) return false;
     return !item.permission || hasPermission(user, item.permission);
   });
 
@@ -130,90 +175,30 @@ export function AppShell({
     ? visibleNav.filter((item) => item.mobileSecondary)
     : [];
 
+  const sidebarItems = visibleNav.map((item) => ({
+    href: item.href,
+    label: item.label,
+    iconName: item.iconName,
+  }));
+
   return (
-    <div className="min-h-screen flex flex-col lg:flex-row bg-[#f3f8f8] text-slate-900">
+    <div className="min-h-screen flex flex-col md:flex-row bg-[#f3f8f8] text-slate-900">
       <NotificationPoller userId={user.id} />
-      {/* Desktop Left Sidebar (lg and up) — Squeaky Kleaners Logo Teal & Gold Theme */}
-      <aside className="hidden lg:flex w-64 shrink-0 bg-[#07222b] text-slate-200 flex-col border-r border-[#123d4a] sticky top-0 h-screen">
-        <div className="h-1 bg-gradient-to-r from-[#f5b841] via-[#e89c1e] to-[#0a6c7a]" />
-        <div className="px-5 py-4 border-b border-[#123d4a]">
-          <div className="flex items-center gap-3">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/logo.png"
-              alt="Squeaky Kleaners"
-              className="w-11 h-11 rounded-xl object-contain shrink-0"
-            />
-            <div className="min-w-0">
-              <div className="text-[15px] font-extrabold text-[#f5b841] tracking-tight truncate">
-                Squeaky Kleaners
-              </div>
-              <div className="text-[11px] text-[#9ed6e0]/80 truncate">
-                squeakykleaners.com.au
-              </div>
-            </div>
-          </div>
-        </div>
+      {/* PC & Tablet Collapsible Left Sidebar (md and up) */}
+      <CollapsibleSidebar
+        items={sidebarItems}
+        activePath={activePath}
+        user={{
+          id: user.id,
+          name: user.name,
+          staffCode: user.staffCode,
+          username: user.username,
+          groups: user.groups,
+        }}
+      />
 
-        <nav className="flex-1 p-3.5 space-y-1.5 overflow-y-auto">
-          {visibleNav.map((item) => {
-            const Icon = item.icon;
-            const active =
-              activePath === item.href ||
-              (item.href !== "/" && activePath.startsWith(item.href + "/"));
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition ${
-                  active
-                    ? "bg-[#0a6c7a] text-white shadow-sm ring-1 ring-[#f5b841]/40"
-                    : "text-[#cdeaf0]/80 hover:bg-[#0e3642] hover:text-white"
-                }`}
-              >
-                <Icon
-                  className={`w-[18px] h-[18px] shrink-0 ${
-                    active ? "text-[#f5b841]" : ""
-                  }`}
-                />
-                <span>{item.label}</span>
-              </Link>
-            );
-          })}
-        </nav>
-
-        <div className="p-4 border-t border-[#123d4a] bg-[#051920]">
-          <div className="text-xs font-semibold text-white truncate flex items-center gap-1.5">
-            <span className="truncate">{user.name}</span>
-          </div>
-          <div className="text-[11px] text-[#9ed6e0]/75 truncate font-mono">
-            {user.staffCode || user.id}
-            {user.username ? ` • @${user.username}` : ""}
-          </div>
-          <div className="flex flex-wrap gap-1 mt-2">
-            {user.groups.map((g) => (
-              <span
-                key={g}
-                className="text-[10px] font-semibold px-2 py-0.5 rounded bg-[#f5b841]/15 text-[#f5b841] border border-[#f5b841]/40"
-              >
-                {g}
-              </span>
-            ))}
-          </div>
-          <form action={logoutAction} className="mt-3">
-            <button
-              type="submit"
-              className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md bg-[#0e3642] hover:bg-[#144a5a] text-xs font-medium text-[#cdeaf0] transition cursor-pointer"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              Sign Out
-            </button>
-          </form>
-        </div>
-      </aside>
-
-      {/* Mobile & Tablet Compact Top Bar (below lg) */}
-      <header className="lg:hidden sticky top-0 z-40 bg-[#07222b]/95 backdrop-blur-md text-white border-b border-[#123d4a] px-4 h-14 flex items-center justify-between gap-2">
+      {/* Mobile Compact Top Bar (below md) */}
+      <header className="md:hidden sticky top-0 z-40 bg-[#07222b]/95 backdrop-blur-md text-white border-b border-[#123d4a] px-4 h-14 flex items-center justify-between gap-2">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -274,17 +259,17 @@ export function AppShell({
         </div>
       </header>
 
-      {/* Main Content Area (padded at bottom on mobile/tablet so bottom nav never overlaps) */}
+      {/* Main Content Area (padded at bottom on mobile so bottom nav never overlaps) */}
       <main className="flex-1 min-w-0 overflow-x-hidden">
-        <div className="max-w-6xl mx-auto px-4 py-5 sm:px-6 sm:py-7 lg:px-8 lg:py-8 pb-24 lg:pb-10">
+        <div className="max-w-6xl mx-auto px-4 py-5 sm:px-6 sm:py-7 lg:px-8 lg:py-8 pb-24 md:pb-10">
           {children}
         </div>
       </main>
 
-      {/* Mobile & Tablet Clean 5-Tab Instagram-Style Bottom Navigation Bar (below lg) */}
+      {/* Mobile Clean 5-Tab Instagram-Style Bottom Navigation Bar (below md) */}
       <nav
         aria-label="Mobile Navigation"
-        className="lg:hidden fixed bottom-0 inset-x-0 z-50 bg-white/95 backdrop-blur-md border-t border-slate-200/90 shadow-[0_-4px_20px_rgba(15,23,42,0.06)]"
+        className="md:hidden fixed bottom-0 inset-x-0 z-50 bg-white/95 backdrop-blur-md border-t border-slate-200/90 shadow-[0_-4px_20px_rgba(15,23,42,0.06)]"
         style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
       >
         <div className="flex items-stretch justify-around max-w-xl mx-auto h-[68px] px-2">

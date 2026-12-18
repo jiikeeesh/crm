@@ -21,6 +21,7 @@ import {
 } from "@/actions/web-seo";
 import { formatDateTime } from "@/lib/format";
 import {
+  Briefcase,
   Globe,
   Plus,
   Calendar,
@@ -76,6 +77,7 @@ export default async function WebsitesSeoPage({
 }) {
   const user = await requirePagePermission("websites_seo:manage");
   const canDelete = hasPermission(user, "records:delete");
+  const canManageJobs = hasPermission(user, "jobs:manage");
   const sp = await searchParams;
   const statusFilter = sp.status || "ALL";
   const categoryFilter = sp.category || "ALL";
@@ -154,12 +156,12 @@ export default async function WebsitesSeoPage({
   };
 
   return (
-    <AppShell user={user} activePath="/websites-seo">
+    <AppShell user={user} activePath={canManageJobs ? "/jobs" : "/websites-seo"}>
       <div className="space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="min-w-0 flex-1">
             <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
-              <Globe className="w-6 h-6 text-[#0a6c7a]" />
+              <Globe className="w-6 h-6 text-[#0a6c7a] shrink-0" />
               Websites &amp; SEO
             </h1>
             <p className="text-sm text-slate-500">
@@ -167,6 +169,24 @@ export default async function WebsitesSeoPage({
               and post follow-up comments inside each job.
             </p>
           </div>
+          {canManageJobs && (
+            <div className="inline-flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl p-1 shadow-xs shrink-0 self-start sm:self-center">
+              <Link
+                href="/jobs"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-slate-600 hover:bg-slate-100 text-xs font-semibold transition whitespace-nowrap"
+              >
+                <Briefcase className="w-3.5 h-3.5" />
+                Cleaning Jobs
+              </Link>
+              <Link
+                href="/websites-seo"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0a6c7a] text-white text-xs font-semibold whitespace-nowrap"
+              >
+                <Globe className="w-3.5 h-3.5" />
+                Websites &amp; SEO
+              </Link>
+            </div>
+          )}
         </div>
 
         {/* Summary KPI Strip */}

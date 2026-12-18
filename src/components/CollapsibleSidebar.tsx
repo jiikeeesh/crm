@@ -1,0 +1,258 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import {
+  LayoutDashboard,
+  Users,
+  Briefcase,
+  Sparkles,
+  Wallet,
+  Shield,
+  LogOut,
+  ClipboardCheck,
+  Bell,
+  Globe,
+  FileSignature,
+  PanelLeftClose,
+  PanelLeftOpen,
+} from "lucide-react";
+import { logoutAction } from "@/actions/auth";
+
+export type SidebarIconName =
+  | "LayoutDashboard"
+  | "Users"
+  | "Briefcase"
+  | "Sparkles"
+  | "Wallet"
+  | "Shield"
+  | "ClipboardCheck"
+  | "Bell"
+  | "Globe"
+  | "FileSignature";
+
+const ICON_MAP: Record<
+  SidebarIconName,
+  React.ComponentType<{ className?: string }>
+> = {
+  LayoutDashboard,
+  Users,
+  Briefcase,
+  Sparkles,
+  Wallet,
+  Shield,
+  ClipboardCheck,
+  Bell,
+  Globe,
+  FileSignature,
+};
+
+export interface SidebarNavItem {
+  href: string;
+  label: string;
+  iconName: SidebarIconName;
+}
+
+const STORAGE_KEY = "sk_sidebar_collapsed";
+
+export function CollapsibleSidebar({
+  items,
+  activePath,
+  user,
+}: {
+  items: SidebarNavItem[];
+  activePath: string;
+  user: {
+    id: string;
+    name: string;
+    staffCode: string | null;
+    username: string | null;
+    groups: string[];
+  };
+}) {
+  const [collapsed, setCollapsed] = useState(false);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      try {
+        const saved = window.localStorage.getItem(STORAGE_KEY);
+        if (saved === "1") {
+          setCollapsed(true);
+        } else if (saved === "0") {
+          setCollapsed(false);
+        } else if (window.innerWidth < 1024) {
+          // Default to compact icon sidebar on tablet viewports (768px–1023px)
+          setCollapsed(true);
+        }
+      } catch {
+        // localStorage unavailable
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  const toggle = () => {
+    setCollapsed((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(STORAGE_KEY, next ? "1" : "0");
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
+
+  return (
+    <aside
+      className={`hidden md:flex shrink-0 bg-[#07222b] text-slate-200 flex-col border-r border-[#123d4a] sticky top-0 h-screen transition-[width] duration-200 ease-in-out ${
+        collapsed ? "w-[74px]" : "w-64"
+      }`}
+    >
+      <div className="h-1 bg-gradient-to-r from-[#f5b841] via-[#e89c1e] to-[#0a6c7a]" />
+
+      {/* Brand Header + Minimize / Maximize Button */}
+      <div
+        className={`border-b border-[#123d4a] ${
+          collapsed ? "px-2.5 py-3.5" : "px-4 py-4"
+        }`}
+      >
+        <div
+          className={`flex items-center ${
+            collapsed ? "flex-col gap-2.5" : "justify-between gap-2"
+          }`}
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/logo.png"
+              alt="Squeaky Kleaners"
+              className={`${
+                collapsed ? "w-10 h-10" : "w-11 h-11"
+              } rounded-xl object-contain shrink-0`}
+            />
+            {!collapsed && (
+              <div className="min-w-0">
+                <div className="text-[15px] font-extrabold text-[#f5b841] tracking-tight truncate">
+                  Squeaky Kleaners
+                </div>
+                <div className="text-[11px] text-[#9ed6e0]/80 truncate">
+                  squeakykleaners.com.au
+                </div>
+              </div>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={toggle}
+            aria-label={collapsed ? "Maximize sidebar" : "Minimize sidebar"}
+            title={collapsed ? "Maximize sidebar" : "Minimize sidebar"}
+            className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-[#0e3642] hover:bg-[#144a5a] text-[#cdeaf0] hover:text-[#f5b841] transition cursor-pointer shrink-0"
+          >
+            {collapsed ? (
+              <PanelLeftOpen className="w-4 h-4" />
+            ) : (
+              <PanelLeftClose className="w-4 h-4" />
+            )}
+          </button>
+        </div>
+      </div>
+
+      {/* Navigation Links */}
+      <nav
+        className={`flex-1 overflow-y-auto space-y-1.5 ${
+          collapsed ? "p-2.5" : "p-3.5"
+        }`}
+      >
+        {items.map((item) => {
+          const Icon = ICON_MAP[item.iconName];
+          const active =
+            activePath === item.href ||
+            (item.href !== "/" && activePath.startsWith(item.href + "/"));
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              title={collapsed ? item.label : undefined}
+              aria-label={item.label}
+              className={`flex items-center rounded-xl text-sm font-medium transition ${
+                collapsed
+                  ? "justify-center px-0 py-2.5"
+                  : "gap-3 px-3.5 py-2.5"
+              } ${
+                active
+                  ? "bg-[#0a6c7a] text-white shadow-sm ring-1 ring-[#f5b841]/40"
+                  : "text-[#cdeaf0]/80 hover:bg-[#0e3642] hover:text-white"
+              }`}
+            >
+              <Icon
+                className={`w-[18px] h-[18px] shrink-0 ${
+                  active ? "text-[#f5b841]" : ""
+                }`}
+              />
+              {!collapsed && <span className="truncate">{item.label}</span>}
+            </Link>
+          );
+        })}
+      </nav>
+
+      {/* Footer User Card & Sign Out */}
+      <div
+        className={`border-t border-[#123d4a] bg-[#051920] ${
+          collapsed ? "p-2.5 flex flex-col items-center gap-2" : "p-4"
+        }`}
+      >
+        {collapsed ? (
+          <>
+            <div
+              title={`${user.name} (${user.staffCode || user.id}) — ${user.groups.join(", ")}`}
+              className="w-9 h-9 rounded-full bg-[#0a6c7a] border border-[#f5b841]/50 text-[#f5b841] text-xs font-extrabold flex items-center justify-center uppercase select-none"
+            >
+              {user.name.slice(0, 2)}
+            </div>
+            <form action={logoutAction} className="w-full">
+              <button
+                type="submit"
+                aria-label="Sign Out"
+                title="Sign Out"
+                className="w-full flex items-center justify-center py-2 rounded-lg bg-[#0e3642] hover:bg-[#144a5a] text-[#cdeaf0] transition cursor-pointer"
+              >
+                <LogOut className="w-4 h-4" />
+              </button>
+            </form>
+          </>
+        ) : (
+          <>
+            <div className="text-xs font-semibold text-white truncate flex items-center gap-1.5">
+              <span className="truncate">{user.name}</span>
+            </div>
+            <div className="text-[11px] text-[#9ed6e0]/75 truncate font-mono">
+              {user.staffCode || user.id}
+              {user.username ? ` • @${user.username}` : ""}
+            </div>
+            <div className="flex flex-wrap gap-1 mt-2">
+              {user.groups.map((g) => (
+                <span
+                  key={g}
+                  className="text-[10px] font-semibold px-2 py-0.5 rounded bg-[#f5b841]/15 text-[#f5b841] border border-[#f5b841]/40"
+                >
+                  {g}
+                </span>
+              ))}
+            </div>
+            <form action={logoutAction} className="mt-3">
+              <button
+                type="submit"
+                className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md bg-[#0e3642] hover:bg-[#144a5a] text-xs font-medium text-[#cdeaf0] transition cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                Sign Out
+              </button>
+            </form>
+          </>
+        )}
+      </div>
+    </aside>
+  );
+}

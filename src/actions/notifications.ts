@@ -19,6 +19,7 @@ export async function runRemindersNowAction() {
   const db = await getDb();
   await runReminderSweep(db);
   revalidatePath("/notifications");
+  revalidatePath("/admin");
   revalidatePath("/dashboard");
 }
 
@@ -36,6 +37,7 @@ export async function markNotificationReadAction(formData: FormData) {
     );
 
   revalidatePath("/notifications");
+  revalidatePath("/admin");
 }
 
 export async function markAllNotificationsReadAction() {
@@ -53,6 +55,7 @@ export async function markAllNotificationsReadAction() {
     );
 
   revalidatePath("/notifications");
+  revalidatePath("/admin");
 }
 
 export async function deleteNotificationAction(formData: FormData) {
@@ -68,6 +71,7 @@ export async function deleteNotificationAction(formData: FormData) {
     );
 
   revalidatePath("/notifications");
+  revalidatePath("/admin");
 }
 
 export async function clearAllNotificationsAction() {
@@ -79,4 +83,5 @@ export async function clearAllNotificationsAction() {
     .where(userNotificationScope(user.id, user.email));
 
   revalidatePath("/notifications");
+  revalidatePath("/admin");
 }

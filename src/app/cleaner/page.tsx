@@ -1,8 +1,11 @@
+import Link from "next/link";
+import { redirect } from "next/navigation";
 import { desc, eq, inArray, or } from "drizzle-orm";
 import { getDb } from "@/db";
 import { ensureSeeded } from "@/db/seed";
 import { cleaners, jobPhotos, jobs, leads, payments, users } from "@/db/schema";
-import { requirePagePermission } from "@/lib/auth";
+import { requireUser } from "@/lib/auth";
+import { hasPermission } from "@/lib/rbac";
 import { AppShell } from "@/components/AppShell";
 import { CleanerJobPhotos } from "@/components/CleanerJobPhotos";
 import {
@@ -23,10 +26,15 @@ import {
   Calendar,
   Clock,
   Sparkles,
+  ClipboardCheck,
 } from "lucide-react";
 
 export default async function CleanerPortalPage() {
-  const user = await requirePagePermission("cleaner:portal");
+  const user = await requireUser();
+  const canManageCleaners = hasPermission(user, "cleaners:manage");
+  if (!hasPermission(user, "cleaner:portal") && !canManageCleaners) {
+    redirect("/leads");
+  }
   const db = await getDb();
   await ensureSeeded(db);
 
@@ -106,20 +114,41 @@ export default async function CleanerPortalPage() {
   );
 
   return (
-    <AppShell user={user} activePath="/cleaner">
+    <AppShell
+      user={user}
+      activePath={canManageCleaners ? "/cleaners" : "/cleaner"}
+    >
       <div className="space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="min-w-0 flex-1">
             <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
-              <Sparkles className="w-6 h-6 text-teal-600" />
+              <Sparkles className="w-6 h-6 text-[#0a6c7a] shrink-0" />
               Cleaner Job Portal
             </h1>
             <p className="text-sm text-slate-500">
               {myCleaner
                 ? `${myCleaner.name} (${myCleaner.id}) • ${myCleaner.serviceAreas} • ${myCleaner.availability}`
-                : "No cleaner profile is linked to this account. Sign in as a CLEANER account (e.g. cleaner1@squeakykleaners.com)."}
+                : "No cleaner profile is linked to this account. Sign in as a CLEANER account to accept and work assigned jobs."}
             </p>
           </div>
+          {canManageCleaners && (
+            <div className="inline-flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl p-1 shadow-xs shrink-0 self-start sm:self-center">
+              <Link
+                href="/cleaners"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-slate-600 hover:bg-slate-100 text-xs font-semibold transition whitespace-nowrap"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                Directory
+              </Link>
+              <Link
+                href="/cleaner"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0a6c7a] text-white text-xs font-semibold whitespace-nowrap"
+              >
+                <ClipboardCheck className="w-3.5 h-3.5" />
+                Cleaner Portal
+              </Link>
+            </div>
+          )}
         </div>
 
         {/* Pending Job Offers from Owner / Manager */}

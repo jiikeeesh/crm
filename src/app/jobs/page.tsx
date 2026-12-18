@@ -23,11 +23,20 @@ import {
   JOB_STATUS_COLORS,
   PAYMENT_STATUS_COLORS,
 } from "@/lib/format";
-import { Bell, AlertCircle, Send, CheckCircle2, XCircle } from "lucide-react";
+import {
+  Bell,
+  AlertCircle,
+  Send,
+  CheckCircle2,
+  XCircle,
+  Briefcase,
+  Globe,
+} from "lucide-react";
 
 export default async function JobsPage() {
   const user = await requirePagePermission("jobs:read");
   const canDispatch = hasPermission(user, "jobs:dispatch");
+  const canManageWebSeo = hasPermission(user, "websites_seo:manage");
   const db = await getDb();
   await ensureSeeded(db);
 
@@ -53,15 +62,36 @@ export default async function JobsPage() {
   return (
     <AppShell user={user} activePath="/jobs">
       <div className="space-y-6">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">
-            Job Board & Dispatch
-          </h1>
-          <p className="text-sm text-slate-500">
-            Sales Reps can request dispatch from a Manager/Owner. Owners &
-            Managers send job offers to Cleaners, who Accept or Decline in the
-            Cleaner Portal.
-          </p>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="min-w-0 flex-1">
+            <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
+              <Briefcase className="w-6 h-6 text-[#0a6c7a] shrink-0" />
+              Job Board &amp; Dispatch
+            </h1>
+            <p className="text-sm text-slate-500">
+              Sales Reps can request dispatch from a Manager/Owner. Owners &amp;
+              Managers send job offers to Cleaners, who Accept or Decline in the
+              Cleaner Portal.
+            </p>
+          </div>
+          {canManageWebSeo && (
+            <div className="inline-flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl p-1 shadow-xs shrink-0 self-start sm:self-center">
+              <Link
+                href="/jobs"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0a6c7a] text-white text-xs font-semibold whitespace-nowrap"
+              >
+                <Briefcase className="w-3.5 h-3.5" />
+                Cleaning Jobs
+              </Link>
+              <Link
+                href="/websites-seo"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-slate-600 hover:bg-slate-100 text-xs font-semibold transition whitespace-nowrap"
+              >
+                <Globe className="w-3.5 h-3.5" />
+                Websites &amp; SEO
+              </Link>
+            </div>
+          )}
         </div>
 
         {/* Pending Sales Rep Dispatch Requests (visible to Owner/Manager) */}

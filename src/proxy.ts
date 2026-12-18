@@ -61,15 +61,16 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(new URL("/cleaner", request.url));
   }
 
-  // Design role can only access Websites & SEO, Alerts, and Notification/Attachment APIs
+  // Design role can only access Designer Dashboard, Websites & SEO, Alerts, and Notification/Attachment APIs
   if (
     isDesignOnly &&
+    !pathname.startsWith("/designer") &&
     !pathname.startsWith("/websites-seo") &&
     !pathname.startsWith("/notifications") &&
     !pathname.startsWith("/api/notifications/") &&
     !pathname.startsWith("/api/websites-seo/")
   ) {
-    return NextResponse.redirect(new URL("/websites-seo", request.url));
+    return NextResponse.redirect(new URL("/designer", request.url));
   }
 
   if (pathname.startsWith("/admin") && !isOwner) {
@@ -96,6 +97,18 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
+  if (pathname.startsWith("/sales") && !isSales) {
+    const url = new URL(isOwner || isManager ? "/dashboard" : "/leads", request.url);
+    url.searchParams.set("error", "sales_restricted");
+    return NextResponse.redirect(url);
+  }
+
+  if (pathname.startsWith("/designer") && !isDesign) {
+    const url = new URL(isOwner || isManager ? "/dashboard" : "/leads", request.url);
+    url.searchParams.set("error", "designer_restricted");
+    return NextResponse.redirect(url);
+  }
+
   if (
     pathname.startsWith("/websites-seo") &&
     !isOwner &&
@@ -110,7 +123,8 @@ export async function proxy(request: NextRequest) {
   if (
     pathname.startsWith("/cleaner") &&
     !groups.includes("CLEANER") &&
-    !isOwner
+    !isOwner &&
+    !isManager
   ) {
     const url = new URL("/leads", request.url);
     url.searchParams.set("error", "cleaner_portal_restricted");

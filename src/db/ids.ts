@@ -1,6 +1,4 @@
-import { eq, sql } from "drizzle-orm";
 import type { Database } from "./index";
-import { sequences } from "./schema";
 
 export type SequenceKey =
   | "USER"
@@ -28,78 +26,62 @@ export type SequenceKey =
   | "WEB_SEO_ATTACHMENT"
   | "CONTRACT";
 
-const DEFAULTS: Record<SequenceKey, { prefix: string; padLength: number }> = {
-  USER: { prefix: "USR-", padLength: 3 },
-  CODE_DEVELOPER: { prefix: "DEV-", padLength: 3 },
-  CODE_OWNER: { prefix: "OWN-", padLength: 3 },
-  CODE_MANAGER: { prefix: "MGR-", padLength: 3 },
-  CODE_SALES: { prefix: "SLS-", padLength: 3 },
-  CODE_CLEANER: { prefix: "CLN-", padLength: 3 },
-  CODE_DESIGN: { prefix: "DSN-", padLength: 3 },
-  LEAD: { prefix: "SK-L", padLength: 3 },
-  ACTIVITY: { prefix: "ACT-", padLength: 4 },
-  CLEANER: { prefix: "CLN-", padLength: 3 },
-  JOB: { prefix: "JOB-", padLength: 3 },
-  PAYMENT: { prefix: "PAY-", padLength: 3 },
-  AUDIT: { prefix: "AUD-", padLength: 4 },
-  DISPATCH_REQ: { prefix: "REQ-", padLength: 3 },
-  SERVICE_TYPE: { prefix: "SVC-", padLength: 3 },
-  COMMISSION: { prefix: "COM-", padLength: 3 },
-  NOTIFICATION: { prefix: "NTF-", padLength: 4 },
-  DELETION_REQ: { prefix: "DEL-", padLength: 3 },
-  PAYMENT_LINK: { prefix: "PLK-", padLength: 3 },
-  JOB_PHOTO: { prefix: "PHO-", padLength: 4 },
-  WEB_SEO_TASK: { prefix: "WEB-", padLength: 3 },
-  WEB_SEO_COMMENT: { prefix: "WCM-", padLength: 4 },
-  WEB_SEO_ATTACHMENT: { prefix: "WAT-", padLength: 4 },
-  CONTRACT: { prefix: "CTR-", padLength: 3 },
+const PREFIX_MAP: Record<SequenceKey, { prefix: string; includeDate: boolean }> = {
+  USER: { prefix: "USR", includeDate: true },
+  CODE_DEVELOPER: { prefix: "DEV", includeDate: false },
+  CODE_OWNER: { prefix: "OWN", includeDate: false },
+  CODE_MANAGER: { prefix: "MGR", includeDate: false },
+  CODE_SALES: { prefix: "SLS", includeDate: false },
+  CODE_CLEANER: { prefix: "CLN", includeDate: false },
+  CODE_DESIGN: { prefix: "DSN", includeDate: false },
+  LEAD: { prefix: "SK-L", includeDate: true },
+  ACTIVITY: { prefix: "ACT", includeDate: true },
+  CLEANER: { prefix: "CLN", includeDate: true },
+  JOB: { prefix: "JOB", includeDate: true },
+  PAYMENT: { prefix: "PAY", includeDate: true },
+  AUDIT: { prefix: "AUD", includeDate: true },
+  DISPATCH_REQ: { prefix: "REQ", includeDate: true },
+  SERVICE_TYPE: { prefix: "SVC", includeDate: true },
+  COMMISSION: { prefix: "COM", includeDate: true },
+  NOTIFICATION: { prefix: "NTF", includeDate: true },
+  DELETION_REQ: { prefix: "DEL", includeDate: true },
+  PAYMENT_LINK: { prefix: "PLK", includeDate: true },
+  JOB_PHOTO: { prefix: "PHO", includeDate: true },
+  WEB_SEO_TASK: { prefix: "WEB", includeDate: true },
+  WEB_SEO_COMMENT: { prefix: "WCM", includeDate: true },
+  WEB_SEO_ATTACHMENT: { prefix: "WAT", includeDate: true },
+  CONTRACT: { prefix: "CTR", includeDate: true },
 };
 
+// Unambiguous uppercase alphabet (omits 0, O, 1, I)
 const UNIQUE_ID_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
-function generateUniqueId(prefix: string): string {
+function randomCode(length = 6): string {
+  const buf = new Uint32Array(length);
+  crypto.getRandomValues(buf);
+  let out = "";
+  for (let i = 0; i < buf.length; i++) {
+    out += UNIQUE_ID_ALPHABET[buf[i] % UNIQUE_ID_ALPHABET.length];
+  }
+  return out;
+}
+
+/**
+ * Generates a cryptographically random, globally unique, non-sequential ID
+ * for every record type in the CRM (e.g. SK-L-2612-7K4M9X, JOB-2612-8P3K9M,
+ * CTR-2612-4N8W2Q, PAY-2612-5R9T3H, SLS-7K4M9X).
+ */
+export async function nextRecordId(
+  _db: Database,
+  key: SequenceKey
+): Promise<string> {
+  const { prefix, includeDate } = PREFIX_MAP[key];
+  const suffix = randomCode(6);
+  if (!includeDate) {
+    return `${prefix}-${suffix}`;
+  }
   const now = new Date();
   const yy = String(now.getUTCFullYear()).slice(-2);
   const mm = String(now.getUTCMonth() + 1).padStart(2, "0");
-  const buf = new Uint32Array(6);
-  crypto.getRandomValues(buf);
-  let suffix = "";
-  for (let i = 0; i < buf.length; i++) {
-    suffix += UNIQUE_ID_ALPHABET[buf[i] % UNIQUE_ID_ALPHABET.length];
-  }
   return `${prefix}-${yy}${mm}-${suffix}`;
-}
-
-export async function nextRecordId(
-  db: Database,
-  key: SequenceKey
-): Promise<string> {
-  if (key === "JOB") {
-    return generateUniqueId("JOB");
-  }
-  if (key === "CONTRACT") {
-    return generateUniqueId("CTR");
-  }
-
-  const def = DEFAULTS[key];
-
-  await db
-    .insert(sequences)
-    .values({
-      key,
-      prefix: def.prefix,
-      padLength: def.padLength,
-      nextValue: 1,
-    })
-    .onConflictDoNothing();
-
-  const updated = await db
-    .update(sequences)
-    .set({ nextValue: sql`${sequences.nextValue} + 1` })
-    .where(eq(sequences.key, key))
-    .returning();
-
-  const row = updated[0];
-  const currentNum = row.nextValue - 1;
-  return `${row.prefix}${String(currentNum).padStart(row.padLength, "0")}`;
 }
