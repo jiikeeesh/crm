@@ -25,15 +25,15 @@ export async function updateIntegrationsAction(formData: FormData) {
   const notifyCustomerBooking = formData.get("notifyCustomerBooking") === "on";
   const notifyCleanerDispatch = formData.get("notifyCleanerDispatch") === "on";
 
-  const paymentProvider = String(
-    formData.get("paymentProvider") || "PAYID_MANUAL"
+  const paymentProviderRaw = String(
+    formData.get("paymentProvider") || "SQUARE"
   ).trim();
+  const paymentProvider = paymentProviderRaw === "NONE" ? "NONE" : "SQUARE";
   const paymentProviderApproved =
     formData.get("paymentProviderApproved") === "on";
   const paymentLinkBaseUrl =
     String(formData.get("paymentLinkBaseUrl") || "").trim() || null;
-  const payIdIdentifier =
-    String(formData.get("payIdIdentifier") || "").trim() || null;
+  const payIdIdentifier = null;
 
   const now = new Date().toISOString();
 
@@ -168,47 +168,16 @@ export async function createPaymentLinkAction(formData: FormData) {
   const refTag = jobId || leadId || linkId;
 
   let generatedUrl = "";
-  let providerTxId: string | null = null;
+  const providerTxId: string | null = null;
 
-  // Live Stripe Checkout Session when STRIPE is selected and STRIPE_SECRET_KEY is configured
-  if (cfg.paymentProvider === "STRIPE" && process.env.STRIPE_SECRET_KEY) {
-    const baseAppUrl =
-      process.env.NEXT_PUBLIC_APP_URL || "https://squeakykleaners.com.au";
-    const body = new URLSearchParams({
-      mode: "payment",
-      "line_items[0][price_data][currency]": "aud",
-      "line_items[0][price_data][unit_amount]": String(Math.round(amount * 100)),
-      "line_items[0][price_data][product_data][name]": `Squeaky Kleaners ${purpose} (${refTag})`,
-      success_url: `${baseAppUrl}/?paid=${linkId}`,
-      cancel_url: `${baseAppUrl}/?cancelled=${linkId}`,
-      "metadata[paymentLinkId]": linkId,
-      "metadata[leadId]": leadId || resolvedLead?.id || "",
-      "metadata[jobId]": jobId || "",
-    });
-    const res = await fetch("https://api.stripe.com/v1/checkout/sessions", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${process.env.STRIPE_SECRET_KEY}`,
-        "Content-Type": "application/x-www-form-urlencoded",
-      },
-      body: body.toString(),
-    });
-    if (!res.ok) {
-      throw new Error(`Stripe Checkout creation failed (HTTP ${res.status}).`);
-    }
-    const data = (await res.json()) as { id: string; url: string };
-    generatedUrl = data.url;
-    providerTxId = data.id;
-  } else if (cfg.paymentLinkBaseUrl) {
+  // Square payment link generation
+  if (cfg.paymentLinkBaseUrl) {
     const sep = cfg.paymentLinkBaseUrl.includes("?") ? "&" : "?";
     generatedUrl = `${cfg.paymentLinkBaseUrl}${sep}ref=${encodeURIComponent(
       linkId
     )}&amount=${amount.toFixed(2)}`;
-  } else if (cfg.paymentProvider === "PAYID_MANUAL") {
-    const payId = cfg.payIdIdentifier || "pay@squeakykleaners.com.au";
-    generatedUrl = `PayID: ${payId} | Ref: ${linkId} | Amount: A$${amount.toFixed(2)}`;
   } else {
-    generatedUrl = `https://squeakykleaners.com.au/pay/${linkId}?amount=${amount.toFixed(2)}&provider=${cfg.paymentProvider}`;
+    generatedUrl = `https://checkout.square.site/pay/${linkId}?amount=${amount.toFixed(2)}&ref=${encodeURIComponent(refTag)}`;
   }
 
   await db.insert(paymentLinks).values({
@@ -216,7 +185,7 @@ export async function createPaymentLinkAction(formData: FormData) {
     leadId: leadId || resolvedLead?.id || null,
     jobId,
     purpose,
-    provider: cfg.paymentProvider,
+    provider: "SQUARE",
     amount,
     url: generatedUrl,
     providerTransactionId: providerTxId,

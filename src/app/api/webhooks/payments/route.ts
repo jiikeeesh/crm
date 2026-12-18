@@ -8,7 +8,7 @@ import { logAudit } from "@/lib/audit";
 import { notifyManagersAndOwners, sendNotification } from "@/lib/notifications";
 import { buildPaymentReceivedEmail } from "@/lib/titan-smtp";
 
-// Receives transaction callbacks from approved payment providers (Stripe / Square / Make / Zapier)
+// Receives transaction callbacks from Square (or Square webhook via Make/Zapier)
 export async function POST(request: Request) {
   const webhookSecret = process.env.PAYMENT_WEBHOOK_SECRET;
   if (!webhookSecret && process.env.NODE_ENV === "production") {
@@ -79,7 +79,7 @@ export async function POST(request: Request) {
       amount,
       status: "VERIFIED",
       reference: txId,
-      notes: `Auto-recorded via ${payload.provider || link?.provider || "PAYMENT_PROVIDER"} webhook (${link?.id || txId})`,
+      notes: `Auto-recorded via ${payload.provider || link?.provider || "SQUARE"} webhook (${link?.id || txId})`,
       isLocked: true,
       recordedById: systemActor.id,
       recordedAt: now,

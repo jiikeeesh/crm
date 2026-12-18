@@ -135,10 +135,10 @@ export default async function AdminPage({
     messagingWebhookUrl: "",
     notifyCustomerBooking: true,
     notifyCleanerDispatch: true,
-    paymentProvider: "PAYID_MANUAL",
+    paymentProvider: "SQUARE",
     paymentProviderApproved: true,
     paymentLinkBaseUrl: "",
-    payIdIdentifier: "pay@squeakykleaners.com.au",
+    payIdIdentifier: "",
   };
 
   const userNameMap = new Map(rawUsers.map((u) => [u.id, u.name]));
@@ -1060,38 +1060,21 @@ export default async function AdminPage({
                     </label>
                     <select
                       name="paymentProvider"
-                      defaultValue={integrationCfg.paymentProvider}
+                      defaultValue={
+                        integrationCfg.paymentProvider === "NONE"
+                          ? "NONE"
+                          : "SQUARE"
+                      }
                       className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white"
                     >
+                      <option value="SQUARE">Square (Official Payment Method)</option>
                       <option value="NONE">Disabled</option>
-                      <option value="PAYID_MANUAL">
-                        Australian PayID (Tracked Reference)
-                      </option>
-                      <option value="STRIPE">
-                        Stripe Checkout (Hosted Payment Links)
-                      </option>
-                      <option value="SQUARE">Square Payment Links</option>
-                      <option value="CUSTOM_LINK">
-                        Custom Payment Link URL
-                      </option>
                     </select>
                   </div>
 
                   <div>
                     <label className="block text-xs font-medium text-slate-600 mb-1">
-                      PayID Email / ABN (for PayID option)
-                    </label>
-                    <input
-                      name="payIdIdentifier"
-                      defaultValue={integrationCfg.payIdIdentifier || ""}
-                      placeholder="pay@squeakykleaners.com.au"
-                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-medium text-slate-600 mb-1">
-                      Custom / Square Payment Link Base URL (optional)
+                      Square Payment Link Base URL
                     </label>
                     <input
                       name="paymentLinkBaseUrl"
@@ -1108,20 +1091,12 @@ export default async function AdminPage({
                       name="paymentProviderApproved"
                       defaultChecked={integrationCfg.paymentProviderApproved}
                     />
-                    Provider Approved (enable payment links on Leads & Jobs)
+                    Square Approved (enable Square payment links on Leads &amp; Jobs)
                   </label>
 
                   <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-600 space-y-1">
                     <div className="font-semibold text-slate-800">
-                      Stripe & Webhook Status
-                    </div>
-                    <div>
-                      Stripe Secret Key:{" "}
-                      <strong>
-                        {process.env.STRIPE_SECRET_KEY
-                          ? "Connected (live Checkout enabled)"
-                          : "Not set (add STRIPE_SECRET_KEY in Cloudflare Secrets)"}
-                      </strong>
+                      Square Webhook Status
                     </div>
                     <div>
                       Transaction Webhook Endpoint:{" "}

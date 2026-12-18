@@ -2,7 +2,18 @@ import { eq, inArray } from "drizzle-orm";
 import type { Database } from "@/db";
 import { nextRecordId } from "@/db/ids";
 import { integrationSettings, notifications, userGroups } from "@/db/schema";
-import { isTitanSmtpConfigured, sendTitanEmail } from "@/lib/titan-smtp";
+import {
+  isTitanSmtpConfigured,
+  sendTitanEmail,
+  type TitanSenderProfile,
+} from "@/lib/titan-smtp";
+
+const EMPLOYEE_NOREPLY_EVENTS = new Set([
+  "USER_TEMP_PASSWORD",
+  "CONTRACT_SENT",
+  "CONTRACT_RESENT",
+  "CONTRACT_SIGNED_COPY",
+]);
 
 export type NotificationChannel =
   | "IN_APP"
@@ -23,6 +34,7 @@ export async function sendNotification(
     html?: string;
     entityType?: string;
     entityId?: string;
+    senderProfile?: TitanSenderProfile;
   }
 ): Promise<string> {
   const id = await nextRecordId(db, "NOTIFICATION");
@@ -155,14 +167,25 @@ export async function sendNotification(
         }
       } else if (
         channel === "EMAIL" &&
-        isTitanSmtpConfigured() &&
-        params.recipientContact
+        params.recipientContact &&
+        isTitanSmtpConfigured(
+          params.senderProfile ||
+            (EMPLOYEE_NOREPLY_EVENTS.has(params.eventType)
+              ? "NOREPLY"
+              : "SALES")
+        )
       ) {
+        const senderProfile: TitanSenderProfile =
+          params.senderProfile ||
+          (EMPLOYEE_NOREPLY_EVENTS.has(params.eventType)
+            ? "NOREPLY"
+            : "SALES");
         const smtpRes = await sendTitanEmail({
           to: params.recipientContact,
           subject: params.title,
           text: params.message,
           html: params.html,
+          senderProfile,
         });
         status = smtpRes.ok ? "SENT" : "FAILED";
         providerResponse = smtpRes.response;

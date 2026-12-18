@@ -1,10 +1,13 @@
 import tls from "node:tls";
 
+export type TitanSenderProfile = "SALES" | "NOREPLY";
+
 interface TitanEmailInput {
   to: string;
   subject: string;
   text: string;
   html?: string;
+  senderProfile?: TitanSenderProfile;
 }
 
 interface TitanEmailResult {
@@ -12,7 +15,15 @@ interface TitanEmailResult {
   response: string;
 }
 
-export function isTitanSmtpConfigured(): boolean {
+export function isTitanSmtpConfigured(
+  profile: TitanSenderProfile = "SALES"
+): boolean {
+  if (profile === "NOREPLY") {
+    return Boolean(
+      (process.env.TITAN_NOREPLY_USER && process.env.TITAN_NOREPLY_PASS) ||
+        (process.env.TITAN_SMTP_USER && process.env.TITAN_SMTP_PASS)
+    );
+  }
   return Boolean(process.env.TITAN_SMTP_USER && process.env.TITAN_SMTP_PASS);
 }
 
@@ -101,9 +112,22 @@ export async function sendTitanEmail(
 ): Promise<TitanEmailResult> {
   const host = (process.env.TITAN_SMTP_HOST || "smtp.titan.email").trim();
   const port = Number(process.env.TITAN_SMTP_PORT || 465);
-  const user = (process.env.TITAN_SMTP_USER || "").trim();
-  const pass = process.env.TITAN_SMTP_PASS || "";
-  const fromName = (process.env.TITAN_FROM_NAME || "Squeaky Kleaners").trim();
+  const useNoReply =
+    input.senderProfile === "NOREPLY" &&
+    Boolean(process.env.TITAN_NOREPLY_USER && process.env.TITAN_NOREPLY_PASS);
+  const user = (
+    useNoReply
+      ? process.env.TITAN_NOREPLY_USER || ""
+      : process.env.TITAN_SMTP_USER || ""
+  ).trim();
+  const pass = useNoReply
+    ? process.env.TITAN_NOREPLY_PASS || ""
+    : process.env.TITAN_SMTP_PASS || "";
+  const fromName = (
+    useNoReply
+      ? process.env.TITAN_NOREPLY_FROM_NAME || "Squeaky Kleaners CRM"
+      : process.env.TITAN_FROM_NAME || "Squeaky Kleaners"
+  ).trim();
 
   if (!user || !pass) {
     return {

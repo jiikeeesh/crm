@@ -417,7 +417,7 @@ export default async function CleanerPortalPage() {
                               className="px-2.5 py-1.5 text-xs border border-amber-300 rounded-lg bg-white"
                             >
                               <option value="HAND_CASH">Hand Cash</option>
-                              <option value="STRIPE">Stripe (Online)</option>
+                              <option value="SQUARE">Square (Online)</option>
                             </select>
                             <input
                               name="collectedAmount"
@@ -431,7 +431,7 @@ export default async function CleanerPortalPage() {
                           </div>
                           <input
                             name="paymentReference"
-                            placeholder="Stripe receipt ID (required for Stripe) or cash note"
+                            placeholder="Square receipt ID (required for Square) or cash note"
                             className="w-full px-2.5 py-1.5 text-xs border border-amber-300 rounded-lg bg-white"
                           />
                         </>
@@ -589,7 +589,7 @@ export default async function CleanerPortalPage() {
                                         <option value="HAND_CASH">
                                           Hand Cash
                                         </option>
-                                        <option value="STRIPE">Stripe</option>
+                                        <option value="SQUARE">Square</option>
                                       </select>
                                       <input
                                         name="collectedAmount"
@@ -603,7 +603,7 @@ export default async function CleanerPortalPage() {
                                     </div>
                                     <input
                                       name="paymentReference"
-                                      placeholder="Stripe ref (if Stripe) / note"
+                                      placeholder="Square ref (if Square) / note"
                                       className="w-full px-2 py-1 text-xs border border-amber-300 rounded bg-white"
                                     />
                                   </>

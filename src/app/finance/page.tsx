@@ -238,7 +238,7 @@ export default async function FinancePage() {
                     name="method"
                     className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
                   >
-                    <option value="ONLINE">Online (Stripe / Zelle / Card)</option>
+                    <option value="ONLINE">Square (Online / Card)</option>
                     <option value="CASH_TO_COMPANY">
                       Cash Paid to Company
                     </option>
@@ -266,7 +266,7 @@ export default async function FinancePage() {
                   </label>
                   <input
                     name="reference"
-                    placeholder="STRIPE-ID / RECEIPT #"
+                    placeholder="SQUARE-ID / RECEIPT #"
                     className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
                   />
                 </div>

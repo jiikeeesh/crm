@@ -626,13 +626,13 @@ sales@squeakykleaners.com.au`}
                     </div>
                     <div>
                       <label className="block text-[11px] font-medium text-slate-600 mb-1">
-                        Payment Reference (Zelle / Stripe / Venmo)
+                        Square Payment Reference
                       </label>
                       <input
                         name="depositReference"
                         required
                         defaultValue={lead.depositReference || ""}
-                        placeholder="ZELLE-123456"
+                        placeholder="SQUARE-123456"
                         className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-lg bg-white"
                       />
                     </div>
@@ -676,7 +676,7 @@ sales@squeakykleaners.com.au`}
                             name="method"
                             className="w-full px-2.5 py-1.5 text-sm border border-emerald-300 rounded bg-white"
                           >
-                            <option value="ONLINE">Online</option>
+                            <option value="ONLINE">Square (Online)</option>
                             <option value="CASH_TO_COMPANY">
                               Cash to Company
                             </option>
@@ -691,7 +691,7 @@ sales@squeakykleaners.com.au`}
                           name="depositReference"
                           required
                           defaultValue={lead.depositReference || ""}
-                          placeholder="ZELLE-123456"
+                          placeholder="SQUARE-123456"
                           className="w-full px-2.5 py-1.5 text-sm border border-emerald-300 rounded bg-white"
                         />
                       </div>

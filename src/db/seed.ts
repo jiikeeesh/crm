@@ -120,9 +120,9 @@ export async function ensureSeeded(db: Database): Promise<void> {
       messagingProvider: "NONE",
       notifyCustomerBooking: true,
       notifyCleanerDispatch: true,
-      paymentProvider: "PAYID_MANUAL",
+      paymentProvider: "SQUARE",
       paymentProviderApproved: true,
-      payIdIdentifier: "pay@squeakykleaners.com.au",
+      payIdIdentifier: null,
       updatedAt: now,
     })
     .onConflictDoNothing();
