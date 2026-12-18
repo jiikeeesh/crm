@@ -151,6 +151,7 @@ export async function ensureSeeded(db: Database): Promise<void> {
     { key: "WEB_SEO_TASK", prefix: "WEB-", padLength: 3, nextValue: 1 },
     { key: "WEB_SEO_COMMENT", prefix: "WCM-", padLength: 4, nextValue: 1 },
     { key: "WEB_SEO_ATTACHMENT", prefix: "WAT-", padLength: 4, nextValue: 1 },
+    { key: "CONTRACT", prefix: "CTR-", padLength: 3, nextValue: 1 },
     { key: "SERVICE_TYPE", prefix: "SVC-", padLength: 3, nextValue: 24 },
   ];
 

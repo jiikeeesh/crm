@@ -125,16 +125,21 @@ export function CreateStaffForm({
             <option value="AM">Shift: AM (Morning Sales)</option>
             <option value="PM">Shift: PM (Evening Sales)</option>
           </select>
-          <input
-            name="commissionRate"
-            type="number"
-            step="0.01"
-            min="0"
-            max="0.5"
-            defaultValue="0.10"
-            title="Commission Rate (0.10 = 10%)"
-            className="px-3 py-2 text-sm border border-slate-300 rounded-xl"
-          />
+          <div className="flex items-center border border-slate-300 rounded-xl bg-white overflow-hidden">
+            <span className="px-3 py-2 text-xs font-semibold text-slate-500 bg-slate-50 border-r border-slate-200 whitespace-nowrap">
+              Commission (0–1)
+            </span>
+            <input
+              name="commissionRate"
+              type="number"
+              step="0.01"
+              min="0"
+              max="1"
+              defaultValue="0.10"
+              title="Commission Rate (e.g. 0.10 = 10%)"
+              className="w-full px-3 py-2 text-sm bg-white focus:outline-none"
+            />
+          </div>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-xs text-slate-500">

@@ -1,0 +1,623 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
+import { and, eq } from "drizzle-orm";
+import { getDb } from "@/db";
+import { nextRecordId, type SequenceKey } from "@/db/ids";
+import {
+  cleaners,
+  contracts,
+  notifications,
+  userGroups,
+  users,
+} from "@/db/schema";
+import { hashPassword, requirePermission } from "@/lib/auth";
+import { logAudit } from "@/lib/audit";
+import { getAppBaseUrl } from "@/lib/app-url";
+import {
+  formatAuDateTime,
+  normalizeContractForm,
+  validateContractForm,
+  validateSignature,
+  type ContractFieldErrors,
+  type ContractFormValues,
+} from "@/lib/contract-template";
+import { notifyManagersAndOwners, sendNotification } from "@/lib/notifications";
+import {
+  generateSecureToken,
+  generateTemporaryPassword,
+} from "@/lib/password";
+import {
+  buildContractRequestEmail,
+  buildContractSignedEmail,
+  buildTemporaryPasswordEmail,
+} from "@/lib/titan-smtp";
+import type { GroupId } from "@/lib/rbac";
+
+const IMPORTABLE_GROUPS = [
+  "CLEANER",
+  "SALES_REP",
+  "DESIGN",
+  "MANAGER",
+] as const;
+type ImportableGroupId = (typeof IMPORTABLE_GROUPS)[number];
+
+const ROLE_CODE_MAP: Record<ImportableGroupId, SequenceKey> = {
+  CLEANER: "CODE_CLEANER",
+  SALES_REP: "CODE_SALES",
+  DESIGN: "CODE_DESIGN",
+  MANAGER: "CODE_MANAGER",
+};
+
+interface SendContractState {
+  error?: string;
+  created?: {
+    id: string;
+    recipientName: string;
+    recipientEmail: string;
+    contractUrl: string;
+    emailStatus: string;
+    emailResponse: string | null;
+  };
+}
+
+export async function sendContractAction(
+  _prevState: SendContractState | undefined,
+  formData: FormData
+): Promise<SendContractState> {
+  const actor = await requirePermission("contracts:manage");
+  const db = await getDb();
+
+  const recipientEmail = String(formData.get("recipientEmail") || "")
+    .trim()
+    .toLowerCase();
+  const recipientName = String(formData.get("recipientName") || "").trim();
+  const roleTitle =
+    String(formData.get("roleTitle") || "Subcontractor Cleaner").trim() ||
+    "Subcontractor Cleaner";
+  const payTypeRaw = String(formData.get("payType") || "PERCENTAGE").trim();
+  const payType = payTypeRaw === "FIXED" ? "FIXED" : "PERCENTAGE";
+  const payRateRaw = formData.get("payRate");
+  const payRate =
+    payRateRaw !== null && String(payRateRaw).trim() !== ""
+      ? Number(payRateRaw)
+      : 50;
+  const startDate = String(formData.get("startDate") || "").trim() || null;
+
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipientEmail)) {
+    return { error: "A valid recipient email address is required." };
+  }
+  if (!Number.isFinite(payRate) || payRate < 0) {
+    return { error: "Pay rate must be a valid non-negative number." };
+  }
+
+  const contractId = await nextRecordId(db, "CONTRACT");
+  const token = generateSecureToken(24);
+  const now = new Date().toISOString();
+
+  await db.insert(contracts).values({
+    id: contractId,
+    token,
+    recipientName,
+    recipientEmail,
+    roleTitle,
+    payType,
+    payRate,
+    startDate,
+    status: "PENDING",
+    sentById: actor.id,
+    createdAt: now,
+    lastSentAt: now,
+  });
+
+  const baseUrl = await getAppBaseUrl();
+  const contractUrl = `${baseUrl}/contract/${token}`;
+
+  const emailContent = buildContractRequestEmail({
+    name: recipientName,
+    contractId,
+    contractUrl,
+    roleTitle,
+    startDate,
+    senderName: actor.name,
+  });
+
+  const notifId = await sendNotification(db, {
+    channel: "EMAIL",
+    recipientContact: recipientEmail,
+    eventType: "CONTRACT_SENT",
+    title: emailContent.subject,
+    message: emailContent.text,
+    html: emailContent.html,
+    entityType: "CONTRACT",
+    entityId: contractId,
+  });
+
+  const notifRow = (
+    await db
+      .select({
+        status: notifications.status,
+        providerResponse: notifications.providerResponse,
+      })
+      .from(notifications)
+      .where(eq(notifications.id, notifId))
+      .limit(1)
+  )[0];
+
+  await logAudit(db, {
+    actorId: actor.id,
+    action: "CONTRACT_SENT",
+    entityType: "CONTRACT",
+    entityId: contractId,
+    details: { recipientName, recipientEmail, roleTitle, payType, payRate, startDate },
+  });
+
+  revalidatePath("/contracts");
+  revalidatePath("/notifications");
+
+  return {
+    created: {
+      id: contractId,
+      recipientName,
+      recipientEmail,
+      contractUrl,
+      emailStatus: notifRow?.status || "QUEUED",
+      emailResponse: notifRow?.providerResponse || null,
+    },
+  };
+}
+
+export async function resendContractEmailAction(formData: FormData) {
+  const actor = await requirePermission("contracts:manage");
+  const db = await getDb();
+
+  const contractId = String(formData.get("contractId") || "").trim();
+  if (!contractId) throw new Error("Contract ID is required.");
+
+  const existing = (
+    await db
+      .select()
+      .from(contracts)
+      .where(eq(contracts.id, contractId))
+      .limit(1)
+  )[0];
+
+  if (!existing) throw new Error("Contract not found.");
+  if (existing.status !== "PENDING") {
+    throw new Error("Only pending contracts can be resent.");
+  }
+
+  const baseUrl = await getAppBaseUrl();
+  const contractUrl = `${baseUrl}/contract/${existing.token}`;
+  const now = new Date().toISOString();
+
+  const emailContent = buildContractRequestEmail({
+    name: existing.recipientName,
+    contractId: existing.id,
+    contractUrl,
+    roleTitle: existing.roleTitle,
+    startDate: existing.startDate,
+    senderName: actor.name,
+    isReminder: true,
+  });
+
+  await sendNotification(db, {
+    channel: "EMAIL",
+    recipientContact: existing.recipientEmail,
+    eventType: "CONTRACT_RESENT",
+    title: emailContent.subject,
+    message: emailContent.text,
+    html: emailContent.html,
+    entityType: "CONTRACT",
+    entityId: existing.id,
+  });
+
+  await db
+    .update(contracts)
+    .set({ lastSentAt: now })
+    .where(eq(contracts.id, existing.id));
+
+  await logAudit(db, {
+    actorId: actor.id,
+    action: "CONTRACT_RESENT",
+    entityType: "CONTRACT",
+    entityId: existing.id,
+    details: { recipientEmail: existing.recipientEmail },
+  });
+
+  revalidatePath("/contracts");
+}
+
+interface SubmitContractState {
+  ok?: boolean;
+  error?: string;
+  fieldErrors?: ContractFieldErrors;
+  signatureError?: string;
+  downloadUrl?: string;
+  signedAt?: string;
+}
+
+/**
+ * PUBLIC action — authenticated strictly by the unguessable 192-bit contract token.
+ * Locks the contract permanently on submission so it cannot be edited again.
+ */
+export async function submitPublicContractAction(
+  _prevState: SubmitContractState | undefined,
+  formData: FormData
+): Promise<SubmitContractState> {
+  const token = String(formData.get("token") || "").trim();
+  if (!token || token.length < 16) {
+    return { error: "Invalid contract link." };
+  }
+
+  const db = await getDb();
+  const existing = (
+    await db
+      .select()
+      .from(contracts)
+      .where(eq(contracts.token, token))
+      .limit(1)
+  )[0];
+
+  if (!existing) {
+    return { error: "This contract link is invalid or has expired." };
+  }
+  if (existing.status !== "PENDING") {
+    return {
+      error: "This contract has already been signed and locked.",
+      downloadUrl: `/api/contract/${token}/pdf`,
+    };
+  }
+
+  const values = normalizeContractForm({
+    fullLegalName: formData.get("fullLegalName"),
+    abn: formData.get("abn"),
+    address: formData.get("address"),
+    phone: formData.get("phone"),
+    email: formData.get("email"),
+    emergencyName: formData.get("emergencyName"),
+    emergencyRelationship: formData.get("emergencyRelationship"),
+    emergencyPhone: formData.get("emergencyPhone"),
+    bankAccountName: formData.get("bankAccountName"),
+    bankBsb: formData.get("bankBsb"),
+    bankAccountNumber: formData.get("bankAccountNumber"),
+    gstRegistered: formData.get("gstRegistered"),
+    insuranceProvider: formData.get("insuranceProvider"),
+    insurancePolicyNumber: formData.get("insurancePolicyNumber"),
+    startDate: formData.get("startDate"),
+  });
+
+  const fieldErrors = validateContractForm(values);
+  if (Object.keys(fieldErrors).length > 0) {
+    return {
+      error: "Please fix the highlighted fields before signing.",
+      fieldErrors,
+    };
+  }
+
+  const acceptUnderstanding = formData.get("acceptUnderstanding") === "on";
+  const acceptIndependent = formData.get("acceptIndependent") === "on";
+  const acceptTerms = formData.get("acceptTerms") === "on";
+  if (!acceptUnderstanding || !acceptIndependent || !acceptTerms) {
+    return {
+      error:
+        "Please tick all three acceptance confirmations in Section 16 before signing.",
+    };
+  }
+
+  const signatureType = String(formData.get("signatureType") || "").trim();
+  const signatureData = String(formData.get("signatureData") || "");
+  const sigErr = validateSignature(signatureType, signatureData);
+  if (sigErr) {
+    return { error: sigErr, signatureError: sigErr };
+  }
+
+  const reqHeaders = await headers();
+  const signerIp =
+    reqHeaders.get("cf-connecting-ip") ||
+    reqHeaders.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    reqHeaders.get("x-real-ip") ||
+    "unknown";
+  const signerUserAgent = (reqHeaders.get("user-agent") || "unknown").slice(
+    0,
+    240
+  );
+  const now = new Date().toISOString();
+
+  // Atomic lock: only update if still PENDING
+  const updated = await db
+    .update(contracts)
+    .set({
+      recipientName: values.fullLegalName,
+      recipientEmail: values.email,
+      startDate: values.startDate,
+      status: "SIGNED",
+      formData: JSON.stringify(values),
+      signatureType,
+      signatureData,
+      signedAt: now,
+      signerIp,
+      signerUserAgent,
+    })
+    .where(and(eq(contracts.id, existing.id), eq(contracts.status, "PENDING")))
+    .returning({ id: contracts.id });
+
+  if (updated.length === 0) {
+    return {
+      error: "This contract has already been signed and locked.",
+      downloadUrl: `/api/contract/${token}/pdf`,
+    };
+  }
+
+  const baseUrl = await getAppBaseUrl();
+  const publicContractUrl = `${baseUrl}/contract/${token}`;
+
+  // Email signed confirmation with link to the contract page (not raw PDF)
+  const signedEmail = buildContractSignedEmail({
+    name: values.fullLegalName,
+    contractId: existing.id,
+    contractUrl: publicContractUrl,
+    signedAt: formatAuDateTime(now),
+  });
+  await sendNotification(db, {
+    channel: "EMAIL",
+    recipientContact: values.email,
+    eventType: "CONTRACT_SIGNED_COPY",
+    title: signedEmail.subject,
+    message: signedEmail.text,
+    html: signedEmail.html,
+    entityType: "CONTRACT",
+    entityId: existing.id,
+  });
+
+  // Notify CRM Managers & Owners in-app
+  await notifyManagersAndOwners(db, {
+    eventType: "CONTRACT_SIGNED",
+    title: `Contract Signed: ${existing.id} (${values.fullLegalName})`,
+    message: `${values.fullLegalName} (ABN ${values.abn}) signed their ${existing.roleTitle} agreement. Open Contracts to download PDF or Import as Staff.`,
+    entityType: "CONTRACT",
+    entityId: existing.id,
+  });
+
+  revalidatePath(`/contract/${token}`);
+  revalidatePath("/contracts");
+  revalidatePath("/notifications");
+
+  return {
+    ok: true,
+    downloadUrl: `/api/contract/${token}/pdf`,
+    signedAt: now,
+  };
+}
+
+interface ImportStaffState {
+  error?: string;
+  imported?: {
+    userId: string;
+    name: string;
+    email: string;
+    username: string;
+    staffCode: string;
+    roleGroup: GroupId;
+    temporaryPassword: string;
+  };
+}
+
+/**
+ * One-click import of a SIGNED contract into CRM Staff (+ Cleaner profile if CLEANER role).
+ * Prevents duplicate imports by locking status to IMPORTED and storing importedUserId.
+ */
+export async function importContractToStaffAction(
+  _prevState: ImportStaffState | undefined,
+  formData: FormData
+): Promise<ImportStaffState> {
+  const actor = await requirePermission("contracts:manage");
+  const db = await getDb();
+
+  const contractId = String(formData.get("contractId") || "").trim();
+  const groupRaw = String(formData.get("groupId") || "CLEANER").trim();
+  const groupId: ImportableGroupId = (
+    IMPORTABLE_GROUPS as readonly string[]
+  ).includes(groupRaw)
+    ? (groupRaw as ImportableGroupId)
+    : "CLEANER";
+  const commissionPctRaw = formData.get("commissionPct");
+  const commissionPctNum =
+    commissionPctRaw !== null && String(commissionPctRaw).trim() !== ""
+      ? Number(commissionPctRaw)
+      : groupId === "SALES_REP"
+        ? 10
+        : 0;
+  const commissionRate =
+    Number.isFinite(commissionPctNum) && commissionPctNum >= 0
+      ? Math.min(commissionPctNum, 100) / 100
+      : 0;
+
+  if (!contractId) return { error: "Contract ID is required." };
+
+  const contract = (
+    await db
+      .select()
+      .from(contracts)
+      .where(eq(contracts.id, contractId))
+      .limit(1)
+  )[0];
+
+  if (!contract) return { error: "Contract not found." };
+  if (contract.status === "IMPORTED" || contract.importedUserId) {
+    return { error: "This contract has already been imported to Staff." };
+  }
+  if (contract.status !== "SIGNED" || !contract.formData) {
+    return { error: "Contract must be signed before importing to Staff." };
+  }
+
+  const parsed = JSON.parse(contract.formData) as ContractFormValues;
+  const email = (parsed.email || contract.recipientEmail).trim().toLowerCase();
+  const name = (parsed.fullLegalName || contract.recipientName).trim();
+
+  // Check for existing user with same email
+  const existingUser = (
+    await db
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.email, email))
+      .limit(1)
+  )[0];
+  if (existingUser) {
+    return {
+      error: `A staff account with email ${email} already exists (${existingUser.id}).`,
+    };
+  }
+
+  const userId = await nextRecordId(db, "USER");
+  const staffCode = await nextRecordId(db, ROLE_CODE_MAP[groupId]);
+  const usernameBase = email
+    .split("@")[0]
+    .replace(/[^a-z0-9._-]/g, "")
+    .slice(0, 20);
+  const username = `${usernameBase || "staff"}_${staffCode.slice(-3).toLowerCase()}`;
+
+  const temporaryPassword = generateTemporaryPassword(12);
+  const passwordHash = await hashPassword(temporaryPassword);
+  const now = new Date().toISOString();
+
+  await db.insert(users).values({
+    id: userId,
+    staffCode,
+    username,
+    email,
+    name,
+    passwordHash,
+    mustChangePassword: true,
+    shift: "ANY",
+    commissionRate,
+    isActive: true,
+    createdAt: now,
+  });
+
+  await db.insert(userGroups).values({ userId, groupId });
+
+  if (groupId === "CLEANER") {
+    const cleanerId = await nextRecordId(db, "CLEANER");
+    const cleanerNotes = [
+      `Imported from Contract ${contract.id}`,
+      `ABN: ${parsed.abn}`,
+      `Address: ${parsed.address}`,
+      `Emergency: ${parsed.emergencyName} (${parsed.emergencyRelationship}) ${parsed.emergencyPhone}`,
+      `Bank: ${parsed.bankAccountName} | BSB ${parsed.bankBsb} | Acc ${parsed.bankAccountNumber}`,
+      parsed.gstRegistered ? "GST Registered: Yes" : "GST Registered: No",
+      parsed.insuranceProvider
+        ? `Insurance: ${parsed.insuranceProvider} ${parsed.insurancePolicyNumber || ""}`.trim()
+        : null,
+    ]
+      .filter(Boolean)
+      .join(" | ");
+
+    await db.insert(cleaners).values({
+      id: cleanerId,
+      userId,
+      name,
+      phone: parsed.phone || "Pending phone",
+      email,
+      serviceAreas: "Greater Sydney",
+      availability: "Mon-Sat",
+      agreedRate: contract.payRate > 0 ? contract.payRate : 0,
+      rateType: contract.payType === "PERCENTAGE" ? "PERCENTAGE" : "FLAT",
+      isActive: true,
+      notes: cleanerNotes,
+      createdAt: now,
+    });
+  }
+
+  await db
+    .update(contracts)
+    .set({
+      status: "IMPORTED",
+      importedUserId: userId,
+      importedAt: now,
+    })
+    .where(eq(contracts.id, contract.id));
+
+  await logAudit(db, {
+    actorId: actor.id,
+    action: "CONTRACT_IMPORTED_TO_STAFF",
+    entityType: "CONTRACT",
+    entityId: contract.id,
+    details: { userId, staffCode, username, email, groupId },
+  });
+
+  // Email welcome credentials to new staff member
+  const welcomeEmail = buildTemporaryPasswordEmail({
+    name,
+    email,
+    username,
+    staffCode,
+    temporaryPassword,
+    reason: "NEW_ACCOUNT",
+  });
+  await sendNotification(db, {
+    channel: "EMAIL",
+    recipientUserId: userId,
+    recipientContact: email,
+    eventType: "USER_TEMP_PASSWORD",
+    title: welcomeEmail.subject,
+    message: welcomeEmail.text,
+    html: welcomeEmail.html,
+    entityType: "USER",
+    entityId: userId,
+  });
+
+  revalidatePath("/contracts");
+  revalidatePath("/admin");
+  revalidatePath("/cleaners");
+  revalidatePath("/dashboard");
+
+  return {
+    imported: {
+      userId,
+      name,
+      email,
+      username,
+      staffCode,
+      roleGroup: groupId,
+      temporaryPassword,
+    },
+  };
+}
+
+/**
+ * Only OWNER (Admin) and DEVELOPER (permission: records:delete) can delete contracts.
+ */
+export async function deleteContractAction(formData: FormData) {
+  const actor = await requirePermission("records:delete");
+  const db = await getDb();
+
+  const contractId = String(formData.get("contractId") || "").trim();
+  if (!contractId) throw new Error("Contract ID is required.");
+
+  const existing = (
+    await db
+      .select()
+      .from(contracts)
+      .where(eq(contracts.id, contractId))
+      .limit(1)
+  )[0];
+  if (!existing) throw new Error("Contract not found.");
+
+  await db.delete(contracts).where(eq(contracts.id, contractId));
+
+  await logAudit(db, {
+    actorId: actor.id,
+    action: "CONTRACT_DELETED",
+    entityType: "CONTRACT",
+    entityId: contractId,
+    details: {
+      recipientName: existing.recipientName,
+      recipientEmail: existing.recipientEmail,
+      status: existing.status,
+    },
+  });
+
+  revalidatePath("/contracts");
+}

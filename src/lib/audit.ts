@@ -14,7 +14,8 @@ export async function logAudit(
       | "CLEANER"
       | "USER"
       | "GROUP"
-      | "WEB_SEO_TASK";
+      | "WEB_SEO_TASK"
+      | "CONTRACT";
     entityId: string;
     details: Record<string, unknown>;
   }

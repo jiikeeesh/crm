@@ -7,6 +7,8 @@ export async function proxy(request: NextRequest) {
 
   if (
     pathname === "/login" ||
+    pathname.startsWith("/contract/") ||
+    pathname.startsWith("/api/contract/") ||
     pathname.startsWith("/api/health") ||
     pathname.startsWith("/api/cron/") ||
     pathname.startsWith("/api/webhooks/")
@@ -79,6 +81,17 @@ export async function proxy(request: NextRequest) {
   if (pathname.startsWith("/finance") && !isOwner && !isManager) {
     const url = new URL("/leads", request.url);
     url.searchParams.set("error", "finance_restricted");
+    return NextResponse.redirect(url);
+  }
+
+  if (
+    (pathname.startsWith("/contracts") ||
+      pathname.startsWith("/api/contracts/")) &&
+    !isOwner &&
+    !isManager
+  ) {
+    const url = new URL("/leads", request.url);
+    url.searchParams.set("error", "contracts_restricted");
     return NextResponse.redirect(url);
   }
 

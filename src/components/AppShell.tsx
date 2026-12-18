@@ -10,6 +10,7 @@ import {
   ClipboardCheck,
   Bell,
   Globe,
+  FileSignature,
 } from "lucide-react";
 import { hasPermission, type AuthUser, type Permission } from "@/lib/rbac";
 import { logoutAction } from "@/actions/auth";
@@ -76,6 +77,14 @@ const NAV_ITEMS: NavItem[] = [
     shortLabel: "Web & SEO",
     icon: Globe,
     permission: "websites_seo:manage",
+    mobileSecondary: true,
+  },
+  {
+    href: "/contracts",
+    label: "Contracts",
+    shortLabel: "Contracts",
+    icon: FileSignature,
+    permission: "contracts:manage",
     mobileSecondary: true,
   },
   {

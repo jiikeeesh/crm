@@ -32,6 +32,7 @@ export const ALL_PERMISSIONS = [
   "delete:request_lead",
   "users:reset_password",
   "websites_seo:manage",
+  "contracts:manage",
 ] as const;
 
 export type Permission = (typeof ALL_PERMISSIONS)[number];
@@ -62,6 +63,7 @@ export const DEFAULT_GROUP_PERMISSIONS: Record<GroupId, Permission[]> = {
     "delete:request_lead",
     "users:reset_password",
     "websites_seo:manage",
+    "contracts:manage",
   ],
   SALES_REP: [
     "leads:read",

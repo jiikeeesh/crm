@@ -11,6 +11,18 @@ function pickRandomChar(charset: string): string {
 }
 
 /**
+ * Generates a URL-safe cryptographically secure random token (192 bits).
+ */
+export function generateSecureToken(byteLength = 24): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(byteLength));
+  let binary = "";
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+/**
  * Generates a cryptographically secure random temporary password
  * (guaranteed to include uppercase, lowercase, digit, and symbol,
  * avoiding ambiguous characters like 0/O/1/l/I).

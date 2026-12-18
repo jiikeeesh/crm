@@ -445,8 +445,9 @@ export function buildTemporaryPasswordEmail(params: {
     ? "Your Squeaky Kleaners CRM password has been reset. Sign in and update your temporary password."
     : "Your Squeaky Kleaners CRM staff account is ready. Sign in and update your temporary password.";
 
+  const greetingName = params.name.trim() || "there";
   const text = [
-    `Hi ${params.name},`,
+    `Hi ${greetingName},`,
     ``,
     isReset
       ? `Your Squeaky Kleaners CRM password was reset${params.resetByName ? ` by ${params.resetByName}` : ""}.`
@@ -732,5 +733,151 @@ export function buildPaymentRequestEmail(params: {
       "Squeaky Kleaners Payment",
       bodyHtml
     ),
+  };
+}
+
+export function buildContractRequestEmail(params: {
+  name: string;
+  contractId: string;
+  contractUrl: string;
+  roleTitle: string;
+  startDate?: string | null;
+  senderName?: string | null;
+  isReminder?: boolean;
+}): { subject: string; text: string; html: string } {
+  const subject = params.isReminder
+    ? `Reminder: Please Sign Your Squeaky Kleaners Contractor Agreement (${params.contractId})`
+    : `Action Required: Sign Your Squeaky Kleaners Contractor Agreement (${params.contractId})`;
+
+  const greetingName = params.name.trim() || "there";
+  const text = [
+    `Hi ${greetingName},`,
+    ``,
+    params.isReminder
+      ? `This is a friendly reminder to complete your Squeaky Kleaners Sole Trader / Subcontractor Services Agreement.`
+      : `Welcome to Squeaky Kleaners! Please review and sign your Sole Trader / Subcontractor Services Agreement online.`,
+    ``,
+    `Role: ${params.roleTitle}`,
+    params.startDate ? `Start Date: ${params.startDate}` : null,
+    `Reference: ${params.contractId}`,
+    ``,
+    `Open the contract form here: ${params.contractUrl}`,
+    ``,
+    `What to do:`,
+    `1. Open the form link and read the agreement carefully.`,
+    `2. Fill in your Full Legal Name, ABN, address, contact, emergency and bank details.`,
+    `3. Sign digitally and submit.`,
+    ``,
+    `This link is unique to you. Please do not share it. Questions? Reply to this email or contact sales@squeakykleaners.com.au.`,
+    ``,
+    `Squeaky Kleaners Pty Ltd \u2022 Greater Sydney, Australia`,
+  ]
+    .filter((l) => l !== null)
+    .join("\n");
+
+  const bodyHtml = `
+    <p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#334155;">
+      Hi <strong>${escapeHtml(greetingName)}</strong>,
+    </p>
+    <p style="margin:0 0 18px;font-size:14px;line-height:1.6;color:#334155;">
+      ${
+        params.isReminder
+          ? "This is a friendly reminder to complete your <strong>Sole Trader / Subcontractor Services Agreement</strong>."
+          : "Welcome to Squeaky Kleaners! Please review and sign your <strong>Sole Trader / Subcontractor Services Agreement</strong> online."
+      }
+    </p>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:12px;padding:14px 16px;margin-bottom:20px;font-size:13px;">
+      <tr><td style="padding:5px 0;color:#64748B;">Reference</td><td style="padding:5px 0;font-family:monospace;font-weight:700;text-align:right;color:#046BD2;">${escapeHtml(params.contractId)}</td></tr>
+      <tr><td style="padding:5px 0;color:#64748B;">Role</td><td style="padding:5px 0;font-weight:600;text-align:right;">${escapeHtml(params.roleTitle)}</td></tr>
+      ${params.startDate ? `<tr><td style="padding:5px 0;color:#64748B;">Start Date</td><td style="padding:5px 0;font-weight:600;text-align:right;">${escapeHtml(params.startDate)}</td></tr>` : ""}
+    </table>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-bottom:14px;">
+      <tr><td align="center">
+        <table role="presentation" cellspacing="0" cellpadding="0" border="0"><tr>
+          <td align="center" bgcolor="#2563eb" style="border-radius:10px;background-color:#2563eb;">
+            <a href="${escapeHtml(params.contractUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:13px 28px;font-size:14px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:10px;">Open Contract Form &amp; Sign &rarr;</a>
+          </td>
+        </tr></table>
+      </td></tr>
+    </table>
+    <p style="margin:0 0 18px;font-size:12px;line-height:1.5;color:#64748b;text-align:center;">
+      Or copy this link into your browser:<br/>
+      <a href="${escapeHtml(params.contractUrl)}" style="color:#2563eb;word-break:break-all;">${escapeHtml(params.contractUrl)}</a>
+    </p>
+    <p style="margin:0 0 6px;font-size:13px;font-weight:700;color:#0f172a;">What to do</p>
+    <ol style="margin:0 0 16px;padding-left:18px;font-size:13px;line-height:1.7;color:#475569;">
+      <li>Open the form link and read the agreement carefully.</li>
+      <li>Fill in your Full Legal Name, ABN, address, contact, emergency and bank details.</li>
+      <li>Sign digitally and submit.</li>
+    </ol>
+    <p style="margin:0;font-size:12px;line-height:1.6;color:#92400e;background:#fffbeb;border:1px solid #fde68a;border-left:4px solid #d97706;border-radius:8px;padding:10px 12px;">
+      This link is unique to you. Please do not share it with anyone.
+    </p>
+  `;
+
+  return {
+    subject,
+    text,
+    html: wrapBrandedHtml("Your Contractor Agreement Is Ready", "Contract Signing", bodyHtml),
+  };
+}
+
+export function buildContractSignedEmail(params: {
+  name: string;
+  contractId: string;
+  contractUrl: string;
+  signedAt: string;
+}): { subject: string; text: string; html: string } {
+  const subject = `Signed: Your Squeaky Kleaners Contractor Agreement (${params.contractId})`;
+
+  const greetingName = params.name.trim() || "there";
+  const text = [
+    `Hi ${greetingName},`,
+    ``,
+    `Thank you \u2014 your Sole Trader / Subcontractor Services Agreement has been signed and recorded.`,
+    ``,
+    `Reference: ${params.contractId}`,
+    `Signed: ${params.signedAt}`,
+    ``,
+    `View your signed contract page: ${params.contractUrl}`,
+    ``,
+    `Please keep this email for your records. Our team will be in touch shortly with your staff login details.`,
+    ``,
+    `Squeaky Kleaners Pty Ltd \u2022 Greater Sydney, Australia`,
+  ].join("\n");
+
+  const bodyHtml = `
+    <p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#334155;">
+      Hi <strong>${escapeHtml(greetingName)}</strong>,
+    </p>
+    <p style="margin:0 0 18px;font-size:14px;line-height:1.6;color:#334155;">
+      Thank you &mdash; your <strong>Sole Trader / Subcontractor Services Agreement</strong> has been signed and recorded.
+    </p>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#F0FDF4;border:1px solid #BBF7D0;border-radius:12px;padding:14px 16px;margin-bottom:20px;font-size:13px;">
+      <tr><td style="padding:5px 0;color:#166534;">Reference</td><td style="padding:5px 0;font-family:monospace;font-weight:700;text-align:right;color:#15803D;">${escapeHtml(params.contractId)}</td></tr>
+      <tr><td style="padding:5px 0;color:#166534;">Signed</td><td style="padding:5px 0;font-weight:600;text-align:right;">${escapeHtml(params.signedAt)}</td></tr>
+    </table>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-bottom:14px;">
+      <tr><td align="center">
+        <table role="presentation" cellspacing="0" cellpadding="0" border="0"><tr>
+          <td align="center" bgcolor="#2563eb" style="border-radius:10px;background-color:#2563eb;">
+            <a href="${escapeHtml(params.contractUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:13px 28px;font-size:14px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:10px;">View Signed Contract Page &rarr;</a>
+          </td>
+        </tr></table>
+      </td></tr>
+    </table>
+    <p style="margin:0 0 14px;font-size:12px;line-height:1.5;color:#64748b;text-align:center;">
+      Or copy this link into your browser:<br/>
+      <a href="${escapeHtml(params.contractUrl)}" style="color:#2563eb;word-break:break-all;">${escapeHtml(params.contractUrl)}</a>
+    </p>
+    <p style="margin:0;font-size:13px;line-height:1.6;color:#475569;">
+      Please keep this email for your records. Our team will be in touch shortly with your staff login details.
+    </p>
+  `;
+
+  return {
+    subject,
+    text,
+    html: wrapBrandedHtml("Contract Signed", "Contract Confirmation", bodyHtml),
   };
 }

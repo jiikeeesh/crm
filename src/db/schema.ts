@@ -393,3 +393,28 @@ export const webSeoAttachments = sqliteTable("web_seo_attachments", {
     .references(() => users.id),
   createdAt: text("created_at").notNull(),
 });
+
+export const contracts = sqliteTable("contracts", {
+  id: text("id").primaryKey(), // CTR-001
+  token: text("token").notNull().unique(), // secure public link token
+  recipientName: text("recipient_name").notNull(),
+  recipientEmail: text("recipient_email").notNull(),
+  roleTitle: text("role_title").notNull().default("Cleaner"),
+  payType: text("pay_type").notNull().default("PERCENTAGE"), // PERCENTAGE | FIXED
+  payRate: real("pay_rate").notNull().default(0),
+  startDate: text("start_date"),
+  status: text("status").notNull().default("PENDING"), // PENDING | SIGNED | IMPORTED
+  sentById: text("sent_by_id")
+    .notNull()
+    .references(() => users.id),
+  createdAt: text("created_at").notNull(),
+  lastSentAt: text("last_sent_at").notNull(),
+  formData: text("form_data"), // JSON of submitted contractor details
+  signatureType: text("signature_type"), // DRAWN | TYPED
+  signatureData: text("signature_data"), // PNG data URL or typed name
+  signedAt: text("signed_at"),
+  signerIp: text("signer_ip"),
+  signerUserAgent: text("signer_user_agent"),
+  importedUserId: text("imported_user_id").references(() => users.id),
+  importedAt: text("imported_at"),
+});
