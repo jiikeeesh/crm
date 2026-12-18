@@ -30,9 +30,9 @@ import { createPaymentLinkAction } from "@/actions/integrations";
 import {
   DEPOSIT_STATUS_COLORS,
   formatCurrency,
-  formatDateTime,
   LEAD_STATUS_COLORS,
 } from "@/lib/format";
+import { getDateTimeFormatter } from "@/lib/timezone";
 import {
   getAllowedShiftOptions,
   getShiftRoutingHint,
@@ -58,6 +58,7 @@ export default async function LeadDetailPage({
   const { id } = await params;
   const db = await getDb();
   await ensureSeeded(db);
+  const formatDateTime = await getDateTimeFormatter();
 
   const [
     leadRows,

@@ -14,7 +14,7 @@ import {
   markNotificationReadAction,
   runRemindersNowAction,
 } from "@/actions/notifications";
-import { formatDateTime } from "@/lib/format";
+import { getDateTimeFormatter } from "@/lib/timezone";
 import {
   Bell,
   RefreshCw,
@@ -48,6 +48,7 @@ export default async function NotificationsPage() {
 
   const db = await getDb();
   await ensureSeeded(db);
+  const formatDateTime = await getDateTimeFormatter();
 
   // Strictly show ONLY notifications where the logged-in user is directly involved
   const items = await db

@@ -9,7 +9,7 @@ import { AppShell } from "@/components/AppShell";
 import { SendContractForm } from "@/components/SendContractForm";
 import { ContractRowActions } from "@/components/ContractRowActions";
 import { ContractsAutoSync } from "@/components/ContractsAutoSync";
-import { formatDateTime } from "@/lib/format";
+import { getDateTimeFormatter } from "@/lib/timezone";
 import { formatPayStructure } from "@/lib/contract-template";
 import { FileSignature, Send } from "lucide-react";
 
@@ -35,6 +35,7 @@ export default async function ContractsPage() {
   const canDelete = hasPermission(user, "records:delete");
   const db = await getDb();
   await ensureSeeded(db);
+  const formatDateTime = await getDateTimeFormatter();
 
   const [allContracts, allUsers, devGroups, baseUrl] = await Promise.all([
     db.select().from(contracts).orderBy(desc(contracts.createdAt)),

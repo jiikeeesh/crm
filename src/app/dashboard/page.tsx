@@ -24,7 +24,8 @@ import {
   requestDeletionAction,
   reviewDeletionRequestAction,
 } from "@/actions/deletions";
-import { formatCurrency, formatDateTime, isOverdue } from "@/lib/format";
+import { formatCurrency, isOverdue } from "@/lib/format";
+import { getDateTimeFormatter } from "@/lib/timezone";
 import { getLeadSourceBadgeClass } from "@/lib/lead-sources";
 import { formatBytes, getStorageUsage } from "@/lib/storage";
 import {
@@ -50,6 +51,7 @@ export default async function DashboardPage() {
   const isOwner = user.groups.includes("OWNER") || isDeveloper;
   const db = await getDb();
   await ensureSeeded(db);
+  const formatDateTime = await getDateTimeFormatter();
 
   const [
     allLeads,

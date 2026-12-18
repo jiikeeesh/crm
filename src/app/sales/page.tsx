@@ -12,7 +12,8 @@ import {
 } from "@/db/schema";
 import { requirePagePermission } from "@/lib/auth";
 import { AppShell } from "@/components/AppShell";
-import { formatCurrency, formatDateTime, isOverdue } from "@/lib/format";
+import { formatCurrency, isOverdue } from "@/lib/format";
+import { getDateTimeFormatter } from "@/lib/timezone";
 import { getLeadSourceBadgeClass } from "@/lib/lead-sources";
 import {
   ArrowRight,
@@ -51,6 +52,7 @@ export default async function SalesDashboardPage() {
 
   const db = await getDb();
   await ensureSeeded(db);
+  const formatDateTime = await getDateTimeFormatter();
 
   const [allLeads, allActivities, allUsers, myNotifications, myDispatchReqs] =
     await Promise.all([

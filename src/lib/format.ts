@@ -6,17 +6,28 @@ export function formatCurrency(amount: number): string {
   }).format(amount);
 }
 
-export function formatDateTime(iso: string | null | undefined): string {
+export function formatDateTime(
+  iso: string | null | undefined,
+  timeZone?: string
+): string {
   if (!iso) return "—";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
-  return new Intl.DateTimeFormat("en-AU", {
+  const opts: Intl.DateTimeFormatOptions = {
     month: "short",
     day: "numeric",
     year: "numeric",
     hour: "numeric",
     minute: "2-digit",
-  }).format(d);
+  };
+  if (timeZone) {
+    try {
+      return new Intl.DateTimeFormat("en-AU", { ...opts, timeZone }).format(d);
+    } catch {
+      // Invalid timezone string — fall back below
+    }
+  }
+  return new Intl.DateTimeFormat("en-AU", opts).format(d);
 }
 
 export function isOverdue(iso: string | null | undefined): boolean {

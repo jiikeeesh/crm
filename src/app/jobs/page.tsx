@@ -18,11 +18,11 @@ import {
 } from "@/actions/jobs";
 import {
   formatCurrency,
-  formatDateTime,
   formatJobStatus,
   JOB_STATUS_COLORS,
   PAYMENT_STATUS_COLORS,
 } from "@/lib/format";
+import { getDateTimeFormatter } from "@/lib/timezone";
 import {
   Bell,
   AlertCircle,
@@ -39,6 +39,7 @@ export default async function JobsPage() {
   const canManageWebSeo = hasPermission(user, "websites_seo:manage");
   const db = await getDb();
   await ensureSeeded(db);
+  const formatDateTime = await getDateTimeFormatter();
 
   const [allJobs, allLeads, allCleaners, pendingRequests, allUsers] =
     await Promise.all([

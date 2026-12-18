@@ -19,7 +19,7 @@ import {
   deleteWebSeoTaskAction,
   updateWebSeoTaskStatusAction,
 } from "@/actions/web-seo";
-import { formatDateTime } from "@/lib/format";
+import { getDateTimeFormatter } from "@/lib/timezone";
 import {
   Briefcase,
   Globe,
@@ -84,6 +84,7 @@ export default async function WebsitesSeoPage({
 
   const db = await getDb();
   await ensureSeeded(db);
+  const formatDateTime = await getDateTimeFormatter();
 
   const [allTasks, allComments, allAttachments, allUsers, allUserGroups] =
     await Promise.all([

@@ -36,7 +36,7 @@ import {
   markNotificationReadAction,
   runRemindersNowAction,
 } from "@/actions/notifications";
-import { formatDateTime } from "@/lib/format";
+import { getDateTimeFormatter } from "@/lib/timezone";
 import { SERVICE_CATEGORIES } from "@/lib/services";
 import {
   Bell,
@@ -87,6 +87,7 @@ export default async function AdminPage({
 
   const db = await getDb();
   await ensureSeeded(db);
+  const formatDateTime = await getDateTimeFormatter();
 
   const [
     rawUsers,

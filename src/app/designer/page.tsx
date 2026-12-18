@@ -11,7 +11,7 @@ import {
 } from "@/db/schema";
 import { requirePagePermission } from "@/lib/auth";
 import { AppShell } from "@/components/AppShell";
-import { formatDateTime } from "@/lib/format";
+import { getDateTimeFormatter } from "@/lib/timezone";
 import {
   Calendar,
   CheckCircle2,
@@ -69,6 +69,7 @@ export default async function DesignerDashboardPage() {
   }
   const db = await getDb();
   await ensureSeeded(db);
+  const formatDateTime = await getDateTimeFormatter();
 
   const [allTasks, allComments, allAttachments, allUsers] = await Promise.all([
     db.select().from(webSeoTasks).orderBy(desc(webSeoTasks.updatedAt)),

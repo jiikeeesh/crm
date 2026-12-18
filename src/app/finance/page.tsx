@@ -25,9 +25,9 @@ import {
 } from "@/actions/finance";
 import {
   formatCurrency,
-  formatDateTime,
   PAYMENT_STATUS_COLORS,
 } from "@/lib/format";
+import { getDateTimeFormatter } from "@/lib/timezone";
 import { AlertTriangle, CheckCircle2, Lock, ShieldCheck, Trash2, X } from "lucide-react";
 
 export default async function FinancePage() {
@@ -40,6 +40,7 @@ export default async function FinancePage() {
 
   const db = await getDb();
   await ensureSeeded(db);
+  const formatDateTime = await getDateTimeFormatter();
 
   const [
     allPayments,

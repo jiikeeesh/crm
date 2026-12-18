@@ -5,6 +5,18 @@ import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth";
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
+  // Attach Cloudflare geolocation timezone header when browser cookie isn't set yet
+  const cfTz =
+    (request as NextRequest & { cf?: { timezone?: string } }).cf?.timezone ||
+    request.headers.get("cf-timezone") ||
+    "";
+  const nextWithTz = () => {
+    if (!cfTz) return NextResponse.next();
+    const requestHeaders = new Headers(request.headers);
+    requestHeaders.set("x-user-tz", cfTz);
+    return NextResponse.next({ request: { headers: requestHeaders } });
+  };
+
   if (
     pathname === "/login" ||
     pathname.startsWith("/contract/") ||
@@ -13,7 +25,7 @@ export async function proxy(request: NextRequest) {
     pathname.startsWith("/api/cron/") ||
     pathname.startsWith("/api/webhooks/")
   ) {
-    return NextResponse.next();
+    return nextWithTz();
   }
 
   const token = request.cookies.get(SESSION_COOKIE_NAME)?.value;
@@ -131,7 +143,7 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
-  return NextResponse.next();
+  return nextWithTz();
 }
 
 export const config = {

@@ -14,11 +14,11 @@ import {
 } from "@/actions/jobs";
 import {
   formatCurrency,
-  formatDateTime,
   formatJobStatus,
   JOB_STATUS_COLORS,
   normalizeJobStatus,
 } from "@/lib/format";
+import { getDateTimeFormatter } from "@/lib/timezone";
 import {
   CheckCircle2,
   XCircle,
@@ -37,6 +37,7 @@ export default async function CleanerPortalPage() {
   }
   const db = await getDb();
   await ensureSeeded(db);
+  const formatDateTime = await getDateTimeFormatter();
 
   const myCleanerRows = await db
     .select()

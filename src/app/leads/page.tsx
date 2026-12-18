@@ -16,10 +16,10 @@ import { addLeadActivityAction, createLeadAction } from "@/actions/leads";
 import {
   DEPOSIT_STATUS_COLORS,
   formatCurrency,
-  formatDateTime,
   isOverdue,
   LEAD_STATUS_COLORS,
 } from "@/lib/format";
+import { getDateTimeFormatter } from "@/lib/timezone";
 import { AlertTriangle, Plus, Clock, ArrowLeftRight, Layers, Tag } from "lucide-react";
 import { SERVICE_CATEGORIES } from "@/lib/services";
 import {
@@ -46,6 +46,7 @@ export default async function LeadsPage({
   const sp = await searchParams;
   const db = await getDb();
   await ensureSeeded(db);
+  const formatDateTime = await getDateTimeFormatter();
 
   const [
     allLeads,

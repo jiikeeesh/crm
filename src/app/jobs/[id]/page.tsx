@@ -32,13 +32,13 @@ import {
 import { createPaymentLinkAction } from "@/actions/integrations";
 import {
   formatCurrency,
-  formatDateTime,
   formatJobStatus,
   JOB_LIFECYCLE_STAGES,
   JOB_STATUS_COLORS,
   normalizeJobStatus,
   PAYMENT_STATUS_COLORS,
 } from "@/lib/format";
+import { getDateTimeFormatter } from "@/lib/timezone";
 import {
   ArrowLeft,
   Bell,
@@ -65,6 +65,7 @@ export default async function JobDetailPage({
 
   const db = await getDb();
   await ensureSeeded(db);
+  const formatDateTime = await getDateTimeFormatter();
 
   const job = (await db.select().from(jobs).where(eq(jobs.id, id)).limit(1))[0];
   if (!job) notFound();

@@ -15,6 +15,7 @@ import {
 import { hasPermission, type AuthUser, type Permission } from "@/lib/rbac";
 import { logoutAction } from "@/actions/auth";
 import { NotificationPoller } from "@/components/NotificationPoller";
+import { TimezoneSync } from "@/components/TimezoneSync";
 import {
   CollapsibleSidebar,
   type SidebarIconName,
@@ -183,6 +184,7 @@ export function AppShell({
 
   return (
     <div className="min-h-screen flex flex-col md:flex-row bg-[#f3f8f8] text-slate-900">
+      <TimezoneSync />
       <NotificationPoller userId={user.id} />
       {/* PC & Tablet Collapsible Left Sidebar (md and up) */}
       <CollapsibleSidebar
