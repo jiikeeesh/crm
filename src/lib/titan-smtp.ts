@@ -20,11 +20,67 @@ export function isTitanSmtpConfigured(
 ): boolean {
   if (profile === "NOREPLY") {
     return Boolean(
-      (process.env.TITAN_NOREPLY_USER && process.env.TITAN_NOREPLY_PASS) ||
+      (process.env.HOSTINGER_MAIL_API_KEY &&
+        process.env.HOSTINGER_MAILBOX_ID) ||
+        (process.env.TITAN_NOREPLY_USER && process.env.TITAN_NOREPLY_PASS) ||
         (process.env.TITAN_SMTP_USER && process.env.TITAN_SMTP_PASS)
     );
   }
   return Boolean(process.env.TITAN_SMTP_USER && process.env.TITAN_SMTP_PASS);
+}
+
+async function sendHostingerMailApi(
+  input: TitanEmailInput
+): Promise<TitanEmailResult> {
+  const apiKey = (process.env.HOSTINGER_MAIL_API_KEY || "").trim();
+  const mailboxId = (process.env.HOSTINGER_MAILBOX_ID || "").trim();
+  const displayName = (
+    process.env.TITAN_NOREPLY_FROM_NAME || "Squeaky Kleaners CRM"
+  ).trim();
+
+  const recipient = input.to.trim();
+  if (!recipient || !recipient.includes("@")) {
+    return { ok: false, response: "Invalid recipient email address." };
+  }
+
+  try {
+    const res = await fetch(
+      `https://api.mail.hostinger.com/api/v1/mailboxes/${encodeURIComponent(mailboxId)}/send`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({
+          to: [recipient],
+          displayName,
+          subject: input.subject,
+          text: input.text,
+          ...(input.html ? { html: input.html } : {}),
+        }),
+      }
+    );
+
+    if (!res.ok) {
+      const errBody = (await res.text()).slice(0, 240);
+      return {
+        ok: false,
+        response: `Hostinger Mail API HTTP ${res.status}: ${errBody}`,
+      };
+    }
+
+    return {
+      ok: true,
+      response: `Hostinger Mail API HTTP ${res.status} (no-reply@squeakycrm.com)`,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      response: `Hostinger Mail API error: ${err instanceof Error ? err.message : "Network error"}`,
+    };
+  }
 }
 
 function encodeBase64Utf8(value: string): string {
@@ -110,6 +166,15 @@ function buildMimeMessage(params: {
 export async function sendTitanEmail(
   input: TitanEmailInput
 ): Promise<TitanEmailResult> {
+  // Use Hostinger Mail HTTPS API for no-reply@squeakycrm.com (works natively on Cloudflare Workers)
+  if (
+    input.senderProfile === "NOREPLY" &&
+    process.env.HOSTINGER_MAIL_API_KEY &&
+    process.env.HOSTINGER_MAILBOX_ID
+  ) {
+    return sendHostingerMailApi(input);
+  }
+
   const useNoReply =
     input.senderProfile === "NOREPLY" &&
     Boolean(process.env.TITAN_NOREPLY_USER && process.env.TITAN_NOREPLY_PASS);
