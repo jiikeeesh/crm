@@ -36,6 +36,7 @@ export const users = sqliteTable("users", {
   staffCode: text("staff_code").unique(), // OWN-001 | MGR-001 | SLS-001 | CLN-001
   username: text("username").unique(), // e.g. elena, marcus, priya, maria
   email: text("email").notNull().unique(),
+  phone: text("phone"),
   name: text("name").notNull(),
   passwordHash: text("password_hash").notNull(),
   mustChangePassword: integer("must_change_password", { mode: "boolean" })

@@ -765,7 +765,7 @@ export function buildContractRequestEmail(params: {
     ``,
     `What to do:`,
     `1. Open the form link and read the agreement carefully.`,
-    `2. Fill in your Full Legal Name, ABN, address, contact, emergency and bank details.`,
+    `2. Fill in your Full Legal Name, ABN, address, phone, and email.`,
     `3. Sign digitally and submit.`,
     ``,
     `This link is unique to you. Please do not share it. Questions? Reply to this email or contact sales@squeakykleaners.com.au.`,
@@ -807,7 +807,7 @@ export function buildContractRequestEmail(params: {
     <p style="margin:0 0 6px;font-size:13px;font-weight:700;color:#0f172a;">What to do</p>
     <ol style="margin:0 0 16px;padding-left:18px;font-size:13px;line-height:1.7;color:#475569;">
       <li>Open the form link and read the agreement carefully.</li>
-      <li>Fill in your Full Legal Name, ABN, address, contact, emergency and bank details.</li>
+      <li>Fill in your Full Legal Name, ABN, address, phone, and email.</li>
       <li>Sign digitally and submit.</li>
     </ol>
     <p style="margin:0;font-size:12px;line-height:1.6;color:#92400e;background:#fffbeb;border:1px solid #fde68a;border-left:4px solid #d97706;border-radius:8px;padding:10px 12px;">

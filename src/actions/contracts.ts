@@ -487,6 +487,7 @@ export async function importContractToStaffAction(
     staffCode,
     username,
     email,
+    phone: parsed.phone || null,
     name,
     passwordHash,
     mustChangePassword: true,

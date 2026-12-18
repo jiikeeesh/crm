@@ -263,6 +263,11 @@ export default async function AdminPage({
                           <div className="text-xs text-slate-500">
                             {u.email}
                           </div>
+                          {u.phone && (
+                            <div className="text-xs text-slate-500 font-mono">
+                              {u.phone}
+                            </div>
+                          )}
                         </div>
                         <span className="text-xs font-semibold text-slate-700 bg-slate-100 px-2 py-0.5 rounded">
                           {(u.commissionRate * 100).toFixed(0)}%
@@ -281,7 +286,7 @@ export default async function AdminPage({
                       </div>
 
                       <details
-                        key={`mobile-edit-${u.id}-${u.name}-${u.email}-${u.staffCode}-${u.username}-${u.shift}-${u.commissionRate}-${u.isActive}-${assigned.join(",")}`}
+                        key={`mobile-edit-${u.id}-${u.name}-${u.email}-${u.phone || ""}-${u.staffCode}-${u.username}-${u.shift}-${u.commissionRate}-${u.isActive}-${assigned.join(",")}`}
                         className="pt-2 border-t border-slate-100"
                       >
                         <summary className="text-xs font-semibold text-[#046bd2] cursor-pointer select-none">
@@ -319,6 +324,13 @@ export default async function AdminPage({
                             required
                             defaultValue={u.email}
                             placeholder="Email"
+                            className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                          />
+                          <input
+                            name="phone"
+                            type="tel"
+                            defaultValue={u.phone || ""}
+                            placeholder="Phone Number (optional)"
                             className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
                           />
                           <div className="grid grid-cols-2 gap-2">
@@ -441,6 +453,11 @@ export default async function AdminPage({
                             <div className="text-xs text-slate-500">
                               {u.email}
                             </div>
+                            {u.phone && (
+                              <div className="text-xs text-slate-500 font-mono">
+                                {u.phone}
+                              </div>
+                            )}
                           </td>
                           <td className="px-4 py-3 text-xs font-semibold text-slate-700">
                             {(u.commissionRate * 100).toFixed(0)}%
@@ -476,7 +493,7 @@ export default async function AdminPage({
 
                             <div className="flex items-center gap-4">
                               <details
-                                key={`edit-${u.id}-${u.name}-${u.email}-${u.staffCode}-${u.username}-${u.shift}-${u.commissionRate}-${u.isActive}-${assigned.join(",")}`}
+                                key={`edit-${u.id}-${u.name}-${u.email}-${u.phone || ""}-${u.staffCode}-${u.username}-${u.shift}-${u.commissionRate}-${u.isActive}-${assigned.join(",")}`}
                               >
                                 <summary className="text-xs font-semibold text-[#046bd2] hover:underline cursor-pointer select-none">
                                   Edit User
@@ -524,6 +541,13 @@ export default async function AdminPage({
                                     defaultValue={u.email}
                                     placeholder="Email"
                                     className="px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                                  />
+                                  <input
+                                    name="phone"
+                                    type="tel"
+                                    defaultValue={u.phone || ""}
+                                    placeholder="Phone Number (optional)"
+                                    className="col-span-2 px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
                                   />
                                   <input
                                     name="commissionRate"

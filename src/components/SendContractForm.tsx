@@ -157,8 +157,7 @@ export function SendContractForm() {
 
         <p className="text-xs text-slate-500">
           Only the recipient&apos;s email is needed. They will fill in their own
-          Full Legal Name, ABN, Address, Phone, Emergency Contact, and Bank
-          details directly on the contract form before signing.
+          Full Legal Name, ABN, Address, Phone, and sign digitally online.
         </p>
       </form>
     </div>

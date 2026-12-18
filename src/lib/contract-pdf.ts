@@ -12,7 +12,6 @@ import {
   CONTRACT_SUBTITLE,
   CONTRACT_TITLE,
   formatAuDate,
-  formatAuDateTime,
   formatPayStructure,
   type ContractFormValues,
 } from "@/lib/contract-template";
@@ -322,37 +321,6 @@ export async function buildContractPdf(
     }
   }
 
-  // ---- Contractor supporting details ------------------------------------
-  heading("CONTRACTOR SUPPORTING DETAILS");
-  const emergencySummary =
-    input.form.emergencyName || input.form.emergencyPhone
-      ? [
-          input.form.emergencyName,
-          input.form.emergencyRelationship
-            ? `(${input.form.emergencyRelationship})`
-            : "",
-          input.form.emergencyPhone ? `\u2014 ${input.form.emergencyPhone}` : "",
-        ]
-          .filter(Boolean)
-          .join(" ")
-      : "Not provided at signing";
-  kvRows([
-    ["Emergency Contact", emergencySummary],
-    ["Bank Account Name", input.form.bankAccountName || "Not provided at signing"],
-    ["BSB", input.form.bankBsb || "Not provided at signing"],
-    ["Account Number", input.form.bankAccountNumber || "Not provided at signing"],
-    [
-      "Public Liability Insurance",
-      input.form.insuranceProvider
-        ? `${input.form.insuranceProvider}${
-            input.form.insurancePolicyNumber
-              ? ` \u2014 Policy ${input.form.insurancePolicyNumber}`
-              : ""
-          }`
-        : "Not provided at signing",
-    ],
-  ]);
-
   // ---- Signatures --------------------------------------------------------
   ensureSpace(240);
   heading("SIGNATURES");
@@ -535,48 +503,6 @@ export async function buildContractPdf(
   );
 
   y = boxTop - boxH - 16;
-
-  // ---- Audit trail -------------------------------------------------------
-  ensureSpace(96);
-  page.drawRectangle({
-    x: MARGIN,
-    y: y - 84,
-    width: CONTENT_W,
-    height: 84,
-    color: SOFT,
-    borderColor: LINE,
-    borderWidth: 0.6,
-  });
-  page.drawText("ELECTRONIC SIGNATURE AUDIT TRAIL", {
-    x: MARGIN + 10,
-    y: y - 16,
-    size: 8.5,
-    font: bold,
-    color: BLUE,
-  });
-  const auditLines: [string, string][] = [
-    ["Signed at", `${formatAuDateTime(input.signedAt)} (Australia/Sydney)`],
-    ["IP address", input.signerIp || "unknown"],
-    ["Device", (input.signerUserAgent || "unknown").slice(0, 80)],
-    ["Contract ref", input.id],
-  ];
-  auditLines.forEach(([k, v], i) => {
-    page.drawText(clean(k), {
-      x: MARGIN + 10,
-      y: y - 32 - i * 12,
-      size: 8,
-      font: bold,
-      color: MUTED,
-    });
-    page.drawText(clean(v), {
-      x: MARGIN + 78,
-      y: y - 32 - i * 12,
-      size: 8,
-      font: regular,
-      color: INK,
-    });
-  });
-  y -= 96;
 
   // ---- Footers on every page --------------------------------------------
   const pages = pdf.getPages();

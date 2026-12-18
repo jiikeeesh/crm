@@ -75,6 +75,7 @@ export async function createUserAction(
   const email = String(formData.get("email") || "")
     .trim()
     .toLowerCase();
+  const phone = String(formData.get("phone") || "").trim().slice(0, 40) || null;
   const commissionRate = Number(formData.get("commissionRate") || 0.1);
   const groupId = String(formData.get("groupId") || "SALES_REP").trim() as GroupId;
   const shiftRaw = String(formData.get("shift") || "ANY").trim().toUpperCase();
@@ -113,6 +114,7 @@ export async function createUserAction(
       username,
       name,
       email,
+      phone,
       passwordHash,
       mustChangePassword: true,
       shift,
@@ -137,7 +139,7 @@ export async function createUserAction(
       id: cleanerId,
       userId,
       name,
-      phone: "Pending phone",
+      phone: phone || "Pending phone",
       email,
       serviceAreas: "All Areas",
       availability: "Mon-Sat",
@@ -376,7 +378,7 @@ export async function updateUserGroupsAction(formData: FormData) {
           id: cleanerId,
           userId,
           name: targetUser.name,
-          phone: "Pending phone",
+          phone: targetUser.phone || "Pending phone",
           email: targetUser.email,
           serviceAreas: "All Areas",
           availability: "Mon-Sat",
@@ -422,6 +424,7 @@ export async function updateUserAction(formData: FormData) {
   const email = String(formData.get("email") || "")
     .trim()
     .toLowerCase();
+  const phone = String(formData.get("phone") || "").trim().slice(0, 40) || null;
   const commissionRate = Number(formData.get("commissionRate") || 0);
   const shiftRaw = String(formData.get("shift") || "").trim().toUpperCase();
   const isActive = formData.get("isActive") === "on";
@@ -463,6 +466,7 @@ export async function updateUserAction(formData: FormData) {
   const updateData: {
     name: string;
     email: string;
+    phone: string | null;
     username?: string;
     staffCode?: string;
     shift?: string;
@@ -471,6 +475,7 @@ export async function updateUserAction(formData: FormData) {
   } = {
     name,
     email,
+    phone,
     ...(username ? { username } : {}),
     ...(staffCode ? { staffCode } : {}),
     ...(shiftRaw === "AM" || shiftRaw === "PM" || shiftRaw === "ANY"
@@ -501,7 +506,7 @@ export async function updateUserAction(formData: FormData) {
         id: cleanerId,
         userId,
         name,
-        phone: "Pending phone",
+        phone: phone || "Pending phone",
         email,
         serviceAreas: "All Areas",
         availability: "Mon-Sat",
@@ -511,6 +516,11 @@ export async function updateUserAction(formData: FormData) {
         notes: "Auto-created when CLEANER role was assigned",
         createdAt: new Date().toISOString(),
       });
+    } else if (phone) {
+      await db
+        .update(cleaners)
+        .set({ phone })
+        .where(eq(cleaners.userId, userId));
     }
   }
 

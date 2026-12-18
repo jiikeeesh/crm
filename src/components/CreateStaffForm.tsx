@@ -101,6 +101,12 @@ export function CreateStaffForm({
             placeholder="staff@squeakykleaners.com.au *"
             className="px-3 py-2 text-sm border border-slate-300 rounded-xl"
           />
+          <input
+            name="phone"
+            type="tel"
+            placeholder="Phone Number (optional)"
+            className="px-3 py-2 text-sm border border-slate-300 rounded-xl"
+          />
           <select
             name="groupId"
             defaultValue="SALES_REP"
