@@ -73,6 +73,7 @@ export const DEFAULT_GROUP_PERMISSIONS: Record<GroupId, Permission[]> = {
     "jobs:request_dispatch",
     "cleaners:read",
     "delete:request_lead",
+    "contracts:manage",
   ],
   CLEANER: ["cleaner:portal"],
   DESIGN: ["websites_seo:manage"],

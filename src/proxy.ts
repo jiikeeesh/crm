@@ -88,7 +88,8 @@ export async function proxy(request: NextRequest) {
     (pathname.startsWith("/contracts") ||
       pathname.startsWith("/api/contracts/")) &&
     !isOwner &&
-    !isManager
+    !isManager &&
+    !isSales
   ) {
     const url = new URL("/leads", request.url);
     url.searchParams.set("error", "contracts_restricted");
