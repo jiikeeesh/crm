@@ -1,12 +1,14 @@
 @import "tailwindcss";
 
 :root {
-  --background: #f4f7fb;
-  --foreground: #0f172a;
-  --brand-primary: #046bd2;
-  --brand-primary-hover: #045cb4;
+  --background: #f3f8f8;
+  --foreground: #07222b;
+  --brand-primary: #0a6c7a;
+  --brand-primary-hover: #085864;
+  --brand-gold: #f5b841;
+  --brand-gold-deep: #d48912;
   --brand-eco: #00d084;
-  --brand-navy: #0f1f38;
+  --brand-navy: #07222b;
 }
 
 @theme inline {
@@ -15,18 +17,18 @@
   --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen-Sans, Ubuntu, Cantarell, "Helvetica Neue", sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
-  /* Squeaky Kleaners Brand Blue Scale (#046BD2 primary) */
-  --color-indigo-50: #eff6ff;
-  --color-indigo-100: #dbeafe;
-  --color-indigo-200: #b3d7f7;
-  --color-indigo-300: #7abbf0;
-  --color-indigo-400: #3898e8;
-  --color-indigo-500: #0693e3;
-  --color-indigo-600: #046bd2;
-  --color-indigo-700: #045cb4;
-  --color-indigo-800: #03488e;
-  --color-indigo-900: #023468;
-  --color-indigo-950: #0f1f38;
+  /* Squeaky Kleaners Logo Australian Teal Scale (#0A6C7A primary, #07222B deep midnight teal) */
+  --color-indigo-50: #e9f6f8;
+  --color-indigo-100: #cdeaf0;
+  --color-indigo-200: #9ed6e0;
+  --color-indigo-300: #63bacb;
+  --color-indigo-400: #2e9bb0;
+  --color-indigo-500: #118294;
+  --color-indigo-600: #0a6c7a;
+  --color-indigo-700: #085864;
+  --color-indigo-800: #0a4650;
+  --color-indigo-900: #09353e;
+  --color-indigo-950: #07222b;
 }
 
 @layer base {
@@ -53,8 +55,8 @@
   select:focus,
   textarea:focus {
     outline: none;
-    border-color: #046bd2;
-    box-shadow: 0 0 0 3px rgba(4, 107, 210, 0.14);
+    border-color: #0a6c7a;
+    box-shadow: 0 0 0 3px rgba(10, 108, 122, 0.16);
   }
 
   table th {

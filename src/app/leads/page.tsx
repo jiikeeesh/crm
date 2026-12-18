@@ -300,13 +300,13 @@ export default async function LeadsPage({
         <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-xs space-y-3">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-slate-500">
-              <Layers className="w-4 h-4 text-[#046bd2]" />
+              <Layers className="w-4 h-4 text-[#0a6c7a]" />
               Service Lead Sections (squeakykleaners.com.au)
             </div>
             {categoryFilter !== "ALL" && (
               <Link
                 href="/leads"
-                className="text-xs font-semibold text-[#046bd2] hover:underline"
+                className="text-xs font-semibold text-[#0a6c7a] hover:underline"
               >
                 View All Sections
               </Link>
@@ -318,7 +318,7 @@ export default async function LeadsPage({
               href={buildLeadsHref({ category: "ALL", service: "ALL" })}
               className={`p-3 rounded-xl border text-left transition ${
                 categoryFilter === "ALL"
-                  ? "bg-[#046bd2] text-white border-[#046bd2] shadow-sm"
+                  ? "bg-[#0a6c7a] text-white border-[#0a6c7a] shadow-sm"
                   : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-indigo-50/60"
               }`}
             >
@@ -343,7 +343,7 @@ export default async function LeadsPage({
                   href={buildLeadsHref({ category: cat, service: "ALL" })}
                   className={`p-3 rounded-xl border text-left transition ${
                     active
-                      ? "bg-[#046bd2] text-white border-[#046bd2] shadow-sm"
+                      ? "bg-[#0a6c7a] text-white border-[#0a6c7a] shadow-sm"
                       : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-indigo-50/60"
                   }`}
                 >
@@ -383,7 +383,7 @@ export default async function LeadsPage({
                     href={buildLeadsHref({ service: st.name })}
                     className={`px-3 py-1 rounded-full text-xs font-semibold border transition ${
                       active
-                        ? "bg-[#046bd2] text-white border-[#046bd2]"
+                        ? "bg-[#0a6c7a] text-white border-[#0a6c7a]"
                         : "bg-white text-slate-700 border-slate-200 hover:bg-indigo-50"
                     }`}
                   >
@@ -399,13 +399,13 @@ export default async function LeadsPage({
         <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-500">
-              <Tag className="w-3.5 h-3.5 text-[#046bd2]" />
+              <Tag className="w-3.5 h-3.5 text-[#0a6c7a]" />
               Lead Source / Channel
             </div>
             {sourceFilter !== "ALL" && (
               <Link
                 href={buildLeadsHref({ source: "ALL" })}
-                className="text-xs font-semibold text-[#046bd2] hover:underline"
+                className="text-xs font-semibold text-[#0a6c7a] hover:underline"
               >
                 All Sources
               </Link>
@@ -434,7 +434,7 @@ export default async function LeadsPage({
                   href={buildLeadsHref({ source: src })}
                   className={`px-3 py-1 rounded-full text-xs font-semibold border transition ${
                     active
-                      ? "bg-[#046bd2] text-white border-[#046bd2]"
+                      ? "bg-[#0a6c7a] text-white border-[#0a6c7a]"
                       : `${getLeadSourceBadgeClass(src)} hover:opacity-80`
                   }`}
                 >

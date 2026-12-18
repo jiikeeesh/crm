@@ -186,7 +186,7 @@ export default async function AdminPage({
                 href={`/admin?tab=${t.id}`}
                 className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold border transition ${
                   active
-                    ? "bg-[#046bd2] text-white border-[#046bd2] shadow-xs"
+                    ? "bg-[#0a6c7a] text-white border-[#0a6c7a] shadow-xs"
                     : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
                 }`}
               >
@@ -215,7 +215,7 @@ export default async function AdminPage({
           <div className="space-y-5">
             <details className="bg-white border border-slate-200 rounded-2xl shadow-xs" open>
               <summary className="px-5 py-4 cursor-pointer flex items-center gap-2 text-sm font-bold text-slate-900 select-none">
-                <UserPlus className="w-4 h-4 text-[#046bd2]" />
+                <UserPlus className="w-4 h-4 text-[#0a6c7a]" />
                 Add New Staff Login (auto-generates code &amp; random first-login password)
               </summary>
               <CreateStaffForm isDeveloper={isDeveloper} />
@@ -234,7 +234,7 @@ export default async function AdminPage({
                     <div key={u.id} className="p-4 space-y-3">
                       <div className="flex items-start justify-between gap-2">
                         <div>
-                          <span className="font-mono text-xs font-bold text-[#046bd2] bg-indigo-50 px-2 py-0.5 rounded">
+                          <span className="font-mono text-xs font-bold text-[#0a6c7a] bg-indigo-50 px-2 py-0.5 rounded">
                             {u.staffCode || u.id}
                           </span>
                           {u.username && (
@@ -289,7 +289,7 @@ export default async function AdminPage({
                         key={`mobile-edit-${u.id}-${u.name}-${u.email}-${u.phone || ""}-${u.staffCode}-${u.username}-${u.shift}-${u.commissionRate}-${u.isActive}-${assigned.join(",")}`}
                         className="pt-2 border-t border-slate-100"
                       >
-                        <summary className="text-xs font-semibold text-[#046bd2] cursor-pointer select-none">
+                        <summary className="text-xs font-semibold text-[#0a6c7a] cursor-pointer select-none">
                           Edit User & Role
                         </summary>
                         <form
@@ -379,7 +379,7 @@ export default async function AdminPage({
                           </label>
                           <button
                             type="submit"
-                            className="w-full py-1.5 bg-[#046bd2] hover:bg-[#045cb4] text-white text-xs font-semibold rounded-lg cursor-pointer"
+                            className="w-full py-1.5 bg-[#0a6c7a] hover:bg-[#085864] text-white text-xs font-semibold rounded-lg cursor-pointer"
                           >
                             Save Changes
                           </button>
@@ -422,7 +422,7 @@ export default async function AdminPage({
                       return (
                         <tr key={u.id}>
                           <td className="px-4 py-3 font-mono text-xs">
-                            <div className="font-bold text-[#046bd2]">
+                            <div className="font-bold text-[#0a6c7a]">
                               {u.staffCode || u.id}
                             </div>
                             {u.username && (
@@ -495,7 +495,7 @@ export default async function AdminPage({
                               <details
                                 key={`edit-${u.id}-${u.name}-${u.email}-${u.phone || ""}-${u.staffCode}-${u.username}-${u.shift}-${u.commissionRate}-${u.isActive}-${assigned.join(",")}`}
                               >
-                                <summary className="text-xs font-semibold text-[#046bd2] hover:underline cursor-pointer select-none">
+                                <summary className="text-xs font-semibold text-[#0a6c7a] hover:underline cursor-pointer select-none">
                                   Edit User
                                 </summary>
                                 <form
@@ -578,7 +578,7 @@ export default async function AdminPage({
                                     </label>
                                     <button
                                       type="submit"
-                                      className="px-3 py-1 bg-[#046bd2] hover:bg-[#045cb4] text-white text-xs font-semibold rounded-lg cursor-pointer"
+                                      className="px-3 py-1 bg-[#0a6c7a] hover:bg-[#085864] text-white text-xs font-semibold rounded-lg cursor-pointer"
                                     >
                                       Save User
                                     </button>
@@ -658,7 +658,7 @@ export default async function AdminPage({
                 />
                 <button
                   type="submit"
-                  className="md:col-span-2 px-4 py-2 bg-[#046bd2] hover:bg-[#045cb4] text-white text-xs font-semibold rounded-xl cursor-pointer"
+                  className="md:col-span-2 px-4 py-2 bg-[#0a6c7a] hover:bg-[#085864] text-white text-xs font-semibold rounded-xl cursor-pointer"
                 >
                   Add Service
                 </button>
@@ -669,7 +669,7 @@ export default async function AdminPage({
               {allServiceTypes.map((st) => (
                 <div key={st.id} className="p-4 space-y-2">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-[11px] font-bold text-[#046bd2]">
+                    <span className="font-mono text-[11px] font-bold text-[#0a6c7a]">
                       {st.id}
                     </span>
                     <span className="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[10px] font-semibold">
@@ -724,14 +724,14 @@ export default async function AdminPage({
                 <tbody className="divide-y divide-slate-100">
                   {allServiceTypes.map((st) => (
                     <tr key={st.id}>
-                      <td className="px-4 py-3 font-mono text-xs text-[#046bd2]">
+                      <td className="px-4 py-3 font-mono text-xs text-[#0a6c7a]">
                         {st.id}
                       </td>
                       <td className="px-4 py-3">
                         <div className="font-medium text-slate-900">
                           {st.name}
                         </div>
-                        <div className="text-[11px] text-[#046bd2] font-semibold">
+                        <div className="text-[11px] text-[#0a6c7a] font-semibold">
                           {st.category}
                         </div>
                       </td>
@@ -875,7 +875,7 @@ export default async function AdminPage({
               </div>
               <button
                 type="submit"
-                className="px-4 py-2 bg-[#046bd2] hover:bg-[#045cb4] text-white text-xs font-semibold rounded-xl cursor-pointer"
+                className="px-4 py-2 bg-[#0a6c7a] hover:bg-[#085864] text-white text-xs font-semibold rounded-xl cursor-pointer"
               >
                 Save & Approve Rules
               </button>
@@ -1076,7 +1076,7 @@ export default async function AdminPage({
                     </div>
                     <div>
                       Transaction Webhook Endpoint:{" "}
-                      <code className="text-[#046bd2]">
+                      <code className="text-[#0a6c7a]">
                         POST /api/webhooks/payments
                       </code>
                     </div>
@@ -1088,7 +1088,7 @@ export default async function AdminPage({
             <div className="flex justify-end">
               <button
                 type="submit"
-                className="px-5 py-2.5 bg-[#046bd2] hover:bg-[#045cb4] text-white text-xs font-semibold rounded-xl shadow-xs cursor-pointer"
+                className="px-5 py-2.5 bg-[#0a6c7a] hover:bg-[#085864] text-white text-xs font-semibold rounded-xl shadow-xs cursor-pointer"
               >
                 Save Integration Settings
               </button>
@@ -1184,7 +1184,7 @@ export default async function AdminPage({
                     className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs"
                   >
                     <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
-                      <Shield className="w-4 h-4 text-[#046bd2]" />
+                      <Shield className="w-4 h-4 text-[#0a6c7a]" />
                       {g.name} ({g.id})
                     </div>
                     <p className="text-xs text-slate-500 mt-1">

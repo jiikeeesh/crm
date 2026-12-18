@@ -57,10 +57,10 @@ export default async function NotificationsPage() {
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
-              <Bell className="w-6 h-6 text-[#046bd2]" />
+              <Bell className="w-6 h-6 text-[#0a6c7a]" />
               My Notifications
               {unreadCount > 0 && (
-                <span className="px-2.5 py-0.5 rounded-full bg-[#046bd2] text-white text-xs font-bold">
+                <span className="px-2.5 py-0.5 rounded-full bg-[#0a6c7a] text-white text-xs font-bold">
                   {unreadCount} unread
                 </span>
               )}
@@ -99,7 +99,7 @@ export default async function NotificationsPage() {
               <form action={runRemindersNowAction}>
                 <button
                   type="submit"
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#046bd2] hover:bg-[#045cb4] text-white text-xs font-semibold rounded-xl transition cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#0a6c7a] hover:bg-[#085864] text-white text-xs font-semibold rounded-xl transition cursor-pointer"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
                   Run Reminder Sweep
@@ -187,7 +187,7 @@ export default async function NotificationsPage() {
                 <div>
                   <div className="text-sm font-bold text-slate-900">
                     {linkHref ? (
-                      <Link href={linkHref} className="hover:text-[#046bd2]">
+                      <Link href={linkHref} className="hover:text-[#0a6c7a]">
                         {n.title}
                       </Link>
                     ) : (

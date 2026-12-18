@@ -10,9 +10,10 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
 
   return (
-    <div className="min-h-screen bg-[#f4f7fb] text-slate-900 flex items-center justify-center p-4 sm:p-6">
-      <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl shadow-xl overflow-hidden">
-        <div className="bg-[#0f1f38] px-6 py-5 text-white">
+    <div className="min-h-screen bg-[#f3f8f8] text-slate-900 flex items-center justify-center p-4 sm:p-6">
+      <div className="w-full max-w-md bg-white border border-[#cde0e3] rounded-2xl shadow-xl overflow-hidden">
+        <div className="h-1.5 bg-gradient-to-r from-[#f5b841] via-[#e89c1e] to-[#0a6c7a]" />
+        <div className="bg-gradient-to-r from-[#07222b] via-[#0a3c48] to-[#0a5a68] px-6 py-5 text-white">
           <div className="flex items-center gap-3.5">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
@@ -21,14 +22,14 @@ export default function LoginPage() {
               className="w-14 h-14 rounded-xl object-contain shrink-0"
             />
             <div className="min-w-0">
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/10 text-sky-100 text-[11px] font-semibold mb-1.5">
-                <Sparkles className="w-3 h-3 text-[#00d084]" />
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#f5b841]/15 border border-[#f5b841]/40 text-[#f5b841] text-[11px] font-semibold mb-1.5">
+                <Sparkles className="w-3 h-3 text-[#f5b841]" />
                 Squeaky Kleaners &bull; Greater Sydney
               </div>
               <h1 className="text-xl font-bold tracking-tight leading-tight">
                 Staff Sign In
               </h1>
-              <p className="text-xs text-sky-200/80 mt-0.5">
+              <p className="text-xs text-[#cdeaf0]/85 mt-0.5">
                 Sign in with your Email, Username, or Staff Code.
               </p>
             </div>
@@ -57,7 +58,7 @@ export default function LoginPage() {
                   value={identifier}
                   onChange={(e) => setIdentifier(e.target.value)}
                   placeholder="Enter email, username, or staff code"
-                  className="w-full pl-10 pr-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#046bd2]"
+                  className="w-full pl-10 pr-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0a6c7a]"
                 />
               </div>
             </div>
@@ -76,7 +77,7 @@ export default function LoginPage() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Enter your password"
-                  className="w-full pl-10 pr-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#046bd2]"
+                  className="w-full pl-10 pr-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0a6c7a]"
                 />
               </div>
             </div>
@@ -84,7 +85,7 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={pending}
-              className="w-full py-2.5 px-4 bg-[#046bd2] hover:bg-[#045cb4] disabled:opacity-50 text-white text-sm font-semibold rounded-xl shadow-sm transition cursor-pointer"
+              className="w-full py-2.5 px-4 bg-[#0a6c7a] hover:bg-[#085864] disabled:opacity-50 text-white text-sm font-semibold rounded-xl shadow-sm transition cursor-pointer"
             >
               {pending ? "Signing in..." : "Sign In"}
             </button>

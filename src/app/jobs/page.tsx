@@ -123,7 +123,7 @@ export default async function JobsPage() {
                         </select>
                         <button
                           type="submit"
-                          className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-[#046bd2] hover:bg-[#045cb4] text-white text-xs font-semibold rounded-lg shrink-0 cursor-pointer"
+                          className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-[#0a6c7a] hover:bg-[#085864] text-white text-xs font-semibold rounded-lg shrink-0 cursor-pointer"
                         >
                           <Send className="w-3.5 h-3.5" />
                           Send Job to Cleaner

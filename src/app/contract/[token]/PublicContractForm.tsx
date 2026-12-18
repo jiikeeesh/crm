@@ -42,7 +42,7 @@ export function PublicContractForm({
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.strokeStyle = "#0f1f38";
+    ctx.strokeStyle = "#07222b";
     ctx.lineWidth = 2.6;
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
@@ -119,7 +119,7 @@ export function PublicContractForm({
         <div className="pt-2">
           <a
             href={state.downloadUrl}
-            className="inline-flex items-center gap-2 px-5 py-3 bg-[#046bd2] hover:bg-[#045cb4] text-white text-sm font-bold rounded-xl shadow-sm transition"
+            className="inline-flex items-center gap-2 px-5 py-3 bg-[#0a6c7a] hover:bg-[#085864] text-white text-sm font-bold rounded-xl shadow-sm transition"
           >
             <Download className="w-4 h-4" />
             Download Signed Contract (PDF)
@@ -261,7 +261,7 @@ export function PublicContractForm({
               <input
                 type="checkbox"
                 name="gstRegistered"
-                className="w-4 h-4 accent-[#046bd2]"
+                className="w-4 h-4 accent-[#0a6c7a]"
               />
               I am registered for GST
             </label>
@@ -284,7 +284,7 @@ export function PublicContractForm({
               type="checkbox"
               name="acceptUnderstanding"
               required
-              className="mt-0.5 w-4 h-4 accent-[#046bd2]"
+              className="mt-0.5 w-4 h-4 accent-[#0a6c7a]"
             />
             <span>
               <strong>Full understanding</strong> — I have read and understood
@@ -297,7 +297,7 @@ export function PublicContractForm({
               type="checkbox"
               name="acceptIndependent"
               required
-              className="mt-0.5 w-4 h-4 accent-[#046bd2]"
+              className="mt-0.5 w-4 h-4 accent-[#0a6c7a]"
             />
             <span>
               <strong>Independent status</strong> — I am an independent ABN
@@ -310,7 +310,7 @@ export function PublicContractForm({
               type="checkbox"
               name="acceptTerms"
               required
-              className="mt-0.5 w-4 h-4 accent-[#046bd2]"
+              className="mt-0.5 w-4 h-4 accent-[#0a6c7a]"
             />
             <span>
               <strong>Acceptance of all terms</strong> — I accept all terms and
@@ -387,7 +387,7 @@ export function PublicContractForm({
                 className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl bg-white"
               />
               <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-center">
-                <span className="font-serif italic text-3xl text-[#0f1f38]">
+                <span className="font-serif italic text-3xl text-[#07222b]">
                   {typedSig || "Your Signature Preview"}
                 </span>
               </div>
@@ -404,7 +404,7 @@ export function PublicContractForm({
         <button
           type="submit"
           disabled={pending}
-          className="w-full py-3.5 px-5 bg-[#046bd2] hover:bg-[#045cb4] disabled:opacity-60 text-white text-sm font-bold rounded-xl shadow-sm flex items-center justify-center gap-2 cursor-pointer transition"
+          className="w-full py-3.5 px-5 bg-[#0a6c7a] hover:bg-[#085864] disabled:opacity-60 text-white text-sm font-bold rounded-xl shadow-sm flex items-center justify-center gap-2 cursor-pointer transition"
         >
           <ShieldCheck className="w-4 h-4" />
           {pending

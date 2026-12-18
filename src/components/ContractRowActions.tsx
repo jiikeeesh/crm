@@ -90,7 +90,7 @@ export function ContractRowActions({
         {(status === "SIGNED" || status === "IMPORTED") && (
           <a
             href={`/api/contracts/${contractId}/pdf`}
-            className="inline-flex items-center gap-1 px-2.5 py-1 bg-indigo-50 hover:bg-indigo-100 text-[#046bd2] border border-indigo-200 text-xs font-semibold rounded-lg"
+            className="inline-flex items-center gap-1 px-2.5 py-1 bg-indigo-50 hover:bg-indigo-100 text-[#0a6c7a] border border-indigo-200 text-xs font-semibold rounded-lg"
           >
             <Download className="w-3 h-3" />
             Download PDF

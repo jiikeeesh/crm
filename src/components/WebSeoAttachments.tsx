@@ -135,7 +135,7 @@ export function WebSeoAttachments({
     <div className="space-y-2.5 pt-2 border-t border-slate-100">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-          <Paperclip className="w-3.5 h-3.5 text-[#046bd2]" />
+          <Paperclip className="w-3.5 h-3.5 text-[#0a6c7a]" />
           Attachments &amp; Photos ({attachments.length})
         </div>
 
@@ -152,7 +152,7 @@ export function WebSeoAttachments({
               type="button"
               disabled={uploading}
               onClick={() => inputRef.current?.click()}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-[#046bd2] border border-indigo-200 text-xs font-semibold rounded-lg cursor-pointer disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-[#0a6c7a] border border-indigo-200 text-xs font-semibold rounded-lg cursor-pointer disabled:opacity-60"
             >
               {uploading ? (
                 <>
@@ -186,7 +186,7 @@ export function WebSeoAttachments({
                 href={href}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="group block rounded-xl overflow-hidden border border-slate-200 bg-slate-50 hover:border-[#046bd2] transition"
+                className="group block rounded-xl overflow-hidden border border-slate-200 bg-slate-50 hover:border-[#0a6c7a] transition"
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
@@ -220,7 +220,7 @@ export function WebSeoAttachments({
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-50 hover:bg-indigo-50 border border-slate-200 hover:border-indigo-300 text-xs text-slate-700 transition"
               >
-                <FileText className="w-3.5 h-3.5 text-[#046bd2] shrink-0" />
+                <FileText className="w-3.5 h-3.5 text-[#0a6c7a] shrink-0" />
                 <span className="font-semibold truncate max-w-[180px]">
                   {f.fileName}
                 </span>

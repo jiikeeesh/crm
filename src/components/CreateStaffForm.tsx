@@ -155,7 +155,7 @@ export function CreateStaffForm({
           <button
             type="submit"
             disabled={pending}
-            className="px-4 py-2 bg-[#046bd2] hover:bg-[#045cb4] disabled:opacity-60 text-white text-xs font-semibold rounded-xl cursor-pointer"
+            className="px-4 py-2 bg-[#0a6c7a] hover:bg-[#085864] disabled:opacity-60 text-white text-xs font-semibold rounded-xl cursor-pointer"
           >
             {pending ? "Creating..." : "Create Staff & Generate Password"}
           </button>

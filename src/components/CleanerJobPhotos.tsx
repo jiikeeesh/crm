@@ -330,7 +330,7 @@ export function CleanerJobPhotos({
               <button
                 type="button"
                 onClick={() => void captureFromLiveCamera()}
-                className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#046bd2] hover:bg-[#045cb4] text-white text-sm font-bold rounded-xl cursor-pointer"
+                className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#0a6c7a] hover:bg-[#085864] text-white text-sm font-bold rounded-xl cursor-pointer"
               >
                 <Camera className="w-4 h-4" />
                 Capture &amp; Save
@@ -345,7 +345,7 @@ export function CleanerJobPhotos({
         <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
-              <ImageIcon className="w-3.5 h-3.5 text-[#046bd2]" />
+              <ImageIcon className="w-3.5 h-3.5 text-[#0a6c7a]" />
               1. Before Cleaning ({beforePhotos.length})
             </span>
             {beforePhotos.length > 0 ? (
@@ -387,7 +387,7 @@ export function CleanerJobPhotos({
                 type="button"
                 disabled={uploading !== null}
                 onClick={() => openCamera("BEFORE")}
-                className="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 bg-[#046bd2] hover:bg-[#045cb4] disabled:opacity-50 text-white text-xs font-semibold rounded-lg cursor-pointer"
+                className="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 bg-[#0a6c7a] hover:bg-[#085864] disabled:opacity-50 text-white text-xs font-semibold rounded-lg cursor-pointer"
               >
                 <Camera className="w-3.5 h-3.5" />
                 {uploading === "BEFORE" ? "Compressing..." : "Take Photo"}

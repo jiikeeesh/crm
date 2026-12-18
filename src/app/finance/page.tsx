@@ -387,7 +387,7 @@ export default async function FinancePage() {
                       key={`m-pay-${p.id}-${p.amount}-${p.kind}-${p.method}-${p.status}-${p.reference}`}
                       className="flex-1 min-w-[200px]"
                     >
-                      <summary className="text-xs font-semibold text-[#046bd2] cursor-pointer select-none">
+                      <summary className="text-xs font-semibold text-[#0a6c7a] cursor-pointer select-none">
                         Edit Payment
                       </summary>
                       <form
@@ -455,7 +455,7 @@ export default async function FinancePage() {
                         />
                         <button
                           type="submit"
-                          className="w-full py-1.5 bg-[#046bd2] hover:bg-[#045cb4] text-white text-xs font-semibold rounded cursor-pointer"
+                          className="w-full py-1.5 bg-[#0a6c7a] hover:bg-[#085864] text-white text-xs font-semibold rounded cursor-pointer"
                         >
                           Save Payment
                         </button>
@@ -569,7 +569,7 @@ export default async function FinancePage() {
                         <details
                           key={`d-pay-${p.id}-${p.amount}-${p.kind}-${p.method}-${p.status}-${p.reference}`}
                         >
-                          <summary className="text-xs font-semibold text-[#046bd2] hover:underline cursor-pointer select-none">
+                          <summary className="text-xs font-semibold text-[#0a6c7a] hover:underline cursor-pointer select-none">
                             Edit
                           </summary>
                           <form
@@ -637,7 +637,7 @@ export default async function FinancePage() {
                             />
                             <button
                               type="submit"
-                              className="w-full py-1 bg-[#046bd2] hover:bg-[#045cb4] text-white text-xs font-semibold rounded cursor-pointer"
+                              className="w-full py-1 bg-[#0a6c7a] hover:bg-[#085864] text-white text-xs font-semibold rounded cursor-pointer"
                             >
                               Save
                             </button>

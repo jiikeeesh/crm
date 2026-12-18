@@ -676,7 +676,7 @@ export default async function JobDetailPage({
                   </div>
                   <button
                     type="submit"
-                    className="w-full py-2 bg-[#046bd2] hover:bg-[#045cb4] text-white text-xs font-semibold rounded-lg cursor-pointer"
+                    className="w-full py-2 bg-[#0a6c7a] hover:bg-[#085864] text-white text-xs font-semibold rounded-lg cursor-pointer"
                   >
                     Generate Link ({formatCurrency(balanceRemaining)})
                   </button>
@@ -687,7 +687,7 @@ export default async function JobDetailPage({
                     className="p-2 rounded bg-indigo-50/60 border border-indigo-100 text-[11px] break-all"
                   >
                     <div className="flex justify-between font-semibold">
-                      <span className="font-mono text-[#046bd2]">{pl.id}</span>
+                      <span className="font-mono text-[#0a6c7a]">{pl.id}</span>
                       <span>{pl.status}</span>
                     </div>
                     <div className="text-slate-600 mt-0.5">{pl.url}</div>

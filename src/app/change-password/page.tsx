@@ -24,7 +24,7 @@ export default async function ChangePasswordPage() {
   return (
     <div className="min-h-screen bg-[#f4f7fb] flex items-center justify-center p-4">
       <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
-        <div className="bg-[#0f1f38] px-6 py-5 text-white">
+        <div className="bg-[#07222b] px-6 py-5 text-white">
           <div className="flex items-center gap-3">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img

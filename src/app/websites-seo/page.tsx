@@ -58,7 +58,7 @@ const CATEGORY_META: Record<
   string,
   { label: string; badge: string }
 > = {
-  WEBSITE: { label: "Website", badge: "bg-blue-50 text-[#046bd2]" },
+  WEBSITE: { label: "Website", badge: "bg-blue-50 text-[#0a6c7a]" },
   SEO: { label: "SEO", badge: "bg-emerald-50 text-emerald-700" },
   BOTH: { label: "Website & SEO", badge: "bg-purple-50 text-purple-700" },
 };
@@ -159,7 +159,7 @@ export default async function WebsitesSeoPage({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
-              <Globe className="w-6 h-6 text-[#046bd2]" />
+              <Globe className="w-6 h-6 text-[#0a6c7a]" />
               Websites &amp; SEO
             </h1>
             <p className="text-sm text-slate-500">
@@ -181,7 +181,7 @@ export default async function WebsitesSeoPage({
             <div className="text-xs font-medium text-slate-500">
               In Progress / Review
             </div>
-            <div className="text-2xl font-bold text-[#046bd2] mt-1">
+            <div className="text-2xl font-bold text-[#0a6c7a] mt-1">
               {inProgressCount}
             </div>
           </div>
@@ -209,7 +209,7 @@ export default async function WebsitesSeoPage({
           open
         >
           <summary className="px-5 py-4 cursor-pointer flex items-center gap-2 text-sm font-bold text-slate-900 select-none">
-            <Plus className="w-4 h-4 text-[#046bd2]" />
+            <Plus className="w-4 h-4 text-[#0a6c7a]" />
             Send New Website / SEO Task
           </summary>
           <form
@@ -317,7 +317,7 @@ export default async function WebsitesSeoPage({
             <div className="flex justify-end">
               <button
                 type="submit"
-                className="px-5 py-2 bg-[#046bd2] hover:bg-[#045cb4] text-white text-xs font-semibold rounded-xl cursor-pointer"
+                className="px-5 py-2 bg-[#0a6c7a] hover:bg-[#085864] text-white text-xs font-semibold rounded-xl cursor-pointer"
               >
                 Send Website / SEO Job
               </button>
@@ -337,7 +337,7 @@ export default async function WebsitesSeoPage({
                   href={buildFilterHref(st, categoryFilter)}
                   className={`px-3 py-1.5 rounded-full text-xs font-semibold transition ${
                     active
-                      ? "bg-[#0f1f38] text-white"
+                      ? "bg-[#07222b] text-white"
                       : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-50"
                   }`}
                 >
@@ -358,7 +358,7 @@ export default async function WebsitesSeoPage({
                   href={buildFilterHref(statusFilter, cat)}
                   className={`px-3 py-1.5 rounded-full text-xs font-semibold transition ${
                     active
-                      ? "bg-[#046bd2] text-white"
+                      ? "bg-[#0a6c7a] text-white"
                       : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-50"
                   }`}
                 >
@@ -398,7 +398,7 @@ export default async function WebsitesSeoPage({
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="space-y-1.5 min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-mono text-xs font-bold text-[#046bd2] bg-indigo-50 px-2 py-0.5 rounded">
+                          <span className="font-mono text-xs font-bold text-[#0a6c7a] bg-indigo-50 px-2 py-0.5 rounded">
                             {task.id}
                           </span>
                           <span
@@ -436,7 +436,7 @@ export default async function WebsitesSeoPage({
                             </strong>
                           </span>
                           <span className="inline-flex items-center gap-1">
-                            <UserCheck className="w-3.5 h-3.5 text-[#046bd2]" />
+                            <UserCheck className="w-3.5 h-3.5 text-[#0a6c7a]" />
                             Assigned:{" "}
                             <strong className="text-slate-800">
                               {task.assignedToId
@@ -463,7 +463,7 @@ export default async function WebsitesSeoPage({
                               href={task.pageUrl}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 text-[#046bd2] hover:underline font-medium break-all"
+                              className="inline-flex items-center gap-1 text-[#0a6c7a] hover:underline font-medium break-all"
                             >
                               <ExternalLink className="w-3.5 h-3.5 shrink-0" />
                               {task.pageUrl}
@@ -571,7 +571,7 @@ export default async function WebsitesSeoPage({
                   {/* Follow-Up Comments Thread */}
                   <div className="bg-slate-50/80 border-t border-slate-200 p-4 sm:p-5 space-y-3">
                     <div className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-                      <MessageSquare className="w-3.5 h-3.5 text-[#046bd2]" />
+                      <MessageSquare className="w-3.5 h-3.5 text-[#0a6c7a]" />
                       Follow-Up Comments ({taskComments.length})
                     </div>
 
@@ -612,7 +612,7 @@ export default async function WebsitesSeoPage({
                         />
                         <button
                           type="submit"
-                          className="px-4 py-2 bg-[#046bd2] hover:bg-[#045cb4] text-white text-xs font-semibold rounded-xl cursor-pointer shrink-0"
+                          className="px-4 py-2 bg-[#0a6c7a] hover:bg-[#085864] text-white text-xs font-semibold rounded-xl cursor-pointer shrink-0"
                         >
                           Post Comment
                         </button>

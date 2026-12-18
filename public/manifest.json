@@ -3,8 +3,8 @@
   "short_name": "SK CRM",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#f4f7fb",
-  "theme_color": "#0f1f38",
+  "background_color": "#f3f8f8",
+  "theme_color": "#07222b",
   "description": "Squeaky Kleaners Australia Operations CRM",
   "icons": [
     {

@@ -544,7 +544,7 @@ export default async function LeadDetailPage({
                         </div>
                         <button
                           type="submit"
-                          className="w-full py-2 bg-[#046bd2] hover:bg-[#045cb4] text-white text-xs font-semibold rounded-lg cursor-pointer"
+                          className="w-full py-2 bg-[#0a6c7a] hover:bg-[#085864] text-white text-xs font-semibold rounded-lg cursor-pointer"
                         >
                           Generate &amp; Send $100 Payment Link
                         </button>
@@ -557,7 +557,7 @@ export default async function LeadDetailPage({
                               className="p-2.5 rounded bg-white border border-indigo-100 text-[11px] space-y-1.5"
                             >
                               <div className="flex justify-between font-semibold">
-                                <span className="font-mono text-[#046bd2]">
+                                <span className="font-mono text-[#0a6c7a]">
                                   {pl.id} ({pl.provider})
                                 </span>
                                 <span className="text-emerald-700">
@@ -568,7 +568,7 @@ export default async function LeadDetailPage({
                                 {pl.url}
                               </div>
                               <details className="pt-1 border-t border-slate-100">
-                                <summary className="text-[11px] font-semibold text-[#046bd2] cursor-pointer select-none">
+                                <summary className="text-[11px] font-semibold text-[#0a6c7a] cursor-pointer select-none">
                                   View Ready-to-Send Email Template
                                 </summary>
                                 <pre className="mt-1.5 p-2 rounded bg-slate-50 border border-slate-200 text-[11px] text-slate-700 whitespace-pre-wrap font-sans select-all">

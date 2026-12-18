@@ -71,7 +71,7 @@ export default async function PublicContractPage({
               Kleaners at{" "}
               <a
                 href="mailto:sales@squeakykleaners.com.au"
-                className="text-[#046bd2] font-semibold underline"
+                className="text-[#0a6c7a] font-semibold underline"
               >
                 sales@squeakykleaners.com.au
               </a>{" "}
@@ -97,7 +97,7 @@ export default async function PublicContractPage({
             <div className="pt-2">
               <a
                 href={`/api/contract/${token}/pdf`}
-                className="inline-flex items-center gap-2 px-5 py-3 bg-[#046bd2] hover:bg-[#045cb4] text-white text-sm font-bold rounded-xl shadow-sm transition"
+                className="inline-flex items-center gap-2 px-5 py-3 bg-[#0a6c7a] hover:bg-[#085864] text-white text-sm font-bold rounded-xl shadow-sm transition"
               >
                 <Download className="w-4 h-4" />
                 Download Signed Contract (PDF)
@@ -115,7 +115,7 @@ export default async function PublicContractPage({
                     {formatAuDate(new Date().toISOString())}
                   </strong>
                 </span>
-                <span className="font-mono font-bold text-[#046bd2] bg-indigo-50 px-2.5 py-0.5 rounded">
+                <span className="font-mono font-bold text-[#0a6c7a] bg-indigo-50 px-2.5 py-0.5 rounded">
                   Ref: {contract.id}
                 </span>
               </div>
@@ -188,7 +188,7 @@ export default async function PublicContractPage({
               <div className="space-y-5 text-sm text-slate-700 leading-relaxed">
                 {CONTRACT_SECTIONS.map((sec) => (
                   <section key={sec.heading} className="space-y-2">
-                    <h3 className="text-xs font-extrabold text-[#0f1f38] uppercase tracking-wide border-b border-slate-100 pb-1">
+                    <h3 className="text-xs font-extrabold text-[#07222b] uppercase tracking-wide border-b border-slate-100 pb-1">
                       {sec.heading}
                     </h3>
                     {sec.clauses.map((cl, idx) => (

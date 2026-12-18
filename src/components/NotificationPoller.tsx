@@ -190,8 +190,8 @@ export function NotificationPoller({ userId }: { userId: string }) {
     <>
       {/* One-click prompt to enable background PC & Phone OS alerts */}
       {permState === "default" && !bannerDismissed && (
-        <div className="fixed bottom-20 lg:bottom-5 right-4 z-50 max-w-xs bg-[#0f1f38] text-white border border-[#244475] rounded-2xl shadow-lg p-3.5 flex items-start gap-3">
-          <div className="w-8 h-8 rounded-xl bg-[#046bd2] flex items-center justify-center shrink-0 mt-0.5">
+        <div className="fixed bottom-20 lg:bottom-5 right-4 z-50 max-w-xs bg-[#07222b] text-white border border-[#244475] rounded-2xl shadow-lg p-3.5 flex items-start gap-3">
+          <div className="w-8 h-8 rounded-xl bg-[#0a6c7a] flex items-center justify-center shrink-0 mt-0.5">
             <BellRing className="w-4 h-4 text-white" />
           </div>
           <div className="flex-1 min-w-0 space-y-2">
@@ -238,14 +238,14 @@ export function NotificationPoller({ userId }: { userId: string }) {
               key={t.id}
               className="bg-white border border-indigo-200 rounded-2xl shadow-lg p-3.5 flex items-start gap-3"
             >
-              <div className="w-8 h-8 rounded-xl bg-indigo-50 text-[#046bd2] flex items-center justify-center shrink-0 mt-0.5">
+              <div className="w-8 h-8 rounded-xl bg-indigo-50 text-[#0a6c7a] flex items-center justify-center shrink-0 mt-0.5">
                 <Bell className="w-4 h-4" />
               </div>
               <div className="flex-1 min-w-0">
                 <Link
                   href={getTargetHref(t)}
                   onClick={() => dismissToast(t.id)}
-                  className="text-xs font-bold text-slate-900 hover:text-[#046bd2] block leading-snug"
+                  className="text-xs font-bold text-slate-900 hover:text-[#0a6c7a] block leading-snug"
                 >
                   {t.title}
                 </Link>

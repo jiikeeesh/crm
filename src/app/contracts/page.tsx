@@ -63,7 +63,7 @@ export default async function ContractsPage() {
       <div className="space-y-6">
         <div>
           <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
-            <FileSignature className="w-6 h-6 text-[#046bd2]" />
+            <FileSignature className="w-6 h-6 text-[#0a6c7a]" />
             Contracts &amp; Staff Onboarding
           </h1>
           <p className="text-sm text-slate-500">
@@ -93,7 +93,7 @@ export default async function ContractsPage() {
             <div className="text-xs font-medium text-slate-500">
               Signed (Ready to Import)
             </div>
-            <div className="text-2xl font-bold text-[#046bd2] mt-1">
+            <div className="text-2xl font-bold text-[#0a6c7a] mt-1">
               {signedCount}
             </div>
           </div>
@@ -113,7 +113,7 @@ export default async function ContractsPage() {
           open
         >
           <summary className="px-5 py-4 cursor-pointer flex items-center gap-2 text-sm font-bold text-slate-900 select-none">
-            <Send className="w-4 h-4 text-[#046bd2]" />
+            <Send className="w-4 h-4 text-[#0a6c7a]" />
             Send a New Contractor Agreement
           </summary>
           <SendContractForm />
@@ -141,7 +141,7 @@ export default async function ContractsPage() {
                     <div key={c.id} className="p-4 space-y-3">
                       <div className="flex items-start justify-between gap-2">
                         <div>
-                          <span className="font-mono text-xs font-bold text-[#046bd2]">
+                          <span className="font-mono text-xs font-bold text-[#0a6c7a]">
                             {c.id}
                           </span>
                           <div className="text-sm font-bold text-slate-900">
@@ -205,7 +205,7 @@ export default async function ContractsPage() {
                       return (
                         <tr key={c.id} className="align-top hover:bg-slate-50/60">
                           <td className="px-4 py-3">
-                            <div className="font-mono text-xs font-bold text-[#046bd2]">
+                            <div className="font-mono text-xs font-bold text-[#0a6c7a]">
                               {c.id}
                             </div>
                             <div className="font-semibold text-slate-900">

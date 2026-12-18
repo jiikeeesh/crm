@@ -29,7 +29,7 @@ export function ChangePasswordForm() {
           minLength={8}
           autoComplete="new-password"
           placeholder="Enter your new password"
-          className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#046bd2]"
+          className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#0a6c7a]"
         />
       </div>
 
@@ -44,14 +44,14 @@ export function ChangePasswordForm() {
           minLength={8}
           autoComplete="new-password"
           placeholder="Re-enter your new password"
-          className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#046bd2]"
+          className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#0a6c7a]"
         />
       </div>
 
       <button
         type="submit"
         disabled={pending}
-        className="w-full py-2.5 px-4 bg-[#046bd2] hover:bg-[#045cb4] disabled:opacity-60 text-white text-sm font-semibold rounded-xl flex items-center justify-center gap-2 cursor-pointer transition-colors"
+        className="w-full py-2.5 px-4 bg-[#0a6c7a] hover:bg-[#085864] disabled:opacity-60 text-white text-sm font-semibold rounded-xl flex items-center justify-center gap-2 cursor-pointer transition-colors"
       >
         <ShieldCheck className="w-4 h-4" />
         {pending ? "Updating Password..." : "Save New Password & Continue"}

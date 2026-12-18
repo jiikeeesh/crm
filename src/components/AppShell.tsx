@@ -131,11 +131,12 @@ export function AppShell({
     : [];
 
   return (
-    <div className="min-h-screen flex flex-col lg:flex-row bg-[#f4f7fb] text-slate-900">
+    <div className="min-h-screen flex flex-col lg:flex-row bg-[#f3f8f8] text-slate-900">
       <NotificationPoller userId={user.id} />
-      {/* Desktop Left Sidebar (lg and up) */}
-      <aside className="hidden lg:flex w-64 shrink-0 bg-[#0f1f38] text-slate-200 flex-col border-r border-[#1e3a5f] sticky top-0 h-screen">
-        <div className="px-5 py-4 border-b border-[#1e3a5f]">
+      {/* Desktop Left Sidebar (lg and up) — Squeaky Kleaners Logo Teal & Gold Theme */}
+      <aside className="hidden lg:flex w-64 shrink-0 bg-[#07222b] text-slate-200 flex-col border-r border-[#123d4a] sticky top-0 h-screen">
+        <div className="h-1 bg-gradient-to-r from-[#f5b841] via-[#e89c1e] to-[#0a6c7a]" />
+        <div className="px-5 py-4 border-b border-[#123d4a]">
           <div className="flex items-center gap-3">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
@@ -144,10 +145,10 @@ export function AppShell({
               className="w-11 h-11 rounded-xl object-contain shrink-0"
             />
             <div className="min-w-0">
-              <div className="text-[15px] font-bold text-white tracking-tight truncate">
+              <div className="text-[15px] font-extrabold text-[#f5b841] tracking-tight truncate">
                 Squeaky Kleaners
               </div>
-              <div className="text-[11px] text-sky-200/70 truncate">
+              <div className="text-[11px] text-[#9ed6e0]/80 truncate">
                 squeakykleaners.com.au
               </div>
             </div>
@@ -166,22 +167,26 @@ export function AppShell({
                 href={item.href}
                 className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition ${
                   active
-                    ? "bg-[#046bd2] text-white shadow-sm"
-                    : "text-sky-100/80 hover:bg-[#1a3154] hover:text-white"
+                    ? "bg-[#0a6c7a] text-white shadow-sm ring-1 ring-[#f5b841]/40"
+                    : "text-[#cdeaf0]/80 hover:bg-[#0e3642] hover:text-white"
                 }`}
               >
-                <Icon className="w-[18px] h-[18px] shrink-0" />
+                <Icon
+                  className={`w-[18px] h-[18px] shrink-0 ${
+                    active ? "text-[#f5b841]" : ""
+                  }`}
+                />
                 <span>{item.label}</span>
               </Link>
             );
           })}
         </nav>
 
-        <div className="p-4 border-t border-[#1e3a5f] bg-[#0b172a]">
+        <div className="p-4 border-t border-[#123d4a] bg-[#051920]">
           <div className="text-xs font-semibold text-white truncate flex items-center gap-1.5">
             <span className="truncate">{user.name}</span>
           </div>
-          <div className="text-[11px] text-sky-200/70 truncate font-mono">
+          <div className="text-[11px] text-[#9ed6e0]/75 truncate font-mono">
             {user.staffCode || user.id}
             {user.username ? ` • @${user.username}` : ""}
           </div>
@@ -189,7 +194,7 @@ export function AppShell({
             {user.groups.map((g) => (
               <span
                 key={g}
-                className="text-[10px] font-semibold px-2 py-0.5 rounded bg-[#046bd2]/25 text-sky-200 border border-[#046bd2]/50"
+                className="text-[10px] font-semibold px-2 py-0.5 rounded bg-[#f5b841]/15 text-[#f5b841] border border-[#f5b841]/40"
               >
                 {g}
               </span>
@@ -198,7 +203,7 @@ export function AppShell({
           <form action={logoutAction} className="mt-3">
             <button
               type="submit"
-              className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md bg-[#1a3154] hover:bg-[#23416e] text-xs font-medium text-sky-100 transition cursor-pointer"
+              className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md bg-[#0e3642] hover:bg-[#144a5a] text-xs font-medium text-[#cdeaf0] transition cursor-pointer"
             >
               <LogOut className="w-3.5 h-3.5" />
               Sign Out
@@ -208,7 +213,7 @@ export function AppShell({
       </aside>
 
       {/* Mobile & Tablet Compact Top Bar (below lg) */}
-      <header className="lg:hidden sticky top-0 z-40 bg-[#0f1f38]/95 backdrop-blur-md text-white border-b border-[#1e3a5f] px-4 h-14 flex items-center justify-between gap-2">
+      <header className="lg:hidden sticky top-0 z-40 bg-[#07222b]/95 backdrop-blur-md text-white border-b border-[#123d4a] px-4 h-14 flex items-center justify-between gap-2">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -217,16 +222,16 @@ export function AppShell({
               alt="Squeaky Kleaners"
               className="w-8 h-8 rounded-lg object-contain shrink-0"
             />
-            <div className="text-sm font-bold tracking-tight truncate">
+            <div className="text-sm font-extrabold text-[#f5b841] tracking-tight truncate">
               Squeaky Kleaners
             </div>
           </div>
-          <div className="flex items-center gap-1.5 text-[10px] text-sky-200/80 truncate">
+          <div className="flex items-center gap-1.5 text-[10px] text-[#9ed6e0]/80 truncate">
             <span className="font-mono text-white font-semibold">
               {user.staffCode || user.id}
             </span>
             <span>•</span>
-            <span className="text-[#00d084] font-semibold">
+            <span className="text-[#f5b841] font-semibold">
               {user.groups.join(", ")}
             </span>
           </div>
@@ -246,8 +251,8 @@ export function AppShell({
                 title={item.label}
                 className={`inline-flex items-center justify-center w-9 h-9 rounded-lg transition ${
                   active
-                    ? "bg-[#046bd2] text-white"
-                    : "bg-[#1a3154] text-sky-100 hover:bg-[#23416e]"
+                    ? "bg-[#0a6c7a] text-[#f5b841] ring-1 ring-[#f5b841]/50"
+                    : "bg-[#0e3642] text-[#cdeaf0] hover:bg-[#144a5a]"
                 }`}
               >
                 <Icon className="w-4 h-4" />
@@ -260,7 +265,7 @@ export function AppShell({
               type="submit"
               aria-label="Sign Out"
               title="Sign Out"
-              className="inline-flex items-center justify-center w-9 h-9 sm:w-auto sm:px-2.5 gap-1.5 rounded-lg bg-[#1a3154] hover:bg-[#23416e] text-xs font-medium text-sky-100 transition cursor-pointer"
+              className="inline-flex items-center justify-center w-9 h-9 sm:w-auto sm:px-2.5 gap-1.5 rounded-lg bg-[#0e3642] hover:bg-[#144a5a] text-xs font-medium text-[#cdeaf0] transition cursor-pointer"
             >
               <LogOut className="w-4 h-4" />
               <span className="hidden sm:inline">Sign Out</span>
@@ -294,13 +299,13 @@ export function AppShell({
                 href={item.href}
                 className={`relative flex-1 flex flex-col items-center justify-center gap-1 min-w-0 px-1 transition ${
                   active
-                    ? "text-[#046bd2]"
+                    ? "text-[#0a6c7a]"
                     : "text-slate-500 hover:text-slate-900"
                 }`}
               >
                 <span
                   className={`flex items-center justify-center w-10 h-7 rounded-full transition ${
-                    active ? "bg-indigo-50" : ""
+                    active ? "bg-[#e9f6f8] ring-1 ring-[#f5b841]/60" : ""
                   }`}
                 >
                   <Icon className="w-5 h-5 shrink-0" />

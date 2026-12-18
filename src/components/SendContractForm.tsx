@@ -89,7 +89,7 @@ export function SendContractForm() {
           <button
             type="submit"
             disabled={pending}
-            className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 bg-[#046bd2] hover:bg-[#045cb4] disabled:opacity-60 text-white text-xs font-semibold rounded-xl cursor-pointer shrink-0"
+            className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 bg-[#0a6c7a] hover:bg-[#085864] disabled:opacity-60 text-white text-xs font-semibold rounded-xl cursor-pointer shrink-0"
           >
             <Send className="w-3.5 h-3.5" />
             {pending ? "Sending Contract..." : "Send Contract"}

@@ -164,15 +164,31 @@ export default async function DashboardPage() {
   return (
     <AppShell user={user} activePath="/dashboard">
       <div className="space-y-6">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">
-            Management Dashboard
-          </h1>
-          <p className="text-sm text-slate-500">
-            Live D1 operational metrics: sales conversions, overdue follow-ups,
-            unassigned jobs, pending deposits, cleaner-held cash, and sales
-            commissions.
-          </p>
+        <div className="rounded-2xl overflow-hidden bg-gradient-to-r from-[#07222b] via-[#0a3c48] to-[#0a6c7a] text-white border border-[#124857] shadow-sm">
+          <div className="h-1 bg-gradient-to-r from-[#f5b841] via-[#e89c1e] to-[#f5b841]" />
+          <div className="p-5 sm:p-6 flex items-center justify-between gap-4">
+            <div className="flex items-center gap-4 min-w-0">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/logo.png"
+                alt="Squeaky Kleaners"
+                className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl object-contain shrink-0 bg-[#07222b]/40 p-1"
+              />
+              <div className="min-w-0">
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#f5b841]/15 border border-[#f5b841]/40 text-[#f5b841] text-[11px] font-bold uppercase tracking-wide mb-1">
+                  Squeaky Kleaners Operations
+                </div>
+                <h1 className="text-xl sm:text-2xl font-extrabold text-white tracking-tight">
+                  Management Dashboard
+                </h1>
+                <p className="text-xs sm:text-sm text-[#cdeaf0]/85 mt-0.5">
+                  Live D1 operational metrics: sales conversions, overdue
+                  follow-ups, unassigned jobs, pending deposits, cleaner-held
+                  cash, and commissions.
+                </p>
+              </div>
+            </div>
+          </div>
         </div>
 
         {/* Pending Deletion Requests (Owner Approves/Deletes; Manager Escalates/Rejects Sales Lead Requests) */}
@@ -414,7 +430,7 @@ export default async function DashboardPage() {
               </h2>
               <Link
                 href="/leads"
-                className="text-xs font-semibold text-[#046bd2] hover:underline"
+                className="text-xs font-semibold text-[#0a6c7a] hover:underline"
               >
                 Filter Leads →
               </Link>
@@ -424,7 +440,7 @@ export default async function DashboardPage() {
                 <Link
                   key={src}
                   href={`/leads?source=${encodeURIComponent(src)}`}
-                  className="p-3 rounded-xl border border-slate-200 hover:border-[#046bd2] bg-slate-50/70 transition block"
+                  className="p-3 rounded-xl border border-slate-200 hover:border-[#0a6c7a] bg-slate-50/70 transition block"
                 >
                   <span
                     className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold border ${getLeadSourceBadgeClass(
@@ -454,7 +470,7 @@ export default async function DashboardPage() {
           <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs space-y-3">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <span className="p-2 rounded-xl bg-indigo-50 text-[#046bd2]">
+                <span className="p-2 rounded-xl bg-indigo-50 text-[#0a6c7a]">
                   <DatabaseIcon className="w-4 h-4" />
                 </span>
                 <div>
@@ -483,7 +499,7 @@ export default async function DashboardPage() {
 
             <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
               <div
-                className="h-full bg-[#046bd2] rounded-full transition-all"
+                className="h-full bg-[#0a6c7a] rounded-full transition-all"
                 style={{
                   width: `${Math.max(
                     storageUsage.d1.sizeBytes > 0 ? 1.5 : 0,
@@ -974,7 +990,7 @@ export default async function DashboardPage() {
                   >
                     <div className="space-y-0.5">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono text-xs font-bold text-[#046bd2]">
+                        <span className="font-mono text-xs font-bold text-[#0a6c7a]">
                           {u.staffCode || u.id}
                         </span>
                         <span className="text-sm font-semibold text-slate-900">
