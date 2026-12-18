@@ -5,5 +5,13 @@
   "display": "standalone",
   "background_color": "#f4f7fb",
   "theme_color": "#0f1f38",
-  "description": "Squeaky Kleaners Australia Operations CRM"
+  "description": "Squeaky Kleaners Australia Operations CRM",
+  "icons": [
+    {
+      "src": "/logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
 }

@@ -502,26 +502,45 @@ export default async function LeadDetailPage({
                         <input type="hidden" name="leadId" value={lead.id} />
                         <input type="hidden" name="purpose" value="DEPOSIT" />
                         <input type="hidden" name="amount" value="100" />
-                        <div className="flex flex-wrap items-center gap-3 text-xs text-slate-700">
-                          <label className="inline-flex items-center gap-1.5">
-                            <input
-                              type="checkbox"
-                              name="sendToCustomer"
-                              defaultChecked
-                            />
-                            Send to customer via
-                          </label>
-                          <select
-                            name="sendChannel"
-                            defaultValue={lead.email ? "EMAIL" : "WHATSAPP"}
-                            className="px-2 py-1 text-xs border border-slate-300 rounded bg-white"
-                          >
-                            <option value="EMAIL">
-                              Email {lead.email ? `(${lead.email})` : "(no email)"}
-                            </option>
-                            <option value="WHATSAPP">WhatsApp</option>
-                            <option value="SMS">SMS</option>
-                          </select>
+                        <div className="space-y-1.5 text-xs text-slate-700">
+                          <div className="font-medium text-slate-600">
+                            Send to customer via (tick 1, 2, or all 3):
+                          </div>
+                          <div className="flex flex-wrap items-center gap-3">
+                            <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                name="sendChannels"
+                                value="EMAIL"
+                                defaultChecked={Boolean(lead.email)}
+                                disabled={!lead.email}
+                              />
+                              <span
+                                className={
+                                  !lead.email ? "text-slate-400" : "font-medium"
+                                }
+                              >
+                                Email{!lead.email ? " (no email)" : ""}
+                              </span>
+                            </label>
+                            <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                name="sendChannels"
+                                value="WHATSAPP"
+                                defaultChecked={!lead.email}
+                              />
+                              <span className="font-medium">WhatsApp</span>
+                            </label>
+                            <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                name="sendChannels"
+                                value="SMS"
+                              />
+                              <span className="font-medium">SMS / Carrier</span>
+                            </label>
+                          </div>
                         </div>
                         <button
                           type="submit"

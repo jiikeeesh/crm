@@ -251,6 +251,8 @@ export async function sendTitanEmail(
   });
 }
 
+const CRM_LOGO_URL = "https://squeakycrm.com/logo.png";
+
 function wrapBrandedHtml(title: string, badge: string, bodyHtml: string): string {
   return `<!DOCTYPE html>
 <html>
@@ -258,11 +260,23 @@ function wrapBrandedHtml(title: string, badge: string, bodyHtml: string): string
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="padding:24px 12px;">
     <tr>
       <td align="center">
-        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;background:#FFFFFF;border-radius:16px;overflow:hidden;border:1px solid #E2E8F0;">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:580px;background:#FFFFFF;border-radius:14px;overflow:hidden;border:1px solid #E2E8F0;">
           <tr>
-            <td style="background:#0F1F38;padding:24px 28px;">
-              <div style="font-size:18px;font-weight:800;color:#FFFFFF;letter-spacing:-0.02em;">Squeaky Kleaners</div>
-              <div style="font-size:12px;color:#93C5FD;margin-top:4px;">${escapeHtml(badge)}</div>
+            <td style="height:4px;line-height:4px;font-size:4px;background-color:#2563eb;">&nbsp;</td>
+          </tr>
+          <tr>
+            <td style="background:#0F172A;padding:20px 28px;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                <tr>
+                  <td width="56" valign="middle" style="padding-right:12px;">
+                    <img src="${CRM_LOGO_URL}" alt="Squeaky Kleaners" width="48" height="48" style="display:block;width:48px;height:48px;border:0;outline:none;border-radius:10px;" />
+                  </td>
+                  <td valign="middle">
+                    <div style="font-size:18px;font-weight:800;color:#FFFFFF;letter-spacing:-0.02em;line-height:1.2;">Squeaky Kleaners</div>
+                    <div style="font-size:12px;color:#93C5FD;margin-top:3px;">${escapeHtml(badge)}</div>
+                  </td>
+                </tr>
+              </table>
             </td>
           </tr>
           <tr>
@@ -520,9 +534,12 @@ export function buildTemporaryPasswordEmail(params: {
 
           <!-- Dark Navy Header -->
           <tr>
-            <td style="background-color:#0f172a;padding:22px 28px;">
+            <td style="background-color:#0f172a;padding:20px 28px;">
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
                 <tr>
+                  <td width="56" valign="middle" style="padding-right:12px;">
+                    <img src="${CRM_LOGO_URL}" alt="Squeaky Kleaners" width="48" height="48" style="display:block;width:48px;height:48px;border:0;outline:none;border-radius:10px;" />
+                  </td>
                   <td align="left" valign="middle">
                     <div style="font-size:19px;font-weight:800;color:#ffffff;letter-spacing:-0.02em;line-height:1.2;">Squeaky Kleaners</div>
                     <div style="font-size:12px;color:#93c5fd;margin-top:4px;font-weight:500;">Staff Account Security</div>

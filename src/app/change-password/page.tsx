@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { logoutAction } from "@/actions/auth";
 import { ChangePasswordForm } from "./ChangePasswordForm";
-import { Lock, LogOut } from "lucide-react";
+import { LogOut } from "lucide-react";
 
 export default async function ChangePasswordPage() {
   const user = await requireUser();
@@ -25,10 +25,13 @@ export default async function ChangePasswordPage() {
     <div className="min-h-screen bg-[#f4f7fb] flex items-center justify-center p-4">
       <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
         <div className="bg-[#0f1f38] px-6 py-5 text-white">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-[#046bd2] flex items-center justify-center shrink-0">
-              <Lock className="w-4 h-4 text-white" />
-            </div>
+          <div className="flex items-center gap-3">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/logo.png"
+              alt="Squeaky Kleaners"
+              className="w-11 h-11 rounded-xl object-contain shrink-0"
+            />
             <div>
               <h1 className="text-base font-bold leading-tight">
                 Set Your New Password

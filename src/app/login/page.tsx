@@ -13,14 +13,26 @@ export default function LoginPage() {
     <div className="min-h-screen bg-[#f4f7fb] text-slate-900 flex items-center justify-center p-4 sm:p-6">
       <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl shadow-xl overflow-hidden">
         <div className="bg-[#0f1f38] px-6 py-5 text-white">
-          <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-white/10 text-sky-100 text-[11px] font-semibold mb-3">
-            <Sparkles className="w-3.5 h-3.5 text-[#00d084]" />
-            Squeaky Kleaners &bull; Greater Sydney, NSW
+          <div className="flex items-center gap-3.5">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/logo.png"
+              alt="Squeaky Kleaners"
+              className="w-14 h-14 rounded-xl object-contain shrink-0"
+            />
+            <div className="min-w-0">
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/10 text-sky-100 text-[11px] font-semibold mb-1.5">
+                <Sparkles className="w-3 h-3 text-[#00d084]" />
+                Squeaky Kleaners &bull; Greater Sydney
+              </div>
+              <h1 className="text-xl font-bold tracking-tight leading-tight">
+                Staff Sign In
+              </h1>
+              <p className="text-xs text-sky-200/80 mt-0.5">
+                Sign in with your Email, Username, or Staff Code.
+              </p>
+            </div>
           </div>
-          <h1 className="text-xl font-bold tracking-tight">Staff Sign In</h1>
-          <p className="text-xs text-sky-200/80 mt-1">
-            Sign in with your Email, Username, or Staff Code.
-          </p>
         </div>
 
         <div className="p-6 sm:p-7">

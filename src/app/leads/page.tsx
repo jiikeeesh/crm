@@ -11,6 +11,7 @@ import {
 } from "@/db/schema";
 import { requirePagePermission } from "@/lib/auth";
 import { AppShell } from "@/components/AppShell";
+import { AirbnbQuoteCalculator } from "@/components/AirbnbQuoteCalculator";
 import { addLeadActivityAction, createLeadAction } from "@/actions/leads";
 import {
   DEPOSIT_STATUS_COLORS,
@@ -468,8 +469,16 @@ export default async function LeadsPage({
           })}
         </div>
 
+        {/* Interactive Airbnb & Short-Stay Quote Calculator */}
+        <AirbnbQuoteCalculator
+          defaultOpen={serviceFilter === "Air Bnb Cleaning"}
+        />
+
         {/* Create New Lead Form */}
-        <details className="bg-white border border-slate-200 rounded-xl shadow-sm">
+        <details
+          id="create-lead-details"
+          className="bg-white border border-slate-200 rounded-xl shadow-sm"
+        >
           <summary className="px-5 py-3.5 cursor-pointer flex items-center gap-2 text-sm font-semibold text-slate-900 select-none">
             <Plus className="w-4 h-4 text-indigo-600" />
             Create New Lead (auto-assigns next SK-L ID)
@@ -538,6 +547,7 @@ export default async function LeadsPage({
                 Service Type
               </label>
               <select
+                id="create-lead-service"
                 name="serviceType"
                 defaultValue={defaultCreateService}
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
@@ -590,6 +600,7 @@ export default async function LeadsPage({
                 Quoted Amount ($)
               </label>
               <input
+                id="create-lead-quoted"
                 name="quotedAmount"
                 type="number"
                 step="0.01"
@@ -656,6 +667,7 @@ export default async function LeadsPage({
                 Intake Notes
               </label>
               <textarea
+                id="create-lead-notes"
                 name="notes"
                 rows={2}
                 placeholder="Home size, pets, special instructions..."

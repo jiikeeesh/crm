@@ -126,15 +126,22 @@ export function AppShell({
       <NotificationPoller userId={user.id} />
       {/* Desktop Left Sidebar (lg and up) */}
       <aside className="hidden lg:flex w-64 shrink-0 bg-[#0f1f38] text-slate-200 flex-col border-r border-[#1e3a5f] sticky top-0 h-screen">
-        <div className="px-5 py-5 border-b border-[#1e3a5f]">
-          <div className="flex items-center gap-2.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-[#00d084] shrink-0 shadow-[0_0_8px_#00d084]" />
-            <div className="text-[15px] font-bold text-white tracking-tight">
-              Squeaky Kleaners
+        <div className="px-5 py-4 border-b border-[#1e3a5f]">
+          <div className="flex items-center gap-3">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/logo.png"
+              alt="Squeaky Kleaners"
+              className="w-11 h-11 rounded-xl object-contain shrink-0"
+            />
+            <div className="min-w-0">
+              <div className="text-[15px] font-bold text-white tracking-tight truncate">
+                Squeaky Kleaners
+              </div>
+              <div className="text-[11px] text-sky-200/70 truncate">
+                squeakykleaners.com.au
+              </div>
             </div>
-          </div>
-          <div className="text-xs text-sky-200/70 mt-1">
-            squeakykleaners.com.au
           </div>
         </div>
 
@@ -194,8 +201,13 @@ export function AppShell({
       {/* Mobile & Tablet Compact Top Bar (below lg) */}
       <header className="lg:hidden sticky top-0 z-40 bg-[#0f1f38]/95 backdrop-blur-md text-white border-b border-[#1e3a5f] px-4 h-14 flex items-center justify-between gap-2">
         <div className="min-w-0">
-          <div className="flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-[#00d084] shrink-0" />
+          <div className="flex items-center gap-2">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/logo.png"
+              alt="Squeaky Kleaners"
+              className="w-8 h-8 rounded-lg object-contain shrink-0"
+            />
             <div className="text-sm font-bold tracking-tight truncate">
               Squeaky Kleaners
             </div>

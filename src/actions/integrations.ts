@@ -104,14 +104,27 @@ export async function createPaymentLinkAction(formData: FormData) {
   const jobId = String(formData.get("jobId") || "").trim() || null;
   const purpose = String(formData.get("purpose") || "DEPOSIT").trim();
   const amount = Number(formData.get("amount") || 100);
-  const sendToCustomer = formData.get("sendToCustomer") === "on";
-  const sendChannelRaw = String(formData.get("sendChannel") || "EMAIL").trim();
-  const sendChannel =
-    sendChannelRaw === "EMAIL"
-      ? "EMAIL"
-      : sendChannelRaw === "SMS"
-        ? "SMS"
-        : "WHATSAPP";
+  const sendChannelsRaw = formData
+    .getAll("sendChannels")
+    .map((c) => String(c).trim().toUpperCase())
+    .filter((c) => c === "EMAIL" || c === "WHATSAPP" || c === "SMS");
+  const legacySendToCustomer = formData.get("sendToCustomer") === "on";
+  const legacyChannel = String(formData.get("sendChannel") || "")
+    .trim()
+    .toUpperCase();
+
+  const sendChannels = Array.from(
+    new Set(
+      sendChannelsRaw.length > 0
+        ? sendChannelsRaw
+        : legacySendToCustomer &&
+            (legacyChannel === "EMAIL" ||
+              legacyChannel === "WHATSAPP" ||
+              legacyChannel === "SMS")
+          ? [legacyChannel]
+          : []
+    )
+  ) as ("EMAIL" | "WHATSAPP" | "SMS")[];
 
   if ((!leadId && !jobId) || !Number.isFinite(amount) || amount <= 0) {
     throw new Error("Valid lead/job and positive amount are required.");
@@ -212,44 +225,51 @@ export async function createPaymentLinkAction(formData: FormData) {
     createdAt: now,
   });
 
-  if (sendToCustomer && sendChannel === "EMAIL") {
-    if (!resolvedLead?.email) {
-      throw new Error(
-        "Customer email address is required to send via Email. Please add an email to this lead first."
-      );
+  if (
+    sendChannels.length === 1 &&
+    sendChannels[0] === "EMAIL" &&
+    !resolvedLead?.email
+  ) {
+    throw new Error(
+      "Customer email address is required to send via Email. Please add an email to this lead first."
+    );
+  }
+
+  for (const ch of sendChannels) {
+    if (ch === "EMAIL" && resolvedLead?.email) {
+      const emailContent = buildPaymentRequestEmail({
+        customerName: resolvedLead.customerName,
+        refTag,
+        linkId,
+        purpose,
+        amount,
+        serviceType: job?.serviceType || resolvedLead.serviceType,
+        serviceAddress: job?.serviceAddress || resolvedLead.address,
+        quotedTotal: job?.totalAmount || resolvedLead.quotedAmount,
+        paymentUrlOrDetails: generatedUrl,
+        provider: cfg.paymentProvider,
+      });
+      await sendNotification(db, {
+        channel: "EMAIL",
+        recipientContact: resolvedLead.email,
+        eventType: "PAYMENT_LINK_SENT",
+        title: emailContent.subject,
+        message: emailContent.text,
+        html: emailContent.html,
+        entityType: jobId ? "JOB" : "LEAD",
+        entityId: jobId || resolvedLead.id,
+      });
+    } else if ((ch === "WHATSAPP" || ch === "SMS") && resolvedLead?.phone) {
+      await sendNotification(db, {
+        channel: ch,
+        recipientContact: resolvedLead.phone,
+        eventType: "PAYMENT_LINK_SENT",
+        title: `Squeaky Kleaners Payment Request (${refTag})`,
+        message: `Hi ${resolvedLead.customerName}, please complete your A$${amount.toFixed(2)} ${purpose.toLowerCase()} payment here: ${generatedUrl}`,
+        entityType: jobId ? "JOB" : "LEAD",
+        entityId: jobId || resolvedLead.id,
+      });
     }
-    const emailContent = buildPaymentRequestEmail({
-      customerName: resolvedLead.customerName,
-      refTag,
-      linkId,
-      purpose,
-      amount,
-      serviceType: job?.serviceType || resolvedLead.serviceType,
-      serviceAddress: job?.serviceAddress || resolvedLead.address,
-      quotedTotal: job?.totalAmount || resolvedLead.quotedAmount,
-      paymentUrlOrDetails: generatedUrl,
-      provider: cfg.paymentProvider,
-    });
-    await sendNotification(db, {
-      channel: "EMAIL",
-      recipientContact: resolvedLead.email,
-      eventType: "PAYMENT_LINK_SENT",
-      title: emailContent.subject,
-      message: emailContent.text,
-      html: emailContent.html,
-      entityType: jobId ? "JOB" : "LEAD",
-      entityId: jobId || resolvedLead.id,
-    });
-  } else if (sendToCustomer && resolvedLead?.phone) {
-    await sendNotification(db, {
-      channel: sendChannel,
-      recipientContact: resolvedLead.phone,
-      eventType: "PAYMENT_LINK_SENT",
-      title: `Squeaky Kleaners Payment Request (${refTag})`,
-      message: `Hi ${resolvedLead.customerName}, please complete your A$${amount.toFixed(2)} ${purpose.toLowerCase()} payment here: ${generatedUrl}`,
-      entityType: jobId ? "JOB" : "LEAD",
-      entityId: jobId || resolvedLead.id,
-    });
   }
 
   await logAudit(db, {
@@ -257,7 +277,13 @@ export async function createPaymentLinkAction(formData: FormData) {
     action: "PAYMENT_LINK_CREATED",
     entityType: jobId ? "JOB" : "LEAD",
     entityId: jobId || resolvedLead?.id || linkId,
-    details: { linkId, provider: cfg.paymentProvider, purpose, amount, sendToCustomer },
+    details: {
+      linkId,
+      provider: cfg.paymentProvider,
+      purpose,
+      amount,
+      sendChannels,
+    },
   });
 
   if (leadId) revalidatePath(`/leads/${leadId}`);
