@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { nextRecordId } from "@/db/ids";
-import { cleaners } from "@/db/schema";
+import { cleaners, jobDispatchRequests, jobs } from "@/db/schema";
 import { requirePermission } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
 
@@ -80,4 +80,50 @@ export async function toggleCleanerActiveAction(formData: FormData) {
 
   revalidatePath("/cleaners");
   revalidatePath("/jobs");
+}
+
+export async function deleteCleanerAction(formData: FormData) {
+  const actor = await requirePermission("records:delete");
+  const db = await getDb();
+
+  const cleanerId = String(formData.get("cleanerId") || "").trim();
+  if (!cleanerId) throw new Error("Cleaner ID is required.");
+
+  const existing = (
+    await db
+      .select()
+      .from(cleaners)
+      .where(eq(cleaners.id, cleanerId))
+      .limit(1)
+  )[0];
+  if (!existing) throw new Error("Cleaner not found.");
+
+  // Safely detach FK references on jobs and dispatch requests before deleting
+  await db
+    .update(jobs)
+    .set({ cleanerId: null })
+    .where(eq(jobs.cleanerId, cleanerId));
+  await db
+    .update(jobs)
+    .set({ offeredCleanerId: null })
+    .where(eq(jobs.offeredCleanerId, cleanerId));
+  await db
+    .update(jobDispatchRequests)
+    .set({ preferredCleanerId: null })
+    .where(eq(jobDispatchRequests.preferredCleanerId, cleanerId));
+
+  await db.delete(cleaners).where(eq(cleaners.id, cleanerId));
+
+  await logAudit(db, {
+    actorId: actor.id,
+    action: "CLEANER_DELETED",
+    entityType: "CLEANER",
+    entityId: cleanerId,
+    details: { name: existing.name, phone: existing.phone },
+  });
+
+  revalidatePath("/cleaners");
+  revalidatePath("/jobs");
+  revalidatePath("/cleaner");
+  revalidatePath("/dashboard");
 }

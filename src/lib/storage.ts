@@ -50,9 +50,17 @@ export function formatBytes(bytes: number): string {
   return `${val.toFixed(idx === 0 ? 0 : 2)} ${units[idx]}`;
 }
 
+let cachedReport: StorageUsageReport | null = null;
+let cachedAt = 0;
+const STORAGE_CACHE_TTL_MS = 60_000;
+
 export async function getStorageUsage(
   db: Database
 ): Promise<StorageUsageReport> {
+  if (cachedReport && Date.now() - cachedAt < STORAGE_CACHE_TTL_MS) {
+    return cachedReport;
+  }
+
   const { env } = await getCloudflareContext({ async: true });
 
   // 1. Live D1 database size via SQLite PRAGMA page_count * page_size
@@ -127,7 +135,7 @@ export async function getStorageUsage(
     objectCount = 0;
   }
 
-  return {
+  const report: StorageUsageReport = {
     d1: {
       sizeBytes: d1Bytes,
       quotaBytes: 5 * 1024 * 1024 * 1024, // 5 GB D1 free/standard limit
@@ -143,4 +151,8 @@ export async function getStorageUsage(
       afterPhotos,
     },
   };
+
+  cachedReport = report;
+  cachedAt = Date.now();
+  return report;
 }

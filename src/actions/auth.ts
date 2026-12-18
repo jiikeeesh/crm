@@ -4,7 +4,6 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { eq, or, sql } from "drizzle-orm";
 import { getDb } from "@/db";
-import { ensureSeeded } from "@/db/seed";
 import { userGroups, users } from "@/db/schema";
 import {
   createSessionToken,
@@ -33,7 +32,6 @@ export async function loginAction(
   }
 
   const db = await getDb();
-  await ensureSeeded(db);
 
   const userRows = await db
     .select()

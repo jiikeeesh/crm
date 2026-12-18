@@ -422,9 +422,14 @@ export function buildTemporaryPasswordEmail(params: {
   resetByName?: string;
 }): { subject: string; text: string; html: string } {
   const isReset = params.reason === "PASSWORD_RESET";
+  const crmLoginUrl = "https://squeakycrm.com/";
   const subject = isReset
     ? "Your Squeaky Kleaners CRM Password Has Been Reset"
     : "Welcome to Squeaky Kleaners CRM — Your Temporary Login";
+
+  const preheaderText = isReset
+    ? "Your Squeaky Kleaners CRM password has been reset. Sign in and update your temporary password."
+    : "Your Squeaky Kleaners CRM staff account is ready. Sign in and update your temporary password.";
 
   const text = [
     `Hi ${params.name},`,
@@ -437,46 +442,178 @@ export function buildTemporaryPasswordEmail(params: {
     params.username ? `Username: ${params.username}` : null,
     `Email: ${params.email}`,
     params.staffCode ? `Staff Code: ${params.staffCode}` : null,
-    `Password: ${params.temporaryPassword}`,
+    `Temporary Password: ${params.temporaryPassword}`,
     ``,
-    `IMPORTANT: You will be required to choose a new personal password immediately after logging in.`,
+    `Sign In to Squeaky CRM: ${crmLoginUrl}`,
     ``,
-    `Squeaky Kleaners Operations`,
+    `FIRST-LOGIN REQUIREMENT: For security, you must change this temporary password immediately after signing in. Do not share your login credentials with anyone.`,
+    ``,
+    `Having trouble signing in? Reply to this email or contact sales@squeakykleaners.com.au.`,
+    `Squeaky Kleaners • Greater Sydney, Australia`,
   ]
     .filter(Boolean)
     .join("\n");
 
-  const bodyHtml = `
-    <p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#334155;">
-      Hi <strong>${escapeHtml(params.name)}</strong>,
-    </p>
-    <p style="margin:0 0 18px;font-size:14px;line-height:1.6;color:#334155;">
-      ${
-        isReset
-          ? `Your Squeaky Kleaners CRM password has been reset${params.resetByName ? ` by <strong>${escapeHtml(params.resetByName)}</strong>` : ""}.`
-          : `Your Squeaky Kleaners CRM staff account has been created. Here are your login details:`
-      }
-    </p>
-    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:12px;padding:16px;margin-bottom:18px;font-size:13px;">
-      <tr><td style="padding:5px 0;color:#64748B;">Name</td><td style="padding:5px 0;font-weight:700;text-align:right;color:#0F1F38;">${escapeHtml(params.name)}</td></tr>
-      ${params.username ? `<tr><td style="padding:5px 0;color:#64748B;">Username</td><td style="padding:5px 0;font-family:monospace;font-weight:600;text-align:right;">${escapeHtml(params.username)}</td></tr>` : ""}
-      <tr><td style="padding:5px 0;color:#64748B;">Email</td><td style="padding:5px 0;font-weight:600;text-align:right;">${escapeHtml(params.email)}</td></tr>
-      ${params.staffCode ? `<tr><td style="padding:5px 0;color:#64748B;">Staff Code</td><td style="padding:5px 0;font-family:monospace;font-weight:700;text-align:right;color:#046BD2;">${escapeHtml(params.staffCode)}</td></tr>` : ""}
-      <tr><td style="padding:5px 0;color:#64748B;">Password (Temporary)</td><td style="padding:5px 0;font-family:monospace;font-weight:800;font-size:15px;text-align:right;color:#0F1F38;">${escapeHtml(params.temporaryPassword)}</td></tr>
-    </table>
-    <p style="margin:0;font-size:13px;line-height:1.6;color:#B45309;background:#FFFBEB;border:1px solid #FDE68A;border-radius:8px;padding:10px 12px;">
-      <strong>First-Login Requirement:</strong> For security, you must change this temporary password immediately when you sign in.
-    </p>
-  `;
+  const monoFont =
+    "'SFMono-Regular',Consolas,'Liberation Mono',Menlo,Courier,monospace";
+
+  const credentialRows: string[] = [
+    `<tr>
+      <td style="padding:11px 16px;font-size:13px;color:#64748b;border-bottom:1px solid #e2e8f0;width:42%;">Name</td>
+      <td style="padding:11px 16px;font-size:13px;font-weight:700;color:#0f172a;text-align:right;border-bottom:1px solid #e2e8f0;">${escapeHtml(params.name)}</td>
+    </tr>`,
+  ];
+
+  if (params.username) {
+    credentialRows.push(`<tr>
+      <td style="padding:11px 16px;font-size:13px;color:#64748b;border-bottom:1px solid #e2e8f0;">Username</td>
+      <td style="padding:11px 16px;font-size:13px;font-family:${monoFont};font-weight:600;color:#0f172a;text-align:right;border-bottom:1px solid #e2e8f0;">${escapeHtml(params.username)}</td>
+    </tr>`);
+  }
+
+  credentialRows.push(`<tr>
+    <td style="padding:11px 16px;font-size:13px;color:#64748b;border-bottom:1px solid #e2e8f0;">Email</td>
+    <td style="padding:11px 16px;font-size:13px;font-weight:600;color:#0f172a;text-align:right;border-bottom:1px solid #e2e8f0;word-break:break-all;">${escapeHtml(params.email)}</td>
+  </tr>`);
+
+  if (params.staffCode) {
+    credentialRows.push(`<tr>
+      <td style="padding:11px 16px;font-size:13px;color:#64748b;border-bottom:1px solid #e2e8f0;">Staff Code</td>
+      <td style="padding:11px 16px;text-align:right;border-bottom:1px solid #e2e8f0;">
+        <span style="display:inline-block;padding:3px 10px;background:#dbeafe;border:1px solid #bfdbfe;border-radius:999px;font-family:${monoFont};font-size:12px;font-weight:700;color:#1d4ed8;">${escapeHtml(params.staffCode)}</span>
+      </td>
+    </tr>`);
+  }
+
+  credentialRows.push(`<tr>
+    <td style="padding:12px 16px;font-size:13px;color:#64748b;">Temporary Password</td>
+    <td style="padding:12px 16px;text-align:right;">
+      <span style="display:inline-block;padding:5px 12px;background:#ffffff;border:1px solid #cbd5e1;border-radius:8px;font-family:${monoFont};font-size:14px;font-weight:700;color:#0f172a;letter-spacing:0.03em;">${escapeHtml(params.temporaryPassword)}</span>
+    </td>
+  </tr>`);
+
+  const heading = isReset
+    ? "Temporary Password Issued"
+    : "Welcome to Squeaky Kleaners CRM";
+
+  const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1.0" />
+  <title>${escapeHtml(subject)}</title>
+</head>
+<body style="margin:0;padding:0;background-color:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0f172a;-webkit-font-smoothing:antialiased;">
+  <!-- Hidden Inbox Preheader -->
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;font-size:1px;line-height:1px;color:#f1f5f9;">
+    ${escapeHtml(preheaderText)}&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;
+  </div>
+
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#f1f5f9;padding:28px 12px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:580px;background-color:#ffffff;border:1px solid #e2e8f0;border-radius:14px;overflow:hidden;">
+          <!-- 4px Blue Top Accent Bar -->
+          <tr>
+            <td style="height:4px;line-height:4px;font-size:4px;background-color:#2563eb;">&nbsp;</td>
+          </tr>
+
+          <!-- Dark Navy Header -->
+          <tr>
+            <td style="background-color:#0f172a;padding:22px 28px;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                <tr>
+                  <td align="left" valign="middle">
+                    <div style="font-size:19px;font-weight:800;color:#ffffff;letter-spacing:-0.02em;line-height:1.2;">Squeaky Kleaners</div>
+                    <div style="font-size:12px;color:#93c5fd;margin-top:4px;font-weight:500;">Staff Account Security</div>
+                  </td>
+                  <td align="right" valign="middle">
+                    <span style="display:inline-block;padding:4px 11px;background-color:#1e293b;border:1px solid #334155;border-radius:999px;font-size:11px;font-weight:600;color:#e2e8f0;letter-spacing:0.02em;">CRM Portal</span>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- Main Body -->
+          <tr>
+            <td style="padding:28px;">
+              <h1 style="margin:0 0 12px;font-size:21px;font-weight:800;color:#0f172a;letter-spacing:-0.02em;line-height:1.3;">${escapeHtml(heading)}</h1>
+
+              <p style="margin:0 0 12px;font-size:14px;line-height:1.6;color:#334155;">
+                Hi <strong style="color:#0f172a;">${escapeHtml(params.name)}</strong>,
+              </p>
+
+              <p style="margin:0 0 20px;font-size:14px;line-height:1.6;color:#334155;">
+                ${
+                  isReset
+                    ? `Your Squeaky Kleaners CRM password has been reset${params.resetByName ? ` by <strong style="color:#0f172a;">${escapeHtml(params.resetByName)}</strong>` : ""}. Use the temporary credentials below to sign back in:`
+                    : `Your Squeaky Kleaners CRM staff account is ready. Use the temporary credentials below to sign in to the portal:`
+                }
+              </p>
+
+              <!-- Credentials Box -->
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;border-collapse:separate;margin-bottom:22px;">
+                ${credentialRows.join("\n")}
+              </table>
+
+              <!-- Primary CTA Button -->
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-bottom:14px;">
+                <tr>
+                  <td align="center">
+                    <table role="presentation" cellspacing="0" cellpadding="0" border="0">
+                      <tr>
+                        <td align="center" bgcolor="#2563eb" style="border-radius:10px;background-color:#2563eb;">
+                          <a href="${crmLoginUrl}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:13px 28px;font-size:14px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:10px;">
+                            Sign In to Squeaky CRM &rarr;
+                          </a>
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+              </table>
+
+              <!-- Fallback Text Link -->
+              <p style="margin:0 0 22px;font-size:12px;line-height:1.5;color:#64748b;text-align:center;">
+                Or copy this link into your browser:
+                <a href="${crmLoginUrl}" target="_blank" rel="noopener noreferrer" style="color:#2563eb;text-decoration:underline;word-break:break-all;">${crmLoginUrl}</a>
+              </p>
+
+              <!-- Security Warning Banner -->
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#fffbeb;border:1px solid #fde68a;border-left:4px solid #d97706;border-radius:8px;">
+                <tr>
+                  <td style="padding:12px 14px;font-size:13px;line-height:1.55;color:#92400e;">
+                    <strong style="color:#78350f;">First-Login Requirement:</strong> For your security, you must change this temporary password immediately after signing in. Please keep your credentials private and do not share them with anyone.
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- Staff Footer -->
+          <tr>
+            <td style="background-color:#f8fafc;padding:18px 28px;border-top:1px solid #e2e8f0;font-size:12px;line-height:1.6;color:#64748b;">
+              <div>
+                Having trouble signing in? Reply to this email or contact
+                <a href="mailto:sales@squeakykleaners.com.au" style="color:#2563eb;text-decoration:none;font-weight:600;">sales@squeakykleaners.com.au</a>.
+              </div>
+              <div style="margin-top:6px;color:#94a3b8;">
+                Squeaky Kleaners &bull; Greater Sydney, Australia
+              </div>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
 
   return {
     subject,
     text,
-    html: wrapBrandedHtml(
-      isReset ? "Temporary Password Issued" : "Welcome to Squeaky Kleaners CRM",
-      "Staff Account Security",
-      bodyHtml
-    ),
+    html,
   };
 }
 

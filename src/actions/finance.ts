@@ -4,8 +4,15 @@ import { revalidatePath } from "next/cache";
 import { eq } from "drizzle-orm";
 import { getDb, type Database } from "@/db";
 import { nextRecordId } from "@/db/ids";
-import { commissionEntries, jobs, leads, payments } from "@/db/schema";
-import { requirePermission } from "@/lib/auth";
+import {
+  auditLogs,
+  commissionEntries,
+  jobs,
+  leads,
+  payments,
+  sequences,
+} from "@/db/schema";
+import { requirePermission, requireUser } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
 import { syncJobCommissions } from "@/lib/commissions";
 import { sendNotification } from "@/lib/notifications";
@@ -327,6 +334,175 @@ export async function markCommissionEntryPaidAction(formData: FormData) {
       amount: entry.amount,
     },
   });
+
+  revalidatePath("/finance");
+  revalidatePath("/dashboard");
+}
+
+const VALID_PAYMENT_KINDS = ["DEPOSIT", "BALANCE", "ADJUSTMENT"] as const;
+const VALID_PAYMENT_METHODS = [
+  "ONLINE",
+  "CASH_TO_COMPANY",
+  "CASH_TO_CLEANER",
+] as const;
+const VALID_PAYMENT_STATUSES = [
+  "VERIFIED",
+  "CASH_HELD_BY_CLEANER",
+  "REMITTANCE_PENDING",
+  "REMITTED",
+] as const;
+
+export async function updatePaymentAction(formData: FormData) {
+  const actor = await requirePermission("records:delete");
+  const db = await getDb();
+
+  const paymentId = String(formData.get("paymentId") || "").trim();
+  const kindRaw = String(formData.get("kind") || "").trim();
+  const methodRaw = String(formData.get("method") || "").trim();
+  const statusRaw = String(formData.get("status") || "").trim();
+  const amount = Number(formData.get("amount") || 0);
+  const reference = String(formData.get("reference") || "").trim() || null;
+  const notes = String(formData.get("notes") || "").trim() || null;
+
+  if (!paymentId || !Number.isFinite(amount)) {
+    throw new Error("Valid payment ID and numeric amount are required.");
+  }
+
+  const existing = (
+    await db
+      .select()
+      .from(payments)
+      .where(eq(payments.id, paymentId))
+      .limit(1)
+  )[0];
+  if (!existing) throw new Error("Payment not found.");
+
+  const kind = (VALID_PAYMENT_KINDS as readonly string[]).includes(kindRaw)
+    ? kindRaw
+    : existing.kind;
+  const method = (VALID_PAYMENT_METHODS as readonly string[]).includes(methodRaw)
+    ? methodRaw
+    : existing.method;
+  const status = (VALID_PAYMENT_STATUSES as readonly string[]).includes(statusRaw)
+    ? statusRaw
+    : existing.status;
+
+  await db
+    .update(payments)
+    .set({
+      kind,
+      method,
+      status,
+      amount,
+      reference,
+      notes,
+    })
+    .where(eq(payments.id, paymentId));
+
+  if (existing.jobId) {
+    await recomputeJobPaymentStatus(db, existing.jobId);
+  }
+
+  await logAudit(db, {
+    actorId: actor.id,
+    action: "PAYMENT_EDITED",
+    entityType: "PAYMENT",
+    entityId: paymentId,
+    details: {
+      before: {
+        kind: existing.kind,
+        method: existing.method,
+        status: existing.status,
+        amount: existing.amount,
+        reference: existing.reference,
+      },
+      after: { kind, method, status, amount, reference },
+    },
+  });
+
+  revalidatePath("/finance");
+  if (existing.jobId) revalidatePath(`/jobs/${existing.jobId}`);
+  revalidatePath("/jobs");
+  revalidatePath("/dashboard");
+}
+
+export async function deletePaymentAction(formData: FormData) {
+  const actor = await requirePermission("records:delete");
+  const db = await getDb();
+
+  const paymentId = String(formData.get("paymentId") || "").trim();
+  if (!paymentId) throw new Error("Payment ID is required.");
+
+  const existing = (
+    await db
+      .select()
+      .from(payments)
+      .where(eq(payments.id, paymentId))
+      .limit(1)
+  )[0];
+  if (!existing) throw new Error("Payment not found.");
+
+  // Detach any adjustment rows pointing to this payment before deleting
+  await db
+    .update(payments)
+    .set({ adjustsPaymentId: null })
+    .where(eq(payments.adjustsPaymentId, paymentId));
+
+  await db.delete(payments).where(eq(payments.id, paymentId));
+
+  if (existing.jobId) {
+    await recomputeJobPaymentStatus(db, existing.jobId);
+  }
+
+  await logAudit(db, {
+    actorId: actor.id,
+    action: "PAYMENT_DELETED",
+    entityType: "PAYMENT",
+    entityId: paymentId,
+    details: {
+      jobId: existing.jobId,
+      leadId: existing.leadId,
+      kind: existing.kind,
+      method: existing.method,
+      amount: existing.amount,
+      reference: existing.reference,
+    },
+  });
+
+  revalidatePath("/finance");
+  if (existing.jobId) revalidatePath(`/jobs/${existing.jobId}`);
+  revalidatePath("/jobs");
+  revalidatePath("/dashboard");
+}
+
+export async function deleteAuditLogAction(formData: FormData) {
+  const actor = await requireUser();
+  if (!actor.groups.includes("DEVELOPER")) {
+    throw new Error("Forbidden: only DEVELOPER can delete audit logs.");
+  }
+
+  const auditId = String(formData.get("auditId") || "").trim();
+  if (!auditId) return;
+
+  const db = await getDb();
+  await db.delete(auditLogs).where(eq(auditLogs.id, auditId));
+
+  revalidatePath("/finance");
+  revalidatePath("/dashboard");
+}
+
+export async function clearAllAuditLogsAction() {
+  const actor = await requireUser();
+  if (!actor.groups.includes("DEVELOPER")) {
+    throw new Error("Forbidden: only DEVELOPER can clear audit logs.");
+  }
+
+  const db = await getDb();
+  await db.delete(auditLogs);
+  await db
+    .update(sequences)
+    .set({ nextValue: 1 })
+    .where(eq(sequences.key, "AUDIT"));
 
   revalidatePath("/finance");
   revalidatePath("/dashboard");

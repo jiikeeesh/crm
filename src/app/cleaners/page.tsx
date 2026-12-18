@@ -7,14 +7,16 @@ import { hasPermission } from "@/lib/rbac";
 import { AppShell } from "@/components/AppShell";
 import {
   createCleanerAction,
+  deleteCleanerAction,
   toggleCleanerActiveAction,
 } from "@/actions/cleaners";
 import { formatCurrency } from "@/lib/format";
-import { Plus, Phone, MapPin, Calendar } from "lucide-react";
+import { Plus, Phone, MapPin, Calendar, Trash2 } from "lucide-react";
 
 export default async function CleanersPage() {
   const user = await requirePagePermission("cleaners:manage");
   const canManage = hasPermission(user, "cleaners:manage");
+  const canDelete = hasPermission(user, "records:delete");
   const db = await getDb();
   await ensureSeeded(db);
 
@@ -200,17 +202,31 @@ export default async function CleanersPage() {
                       ? `${formatCurrency(cln.agreedRate)}/hr`
                       : `${formatCurrency(cln.agreedRate)} flat`}
                 </div>
-                {canManage && (
-                  <form action={toggleCleanerActiveAction}>
-                    <input type="hidden" name="cleanerId" value={cln.id} />
-                    <button
-                      type="submit"
-                      className="text-xs font-medium text-slate-600 hover:text-slate-900 underline cursor-pointer"
-                    >
-                      {cln.isActive ? "Deactivate" : "Reactivate"}
-                    </button>
-                  </form>
-                )}
+                <div className="flex items-center gap-3">
+                  {canManage && (
+                    <form action={toggleCleanerActiveAction}>
+                      <input type="hidden" name="cleanerId" value={cln.id} />
+                      <button
+                        type="submit"
+                        className="text-xs font-medium text-slate-600 hover:text-slate-900 underline cursor-pointer"
+                      >
+                        {cln.isActive ? "Deactivate" : "Reactivate"}
+                      </button>
+                    </form>
+                  )}
+                  {canDelete && (
+                    <form action={deleteCleanerAction}>
+                      <input type="hidden" name="cleanerId" value={cln.id} />
+                      <button
+                        type="submit"
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-rose-600 hover:underline cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        Delete
+                      </button>
+                    </form>
+                  )}
+                </div>
               </div>
             </div>
           ))}

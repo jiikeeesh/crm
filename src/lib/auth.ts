@@ -174,19 +174,16 @@ export async function getCurrentUser(): Promise<AuthUser | null> {
   if (!session) return null;
 
   const db = await getDb();
-  const userRows = await db
-    .select()
-    .from(users)
-    .where(eq(users.id, session.userId))
-    .limit(1);
+  const [userRows, ugRows] = await Promise.all([
+    db.select().from(users).where(eq(users.id, session.userId)).limit(1),
+    db
+      .select({ groupId: userGroups.groupId })
+      .from(userGroups)
+      .where(eq(userGroups.userId, session.userId)),
+  ]);
 
   const user = userRows[0];
   if (!user || !user.isActive) return null;
-
-  const ugRows = await db
-    .select({ groupId: userGroups.groupId })
-    .from(userGroups)
-    .where(eq(userGroups.userId, user.id));
 
   const groupIds = ugRows.map((r) => r.groupId as GroupId);
   let perms: Permission[] = [];

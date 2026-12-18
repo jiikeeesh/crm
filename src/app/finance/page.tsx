@@ -7,8 +7,12 @@ import { requirePagePermission } from "@/lib/auth";
 import { hasPermission } from "@/lib/rbac";
 import { AppShell } from "@/components/AppShell";
 import {
+  clearAllAuditLogsAction,
+  deleteAuditLogAction,
+  deletePaymentAction,
   recordPaymentAction,
   recordPaymentAdjustmentAction,
+  updatePaymentAction,
   verifyCashHandoverAction,
 } from "@/actions/finance";
 import {
@@ -16,13 +20,15 @@ import {
   formatDateTime,
   PAYMENT_STATUS_COLORS,
 } from "@/lib/format";
-import { AlertTriangle, CheckCircle2, Lock, ShieldCheck } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Lock, ShieldCheck, Trash2, X } from "lucide-react";
 
 export default async function FinancePage() {
   const user = await requirePagePermission("finance:view");
   const canRecord = hasPermission(user, "finance:record");
   const canReconcile = hasPermission(user, "finance:reconcile");
   const canAdjust = hasPermission(user, "finance:adjust");
+  const canManagePayments = hasPermission(user, "records:delete");
+  const isDeveloper = user.groups.includes("DEVELOPER");
 
   const db = await getDb();
   await ensureSeeded(db);
@@ -375,6 +381,98 @@ export default async function FinancePage() {
                     {userMap.get(p.recordedById)} • {formatDateTime(p.recordedAt)}
                   </span>
                 </div>
+                {canManagePayments && (
+                  <div className="pt-2 border-t border-slate-100 flex flex-wrap items-start justify-between gap-2">
+                    <details
+                      key={`m-pay-${p.id}-${p.amount}-${p.kind}-${p.method}-${p.status}-${p.reference}`}
+                      className="flex-1 min-w-[200px]"
+                    >
+                      <summary className="text-xs font-semibold text-[#046bd2] cursor-pointer select-none">
+                        Edit Payment
+                      </summary>
+                      <form
+                        action={updatePaymentAction}
+                        className="mt-2 p-2.5 bg-slate-50 border border-slate-200 rounded-lg space-y-2"
+                      >
+                        <input type="hidden" name="paymentId" value={p.id} />
+                        <div className="grid grid-cols-2 gap-2">
+                          <input
+                            name="amount"
+                            type="number"
+                            step="0.01"
+                            required
+                            defaultValue={p.amount}
+                            className="px-2 py-1 text-xs border border-slate-300 rounded bg-white"
+                          />
+                          <select
+                            name="kind"
+                            defaultValue={p.kind}
+                            className="px-2 py-1 text-xs border border-slate-300 rounded bg-white"
+                          >
+                            <option value="DEPOSIT">DEPOSIT</option>
+                            <option value="BALANCE">BALANCE</option>
+                            <option value="ADJUSTMENT">ADJUSTMENT</option>
+                          </select>
+                          <select
+                            name="method"
+                            defaultValue={p.method}
+                            className="px-2 py-1 text-xs border border-slate-300 rounded bg-white"
+                          >
+                            <option value="ONLINE">ONLINE</option>
+                            <option value="CASH_TO_COMPANY">
+                              CASH TO COMPANY
+                            </option>
+                            <option value="CASH_TO_CLEANER">
+                              CASH TO CLEANER
+                            </option>
+                          </select>
+                          <select
+                            name="status"
+                            defaultValue={p.status}
+                            className="px-2 py-1 text-xs border border-slate-300 rounded bg-white"
+                          >
+                            <option value="VERIFIED">VERIFIED</option>
+                            <option value="CASH_HELD_BY_CLEANER">
+                              CASH HELD
+                            </option>
+                            <option value="REMITTANCE_PENDING">
+                              REMITTANCE PENDING
+                            </option>
+                            <option value="REMITTED">REMITTED</option>
+                          </select>
+                        </div>
+                        <input
+                          name="reference"
+                          defaultValue={p.reference || ""}
+                          placeholder="Reference"
+                          className="w-full px-2 py-1 text-xs border border-slate-300 rounded bg-white"
+                        />
+                        <input
+                          name="notes"
+                          defaultValue={p.notes || ""}
+                          placeholder="Notes"
+                          className="w-full px-2 py-1 text-xs border border-slate-300 rounded bg-white"
+                        />
+                        <button
+                          type="submit"
+                          className="w-full py-1.5 bg-[#046bd2] hover:bg-[#045cb4] text-white text-xs font-semibold rounded cursor-pointer"
+                        >
+                          Save Payment
+                        </button>
+                      </form>
+                    </details>
+                    <form action={deletePaymentAction}>
+                      <input type="hidden" name="paymentId" value={p.id} />
+                      <button
+                        type="submit"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold rounded cursor-pointer"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                        Delete
+                      </button>
+                    </form>
+                  </div>
+                )}
               </div>
             ))}
           </div>
@@ -391,6 +489,7 @@ export default async function FinancePage() {
                 <th className="px-4 py-3">Status</th>
                 <th className="px-4 py-3">Recorded By & Timestamp</th>
                 <th className="px-4 py-3">Handover Verified</th>
+                {canManagePayments && <th className="px-4 py-3">Actions</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -464,6 +563,99 @@ export default async function FinancePage() {
                       <span className="text-slate-400">—</span>
                     )}
                   </td>
+                  {canManagePayments && (
+                    <td className="px-4 py-3 text-xs space-y-1.5">
+                      <div className="flex items-center gap-2">
+                        <details
+                          key={`d-pay-${p.id}-${p.amount}-${p.kind}-${p.method}-${p.status}-${p.reference}`}
+                        >
+                          <summary className="text-xs font-semibold text-[#046bd2] hover:underline cursor-pointer select-none">
+                            Edit
+                          </summary>
+                          <form
+                            action={updatePaymentAction}
+                            className="mt-2 p-2.5 bg-slate-50 border border-slate-200 rounded-lg space-y-2 min-w-[230px]"
+                          >
+                            <input type="hidden" name="paymentId" value={p.id} />
+                            <div className="grid grid-cols-2 gap-1.5">
+                              <input
+                                name="amount"
+                                type="number"
+                                step="0.01"
+                                required
+                                defaultValue={p.amount}
+                                className="px-2 py-1 text-xs border border-slate-300 rounded bg-white"
+                              />
+                              <select
+                                name="kind"
+                                defaultValue={p.kind}
+                                className="px-2 py-1 text-xs border border-slate-300 rounded bg-white"
+                              >
+                                <option value="DEPOSIT">DEPOSIT</option>
+                                <option value="BALANCE">BALANCE</option>
+                                <option value="ADJUSTMENT">ADJUSTMENT</option>
+                              </select>
+                              <select
+                                name="method"
+                                defaultValue={p.method}
+                                className="px-2 py-1 text-xs border border-slate-300 rounded bg-white"
+                              >
+                                <option value="ONLINE">ONLINE</option>
+                                <option value="CASH_TO_COMPANY">
+                                  CASH TO COMPANY
+                                </option>
+                                <option value="CASH_TO_CLEANER">
+                                  CASH TO CLEANER
+                                </option>
+                              </select>
+                              <select
+                                name="status"
+                                defaultValue={p.status}
+                                className="px-2 py-1 text-xs border border-slate-300 rounded bg-white"
+                              >
+                                <option value="VERIFIED">VERIFIED</option>
+                                <option value="CASH_HELD_BY_CLEANER">
+                                  CASH HELD
+                                </option>
+                                <option value="REMITTANCE_PENDING">
+                                  REMITTANCE PENDING
+                                </option>
+                                <option value="REMITTED">REMITTED</option>
+                              </select>
+                            </div>
+                            <input
+                              name="reference"
+                              defaultValue={p.reference || ""}
+                              placeholder="Reference"
+                              className="w-full px-2 py-1 text-xs border border-slate-300 rounded bg-white"
+                            />
+                            <input
+                              name="notes"
+                              defaultValue={p.notes || ""}
+                              placeholder="Notes"
+                              className="w-full px-2 py-1 text-xs border border-slate-300 rounded bg-white"
+                            />
+                            <button
+                              type="submit"
+                              className="w-full py-1 bg-[#046bd2] hover:bg-[#045cb4] text-white text-xs font-semibold rounded cursor-pointer"
+                            >
+                              Save
+                            </button>
+                          </form>
+                        </details>
+                        <form action={deletePaymentAction}>
+                          <input type="hidden" name="paymentId" value={p.id} />
+                          <button
+                            type="submit"
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-rose-600 hover:underline cursor-pointer"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                            Delete
+                          </button>
+                        </form>
+                      </div>
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -473,11 +665,24 @@ export default async function FinancePage() {
 
         {/* Immutable Audit Trail */}
         <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-slate-200 flex items-center gap-2">
-            <ShieldCheck className="w-4 h-4 text-indigo-600" />
-            <h2 className="text-sm font-bold text-slate-900">
-              Immutable Audit Trail (Latest 25 Events)
-            </h2>
+          <div className="px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4 text-indigo-600" />
+              <h2 className="text-sm font-bold text-slate-900">
+                Immutable Audit Trail (Latest 25 Events)
+              </h2>
+            </div>
+            {isDeveloper && recentAudits.length > 0 && (
+              <form action={clearAllAuditLogsAction}>
+                <button
+                  type="submit"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold rounded-lg cursor-pointer"
+                >
+                  <Trash2 className="w-3 h-3" />
+                  Clear All Audit Logs
+                </button>
+              </form>
+            )}
           </div>
 
           {/* Mobile Audit Cards (< md) */}
@@ -488,9 +693,23 @@ export default async function FinancePage() {
                   <span className="font-semibold text-indigo-700">
                     {a.action}
                   </span>
-                  <span className="font-mono text-[11px] text-slate-400">
-                    {a.id}
-                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-mono text-[11px] text-slate-400">
+                      {a.id}
+                    </span>
+                    {isDeveloper && (
+                      <form action={deleteAuditLogAction}>
+                        <input type="hidden" name="auditId" value={a.id} />
+                        <button
+                          type="submit"
+                          title="Delete audit log"
+                          className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </form>
+                    )}
+                  </div>
                 </div>
                 <div className="text-slate-700">
                   {userMap.get(a.actorId) || a.actorId} •{" "}
@@ -519,6 +738,7 @@ export default async function FinancePage() {
                 <th className="px-4 py-2.5">Action</th>
                 <th className="px-4 py-2.5">Record</th>
                 <th className="px-4 py-2.5">Details</th>
+                {isDeveloper && <th className="px-4 py-2.5"></th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -540,6 +760,20 @@ export default async function FinancePage() {
                   <td className="px-4 py-2 font-mono text-slate-600 max-w-md truncate">
                     {a.details}
                   </td>
+                  {isDeveloper && (
+                    <td className="px-4 py-2 text-right">
+                      <form action={deleteAuditLogAction}>
+                        <input type="hidden" name="auditId" value={a.id} />
+                        <button
+                          type="submit"
+                          title="Delete audit log"
+                          className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </form>
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
