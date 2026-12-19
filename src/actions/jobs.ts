@@ -12,7 +12,8 @@ import {
   leads,
   payments,
 } from "@/db/schema";
-import { requirePermission } from "@/lib/auth";
+import { requirePermission, requireUser } from "@/lib/auth";
+import { hasPermission } from "@/lib/rbac";
 import { logAudit } from "@/lib/audit";
 import { syncJobCommissions } from "@/lib/commissions";
 import { notifyManagersAndOwners, sendNotification } from "@/lib/notifications";
@@ -561,7 +562,17 @@ export async function respondToJobOfferAction(formData: FormData) {
 // 5. Cleaner updates on-site progress (Cleaner arrives -> Cleaning in progress -> Job completed)
 // Enforces payment verification (Hand Cash or Stripe) before allowing JOB_COMPLETED
 export async function cleanerUpdateJobProgressAction(formData: FormData) {
-  const actor = await requirePermission("cleaner:portal");
+  const actor = await requireUser();
+  const canManageAllJobs =
+    hasPermission(actor, "jobs:manage") ||
+    actor.groups.includes("OWNER") ||
+    actor.groups.includes("DEVELOPER") ||
+    actor.groups.includes("MANAGER");
+
+  if (!hasPermission(actor, "cleaner:portal") && !canManageAllJobs) {
+    throw new Error("Forbidden: missing permission to update cleaner job progress.");
+  }
+
   const db = await getDb();
 
   const jobId = String(formData.get("jobId") || "").trim();
@@ -578,11 +589,6 @@ export async function cleanerUpdateJobProgressAction(formData: FormData) {
   if (!(CLEANER_ALLOWED_STAGES as readonly string[]).includes(nextStatus)) {
     throw new Error("Invalid cleaner progress stage.");
   }
-
-  const canManageAllJobs =
-    actor.groups.includes("OWNER") ||
-    actor.groups.includes("DEVELOPER") ||
-    actor.groups.includes("MANAGER");
 
   const myCleaner = (
     await db
@@ -789,4 +795,19 @@ export async function cleanerUpdateJobProgressAction(formData: FormData) {
   revalidatePath("/finance");
   revalidatePath("/notifications");
   revalidatePath("/dashboard");
+}
+
+export async function cleanerFinishJobSafeAction(
+  formData: FormData
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    await cleanerUpdateJobProgressAction(formData);
+    return { ok: true };
+  } catch (err) {
+    return {
+      ok: false,
+      error:
+        err instanceof Error ? err.message : "Could not complete job.",
+    };
+  }
 }

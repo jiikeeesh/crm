@@ -897,6 +897,23 @@ export async function sendLeadQuoteInvoiceAction(formData: FormData) {
   revalidatePath("/dashboard");
 }
 
+export async function sendLeadQuoteInvoiceSafeAction(
+  formData: FormData
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    await sendLeadQuoteInvoiceAction(formData);
+    return { ok: true };
+  } catch (err) {
+    return {
+      ok: false,
+      error:
+        err instanceof Error
+          ? err.message
+          : "Could not send Stripe quote invoice.",
+    };
+  }
+}
+
 /**
  * Allows Manager / Owner / Developer to manually unlock the Advance Deposit Gate
  * if the customer confirmed the quote by phone/SMS.

@@ -3,7 +3,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import QRCode from "qrcode";
-import { cleanerUpdateJobProgressAction } from "@/actions/jobs";
+import {
+  cleanerFinishJobSafeAction,
+  cleanerUpdateJobProgressAction,
+} from "@/actions/jobs";
 import {
   Banknote,
   Check,
@@ -115,8 +118,12 @@ export function CleanerFinishJobPanel({
       fd.set("jobId", jobId);
       fd.set("status", "JOB_COMPLETED");
       fd.set("autoClose", autoClose ? "1" : "0");
-      await cleanerUpdateJobProgressAction(fd);
-      router.refresh();
+      const res = await cleanerFinishJobSafeAction(fd);
+      if (!res.ok) {
+        setError(res.error || "Could not complete job.");
+      } else {
+        router.refresh();
+      }
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Could not complete job."

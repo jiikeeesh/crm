@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { desc, eq, or } from "drizzle-orm";
 import { getDb } from "@/db";
 import { ensureSeeded } from "@/db/seed";
@@ -211,6 +212,26 @@ export default async function AdminPage({
       integrationCfg.paymentProviderApproved
   );
 
+  // List live objects directly from Cloudflare R2 (includes orphaned files from deleted jobs)
+  let r2LiveObjects: { key: string; size: number; uploaded: string }[] = [];
+  try {
+    const { env } = await getCloudflareContext({ async: true });
+    if (env?.PHOTOS) {
+      const listed = await env.PHOTOS.list({ limit: 500 });
+      r2LiveObjects = (listed.objects || []).map((o) => ({
+        key: o.key,
+        size: o.size || 0,
+        uploaded: o.uploaded
+          ? new Date(o.uploaded).toISOString()
+          : new Date().toISOString(),
+      }));
+    }
+  } catch {
+    // Fallback to D1 rows only if R2 list unavailable
+  }
+
+  const totalR2FileCount = Math.max(r2LiveObjects.length, allJobPhotos.length);
+
   const tabs: {
     id: AdminTab;
     label: string;
@@ -229,7 +250,7 @@ export default async function AdminPage({
     {
       id: "photos",
       label: "R2 Photos",
-      count: allJobPhotos.length || undefined,
+      count: totalR2FileCount || undefined,
       icon: ImageIcon,
     },
     {
@@ -1474,23 +1495,86 @@ export default async function AdminPage({
             allLeadsForPhotos.map((l) => [l.id, l.customerName])
           );
           const jobInfoMap = new Map(allJobsForPhotos.map((j) => [j.id, j]));
-          const photoRows = allJobPhotos.map((p) => {
+          const dbPhotoByKey = new Map(allJobPhotos.map((p) => [p.r2Key, p]));
+
+          const seenKeys = new Set<string>();
+          const photoRows: {
+            id: string;
+            jobId: string | null;
+            phase: string;
+            r2Key: string;
+            sizeBytes: number;
+            isOrphaned: boolean;
+            createdAt: string;
+            formattedDate: string;
+            uploadedByName: string;
+            customerName: string;
+            serviceType: string;
+            serviceAddress: string;
+          }[] = [];
+
+          // 1. Live objects from Cloudflare R2 (includes orphaned files from deleted jobs!)
+          for (const obj of r2LiveObjects) {
+            seenKeys.add(obj.key);
+            const dbPhoto = dbPhotoByKey.get(obj.key);
+            const job = dbPhoto ? jobInfoMap.get(dbPhoto.jobId) : undefined;
+            const keyParts = obj.key.split("/");
+            const parsedJobId =
+              dbPhoto?.jobId ||
+              (keyParts[0] === "jobs" && keyParts[1] ? keyParts[1] : null);
+            const parsedPhase =
+              dbPhoto?.phase ||
+              (keyParts[2]?.toUpperCase() === "AFTER"
+                ? "AFTER"
+                : keyParts[2]?.toUpperCase() === "BEFORE"
+                  ? "BEFORE"
+                  : "FILE");
+            const createdAt = dbPhoto?.createdAt || obj.uploaded;
+
+            photoRows.push({
+              id: dbPhoto?.id || keyParts[keyParts.length - 1] || obj.key,
+              jobId: parsedJobId,
+              phase: parsedPhase,
+              r2Key: obj.key,
+              sizeBytes: obj.size,
+              isOrphaned: !dbPhoto || !job,
+              createdAt,
+              formattedDate: formatDateTime(createdAt),
+              uploadedByName: dbPhoto
+                ? userNameMap.get(dbPhoto.uploadedById) || dbPhoto.uploadedById
+                : "R2 Bucket",
+              customerName: job
+                ? leadNameMap.get(job.leadId) || "Customer"
+                : "Deleted Job",
+              serviceType: job?.serviceType || "Orphaned R2 Object",
+              serviceAddress: job?.serviceAddress || "—",
+            });
+          }
+
+          // 2. Any D1 photo rows not yet in R2 list
+          for (const p of allJobPhotos) {
+            if (seenKeys.has(p.r2Key)) continue;
             const job = jobInfoMap.get(p.jobId);
-            return {
+            photoRows.push({
               id: p.id,
               jobId: p.jobId,
               phase: p.phase,
               r2Key: p.r2Key,
+              sizeBytes: 0,
+              isOrphaned: !job,
               createdAt: p.createdAt,
               formattedDate: formatDateTime(p.createdAt),
               uploadedByName: userNameMap.get(p.uploadedById) || p.uploadedById,
               customerName: job
                 ? leadNameMap.get(job.leadId) || "Customer"
-                : "Customer",
+                : "Deleted Job",
               serviceType: job?.serviceType || "Cleaning Job",
               serviceAddress: job?.serviceAddress || "—",
-            };
-          });
+            });
+          }
+
+          photoRows.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
           return <AdminR2PhotosManager photos={photoRows} />;
         })()}
       </div>

@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { eq } from "drizzle-orm";
 import { getDb, type Database } from "@/db";
 import { nextRecordId } from "@/db/ids";
@@ -64,6 +65,20 @@ async function executeEntityDelete(
     )[0];
     if (!existing) throw new Error("Job not found.");
 
+    // Delete any R2 photo objects for this job before cascade-deleting D1 rows
+    const photosToClean = await db
+      .select({ r2Key: jobPhotos.r2Key })
+      .from(jobPhotos)
+      .where(eq(jobPhotos.jobId, entityId));
+    if (photosToClean.length > 0) {
+      try {
+        const { env } = await getCloudflareContext({ async: true });
+        await env.PHOTOS.delete(photosToClean.map((p) => p.r2Key));
+      } catch {
+        // Best-effort R2 cleanup
+      }
+    }
+
     // Preserve locked payment ledger rows by detaching jobId FK
     await db
       .update(payments)
@@ -100,6 +115,18 @@ async function executeEntityDelete(
       .where(eq(jobs.leadId, entityId));
 
     for (const j of linkedJobs) {
+      const photosToClean = await db
+        .select({ r2Key: jobPhotos.r2Key })
+        .from(jobPhotos)
+        .where(eq(jobPhotos.jobId, j.id));
+      if (photosToClean.length > 0) {
+        try {
+          const { env } = await getCloudflareContext({ async: true });
+          await env.PHOTOS.delete(photosToClean.map((p) => p.r2Key));
+        } catch {
+          // Best-effort R2 cleanup
+        }
+      }
       await db
         .update(payments)
         .set({ jobId: null })

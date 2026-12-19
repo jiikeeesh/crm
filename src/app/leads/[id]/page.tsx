@@ -19,11 +19,11 @@ import {
   addLeadActivityAction,
   approveDepositExceptionAndBookAction,
   manualUnlockQuoteGateAction,
-  sendLeadQuoteInvoiceAction,
   submitDepositAction,
   updateLeadAction,
   verifyDepositAndBookAction,
 } from "@/actions/leads";
+import { LeadQuoteInvoiceForm } from "@/components/LeadQuoteInvoiceForm";
 import {
   directDeleteRecordAction,
   requestDeletionAction,
@@ -52,7 +52,6 @@ import {
   CheckCircle2,
   FileText,
   Lock,
-  Mail,
   ShieldAlert,
   Clock,
   Briefcase,
@@ -515,57 +514,12 @@ export default async function LeadDetailPage({
                   </div>
                 )}
 
-                <form
-                  action={sendLeadQuoteInvoiceAction}
-                  className="space-y-2.5 pt-1"
-                >
-                  <input type="hidden" name="leadId" value={lead.id} />
-                  <div>
-                    <label className="block text-[11px] font-medium text-slate-600 mb-1">
-                      Stripe Invoice ID{" "}
-                      <span className="text-slate-400 font-normal">
-                        (optional — paste <code>in_...</code> from Stripe, or
-                        leave blank to auto-create in Stripe)
-                      </span>
-                    </label>
-                    <input
-                      name="stripeInvoiceId"
-                      placeholder="in_1Abc2Def3Ghi..."
-                      className="w-full px-3 py-1.5 text-xs font-mono border border-slate-300 rounded-lg bg-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-medium text-slate-600 mb-1">
-                      Total Quote Amount (AUD)
-                    </label>
-                    <input
-                      name="quotedAmount"
-                      type="number"
-                      step="0.01"
-                      min="1"
-                      required
-                      defaultValue={lead.quotedAmount || ""}
-                      placeholder="e.g. 450.00"
-                      className="w-full px-3 py-1.5 text-sm font-semibold border border-slate-300 rounded-lg bg-white"
-                    />
-                  </div>
-                  <button
-                    type="submit"
-                    disabled={!lead.email}
-                    className="w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 bg-[#0a6c7a] hover:bg-[#085864] disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-bold rounded-lg cursor-pointer"
-                  >
-                    <Mail className="w-3.5 h-3.5" />
-                    {lead.quoteSentAt
-                      ? "Resend Stripe Quote Invoice PDF"
-                      : "Send Stripe Quote Invoice PDF"}
-                  </button>
-                  {!lead.email && (
-                    <div className="text-[11px] text-rose-600">
-                      Add a customer email address to this lead first to send
-                      the quote invoice.
-                    </div>
-                  )}
-                </form>
+                <LeadQuoteInvoiceForm
+                  leadId={lead.id}
+                  defaultAmount={lead.quotedAmount || 0}
+                  hasEmail={Boolean(lead.email)}
+                  alreadySent={Boolean(lead.quoteSentAt)}
+                />
               </div>
             )}
 
