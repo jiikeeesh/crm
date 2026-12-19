@@ -6,6 +6,7 @@ import { jobs, leads, paymentLinks, payments, users } from "@/db/schema";
 import { syncJobCommissions } from "@/lib/commissions";
 import { logAudit } from "@/lib/audit";
 import { notifyManagersAndOwners, sendNotification } from "@/lib/notifications";
+import { syncStripePaymentLinkStatus } from "@/lib/stripe-checkout";
 import { buildPaymentReceivedEmail } from "@/lib/titan-smtp";
 
 async function verifyStripeSignature(
@@ -145,6 +146,29 @@ export async function POST(request: Request) {
         )[0]
       : null;
 
+    // Attribute webhook-recorded payment to Owner (USR-001) or first active user
+    const systemActor = (
+      await db.select({ id: users.id }).from(users).limit(1)
+    )[0];
+    if (!systemActor) {
+      return NextResponse.json({ error: "No users configured" }, { status: 500 });
+    }
+
+    // Atomic Stripe link sync: prevents duplicate payments when both webhook & 5s poller run,
+    // and auto-confirms lead booking + job creation on DEPOSIT.
+    if (link && (payload.provider || link.provider) === "STRIPE") {
+      const synced = await syncStripePaymentLinkStatus(
+        db,
+        link.id,
+        systemActor.id
+      );
+      return NextResponse.json({
+        ok: true,
+        paymentLinkId: link.id,
+        status: synced?.status || link.status,
+      });
+    }
+
     const jobId = payload.jobId || link?.jobId || null;
     const leadId = payload.leadId || link?.leadId || null;
     const amount = Number(payload.amount || link?.amount || 0);
@@ -156,14 +180,6 @@ export async function POST(request: Request) {
         { error: "Missing valid amount and leadId/jobId or paymentLinkId" },
         { status: 400 }
       );
-    }
-
-    // Attribute webhook-recorded payment to Owner (USR-001) or first active user
-    const systemActor = (
-      await db.select({ id: users.id }).from(users).limit(1)
-    )[0];
-    if (!systemActor) {
-      return NextResponse.json({ error: "No users configured" }, { status: 500 });
     }
 
     const payId = await nextRecordId(db, "PAYMENT");

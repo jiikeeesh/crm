@@ -63,8 +63,10 @@ export async function createStripeCheckoutLink(
   const purpose = params.purpose;
   const sendChannels = Array.from(new Set(params.sendChannels || []));
 
-  if ((!leadId && !jobId) || !Number.isFinite(amount) || amount <= 0) {
-    throw new Error("Valid lead/job and positive amount are required.");
+  if ((!leadId && !jobId) || !Number.isFinite(amount) || amount < 0.5) {
+    throw new Error(
+      "Valid lead/job and a minimum Stripe amount of A$0.50 are required."
+    );
   }
 
   const cfg = (
@@ -122,19 +124,21 @@ export async function createStripeCheckoutLink(
     const body = new URLSearchParams({
       mode: "payment",
       expires_at: String(stripeExpiresAt),
+      "line_items[0][quantity]": "1",
       "line_items[0][price_data][currency]": "aud",
       "line_items[0][price_data][unit_amount]": String(Math.round(amount * 100)),
       "line_items[0][price_data][product_data][name]": productName,
-      success_url: `${baseAppUrl}/?paid=${linkId}`,
-      cancel_url: `${baseAppUrl}/?cancelled=${linkId}`,
+      success_url: `${baseAppUrl}/payment/result?status=success&ref=${encodeURIComponent(linkId)}`,
+      cancel_url: `${baseAppUrl}/payment/result?status=cancelled&ref=${encodeURIComponent(linkId)}`,
       client_reference_id: linkId,
       "metadata[paymentLinkId]": linkId,
       "metadata[leadId]": leadId || resolvedLead?.id || "",
       "metadata[jobId]": jobId || "",
       "metadata[purpose]": purpose,
     });
-    if (resolvedLead?.email) {
-      body.set("customer_email", resolvedLead.email);
+    const cleanEmail = (resolvedLead?.email || "").trim();
+    if (cleanEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      body.set("customer_email", cleanEmail);
     }
 
     const res = await fetch("https://api.stripe.com/v1/checkout/sessions", {
