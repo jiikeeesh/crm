@@ -6,10 +6,13 @@ import {
   Camera,
   Upload,
   CheckCircle2,
+  Download,
   Image as ImageIcon,
+  Trash2,
   X,
   RefreshCw,
 } from "lucide-react";
+import { ConfirmModal } from "@/components/ConfirmModal";
 
 export interface JobPhotoItem {
   id: string;
@@ -94,15 +97,44 @@ export function CleanerJobPhotos({
   jobId,
   photos,
   canUpload,
+  canManagePhotos = false,
 }: {
   jobId: string;
   photos: JobPhotoItem[];
   canUpload: boolean;
+  canManagePhotos?: boolean;
 }) {
   const router = useRouter();
   const [uploading, setUploading] = useState<"BEFORE" | "AFTER" | null>(null);
+  const [deletingPhoto, setDeletingPhoto] = useState<JobPhotoItem | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  async function confirmDeletePhoto() {
+    if (!deletingPhoto) return;
+    setDeleting(true);
+    setError(null);
+    setStatusMsg(null);
+    try {
+      const res = await fetch(
+        `/api/photos/${encodeURIComponent(deletingPhoto.id)}`,
+        { method: "DELETE" }
+      );
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        setError(data.error || "Could not delete photo from R2 storage.");
+      } else {
+        setStatusMsg("Photo deleted from Cloudflare R2 & database.");
+        router.refresh();
+      }
+    } catch {
+      setError("Network error while deleting photo.");
+    } finally {
+      setDeleting(false);
+      setDeletingPhoto(null);
+    }
+  }
 
   // Live Camera Modal state
   const [cameraPhase, setCameraPhase] = useState<"BEFORE" | "AFTER" | null>(
@@ -407,20 +439,44 @@ export function CleanerJobPhotos({
           {beforePhotos.length > 0 && (
             <div className="grid grid-cols-3 gap-1.5">
               {beforePhotos.map((p) => (
-                <a
+                <div
                   key={p.id}
-                  href={`/api/photos/${p.id}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="block aspect-square rounded-lg overflow-hidden border border-slate-200 bg-white"
+                  className="relative group aspect-square rounded-lg overflow-hidden border border-slate-200 bg-white"
                 >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={`/api/photos/${p.id}`}
-                    alt={`Before ${jobId}`}
-                    className="w-full h-full object-cover"
-                  />
-                </a>
+                  <a
+                    href={`/api/photos/${p.id}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="block w-full h-full"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={`/api/photos/${p.id}`}
+                      alt={`Before ${jobId}`}
+                      className="w-full h-full object-cover"
+                    />
+                  </a>
+                  {canManagePhotos && (
+                    <div className="absolute top-1 right-1 flex items-center gap-1">
+                      <a
+                        href={`/api/photos/${p.id}?download=1`}
+                        download
+                        title="Download photo"
+                        className="p-1 rounded-md bg-slate-900/80 hover:bg-[#0a6c7a] text-white shadow-sm"
+                      >
+                        <Download className="w-3 h-3" />
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => setDeletingPhoto(p)}
+                        title="Delete photo from R2 storage"
+                        className="p-1 rounded-md bg-slate-900/80 hover:bg-rose-600 text-white shadow-sm cursor-pointer"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    </div>
+                  )}
+                </div>
               ))}
             </div>
           )}
@@ -492,25 +548,60 @@ export function CleanerJobPhotos({
           {afterPhotos.length > 0 && (
             <div className="grid grid-cols-3 gap-1.5">
               {afterPhotos.map((p) => (
-                <a
+                <div
                   key={p.id}
-                  href={`/api/photos/${p.id}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="block aspect-square rounded-lg overflow-hidden border border-slate-200 bg-white"
+                  className="relative group aspect-square rounded-lg overflow-hidden border border-slate-200 bg-white"
                 >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={`/api/photos/${p.id}`}
-                    alt={`After ${jobId}`}
-                    className="w-full h-full object-cover"
-                  />
-                </a>
+                  <a
+                    href={`/api/photos/${p.id}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="block w-full h-full"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={`/api/photos/${p.id}`}
+                      alt={`After ${jobId}`}
+                      className="w-full h-full object-cover"
+                    />
+                  </a>
+                  {canManagePhotos && (
+                    <div className="absolute top-1 right-1 flex items-center gap-1">
+                      <a
+                        href={`/api/photos/${p.id}?download=1`}
+                        download
+                        title="Download photo"
+                        className="p-1 rounded-md bg-slate-900/80 hover:bg-[#0a6c7a] text-white shadow-sm"
+                      >
+                        <Download className="w-3 h-3" />
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => setDeletingPhoto(p)}
+                        title="Delete photo from R2 storage"
+                        className="p-1 rounded-md bg-slate-900/80 hover:bg-rose-600 text-white shadow-sm cursor-pointer"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    </div>
+                  )}
+                </div>
               ))}
             </div>
           )}
         </div>
       </div>
+
+      <ConfirmModal
+        open={Boolean(deletingPhoto)}
+        title="Delete Photo Permanently?"
+        description={`This will permanently remove this ${deletingPhoto?.phase?.toLowerCase() || ""} photo (${deletingPhoto?.id || ""}) from Cloudflare R2 storage and the database. This action cannot be undone.`}
+        confirmLabel="Delete from R2"
+        variant="danger"
+        loading={deleting}
+        onConfirm={() => void confirmDeletePhoto()}
+        onCancel={() => !deleting && setDeletingPhoto(null)}
+      />
     </div>
   );
 }

@@ -3,6 +3,7 @@ import type { Database } from "@/db";
 import { nextRecordId } from "@/db/ids";
 import {
   integrationSettings,
+  jobPhotos,
   jobs,
   leads,
   paymentLinks,
@@ -128,6 +129,13 @@ export async function createStripeCheckoutLink(
       "line_items[0][price_data][currency]": "aud",
       "line_items[0][price_data][unit_amount]": String(Math.round(amount * 100)),
       "line_items[0][price_data][product_data][name]": productName,
+      "invoice_creation[enabled]": "true",
+      "invoice_creation[invoice_data][description]": productName,
+      "invoice_creation[invoice_data][metadata][paymentLinkId]": linkId,
+      "invoice_creation[invoice_data][metadata][leadId]":
+        leadId || resolvedLead?.id || "",
+      "invoice_creation[invoice_data][metadata][jobId]": jobId || "",
+      "invoice_creation[invoice_data][metadata][purpose]": purpose,
       success_url: `${baseAppUrl}/payment/result?status=success&ref=${encodeURIComponent(linkId)}`,
       cancel_url: `${baseAppUrl}/payment/result?status=cancelled&ref=${encodeURIComponent(linkId)}`,
       client_reference_id: linkId,
@@ -300,6 +308,7 @@ export interface PaymentLinkStatusResult {
   jobId: string | null;
   leadId: string | null;
   autoBookedJobId?: string | null;
+  jobStatus?: string | null;
 }
 
 /**
@@ -307,12 +316,14 @@ export interface PaymentLinkStatusResult {
  * - Marks link EXPIRED after 30 minutes if unpaid.
  * - When Stripe confirms payment_status === "paid", atomically records the locked
  *   VERIFIED payment, auto-confirms & books the lead/job on DEPOSIT, or marks the
- *   job FULLY_PAID on BALANCE.
+ *   job FULLY_PAID (and auto-completes / optionally auto-closes when Before & After
+ *   photos are present) on BALANCE.
  */
 export async function syncStripePaymentLinkStatus(
   db: Database,
   linkId: string,
-  actorId?: string | null
+  actorId?: string | null,
+  options?: { autoCloseJob?: boolean }
 ): Promise<PaymentLinkStatusResult | null> {
   const link = (
     await db
@@ -421,6 +432,7 @@ export async function syncStripePaymentLinkStatus(
       .returning({ id: paymentLinks.id });
 
     let autoBookedJobId: string | null = link.jobId || null;
+    let updatedJobStatus: string | null = null;
 
     if (claimed.length > 0) {
       const resolvedActorId =
@@ -526,7 +538,7 @@ export async function syncStripePaymentLinkStatus(
         });
       }
 
-      // Recalculate job payment status & commissions
+      // Recalculate job payment status, auto-complete/close on full Stripe balance, & sync commissions
       if (targetJobId) {
         const jobRow = (
           await db
@@ -557,9 +569,34 @@ export async function syncStripePaymentLinkStatus(
                 ? "DEPOSIT_PAID"
                 : "PARTIAL";
 
+          let nextJobStatus = jobRow.status;
+          if (
+            link.purpose === "BALANCE" &&
+            nextPaymentStatus === "FULLY_PAID" &&
+            (jobRow.status === "CLEANING_IN_PROGRESS" ||
+              jobRow.status === "CLEANER_ARRIVED")
+          ) {
+            const photos = await db
+              .select({ phase: jobPhotos.phase })
+              .from(jobPhotos)
+              .where(eq(jobPhotos.jobId, targetJobId));
+            const hasBefore = photos.some((p) => p.phase === "BEFORE");
+            const hasAfter = photos.some((p) => p.phase === "AFTER");
+            if (hasBefore && hasAfter) {
+              nextJobStatus = options?.autoCloseJob
+                ? "JOB_CLOSED"
+                : "JOB_COMPLETED";
+            }
+          }
+          updatedJobStatus = nextJobStatus;
+
           await db
             .update(jobs)
-            .set({ paymentStatus: nextPaymentStatus, updatedAt: now })
+            .set({
+              status: nextJobStatus,
+              paymentStatus: nextPaymentStatus,
+              updatedAt: now,
+            })
             .where(eq(jobs.id, targetJobId));
 
           await syncJobCommissions(db, targetJobId);
@@ -632,6 +669,7 @@ export async function syncStripePaymentLinkStatus(
       jobId: autoBookedJobId,
       leadId: link.leadId,
       autoBookedJobId,
+      jobStatus: updatedJobStatus,
     };
   }
 

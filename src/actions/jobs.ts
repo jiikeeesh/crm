@@ -566,6 +566,7 @@ export async function cleanerUpdateJobProgressAction(formData: FormData) {
 
   const jobId = String(formData.get("jobId") || "").trim();
   const nextStatus = String(formData.get("status") || "").trim();
+  const autoCloseRequested = String(formData.get("autoClose") || "") === "1";
   const paymentCheckMethod = String(
     formData.get("paymentCheckMethod") || ""
   ).trim(); // HAND_CASH | STRIPE
@@ -735,10 +736,17 @@ export async function cleanerUpdateJobProgressAction(formData: FormData) {
     }
   }
 
+  const finalStatus =
+    nextStatus === "JOB_COMPLETED" &&
+    autoCloseRequested &&
+    nextPaymentStatus === "FULLY_PAID"
+      ? "JOB_CLOSED"
+      : nextStatus;
+
   await db
     .update(jobs)
     .set({
-      status: nextStatus,
+      status: finalStatus,
       paymentStatus: nextPaymentStatus,
       updatedAt: now,
     })
@@ -754,8 +762,9 @@ export async function cleanerUpdateJobProgressAction(formData: FormData) {
     details: {
       cleanerId: myCleaner.id,
       fromStatus: job.status,
-      toStatus: nextStatus,
+      toStatus: finalStatus,
       paymentStatus: nextPaymentStatus,
+      autoClosed: finalStatus === "JOB_CLOSED",
     },
   });
 

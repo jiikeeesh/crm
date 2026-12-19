@@ -67,6 +67,7 @@ export function CleanerFinishJobPanel({
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [autoClose, setAutoClose] = useState(true);
   const [countdown, setCountdown] = useState(() =>
     initialLink
       ? formatCountdown(initialLink.expiresAt)
@@ -110,13 +111,13 @@ export function CleanerFinishJobPanel({
       if (!silent) setChecking(true);
       try {
         const res = await fetch(
-          `/api/payments/links/${encodeURIComponent(linkId)}/status`,
+          `/api/payments/links/${encodeURIComponent(linkId)}/status?autoClose=${autoClose ? "1" : "0"}`,
           { cache: "no-store" }
         );
         if (!res.ok) return;
         const data = (await res.json()) as {
           ok?: boolean;
-          link?: { status: string; expiresAt: string };
+          link?: { status: string; expiresAt: string; jobStatus?: string | null };
         };
         if (data.ok && data.link) {
           const nextStatus = data.link.status;
@@ -126,10 +127,14 @@ export function CleanerFinishJobPanel({
               : prev
           );
           if (nextStatus === "PAID") {
-            router.refresh();
-            if (photosReady && !autoFinishedRef.current) {
+            const alreadyDoneOnServer =
+              data.link.jobStatus === "JOB_COMPLETED" ||
+              data.link.jobStatus === "JOB_CLOSED";
+            if (!alreadyDoneOnServer && photosReady && !autoFinishedRef.current) {
               autoFinishedRef.current = true;
               finishFormRef.current?.requestSubmit();
+            } else {
+              router.refresh();
             }
           }
         }
@@ -139,7 +144,7 @@ export function CleanerFinishJobPanel({
         if (!silent) setChecking(false);
       }
     },
-    [photosReady, router]
+    [autoClose, photosReady, router]
   );
 
   // Live 5-second automatic Stripe check while QR/link is active
@@ -208,6 +213,7 @@ export function CleanerFinishJobPanel({
       <form ref={finishFormRef} action={cleanerUpdateJobProgressAction}>
         <input type="hidden" name="jobId" value={jobId} />
         <input type="hidden" name="status" value="JOB_COMPLETED" />
+        <input type="hidden" name="autoClose" value={autoClose ? "1" : "0"} />
       </form>
 
       <div className="text-xs font-bold text-amber-950">
@@ -231,13 +237,22 @@ export function CleanerFinishJobPanel({
               Stripe payment verified automatically!
             </div>
           )}
+          <label className="flex items-center gap-2 text-[11px] font-medium text-slate-700 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={autoClose}
+              onChange={(e) => setAutoClose(e.target.checked)}
+              className="rounded border-slate-300 text-[#0a6c7a]"
+            />
+            Close job automatically when finishing
+          </label>
           <button
             type="button"
             disabled={!photosReady}
             onClick={() => finishFormRef.current?.requestSubmit()}
             className="w-full py-2 bg-[#0a6c7a] hover:bg-[#085864] disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-bold rounded-lg cursor-pointer"
           >
-            Mark Job Completed
+            {autoClose ? "Complete & Close Job" : "Mark Job Completed"}
           </button>
         </div>
       ) : (
@@ -278,6 +293,16 @@ export function CleanerFinishJobPanel({
 
           {mode === "STRIPE" ? (
             <div className="space-y-2.5">
+              <label className="flex items-center gap-2 text-[11px] font-semibold text-slate-700 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={autoClose}
+                  onChange={(e) => setAutoClose(e.target.checked)}
+                  className="rounded border-slate-300 text-[#0a6c7a]"
+                />
+                Close job automatically once Stripe payment is received
+              </label>
+
               {link && link.status === "PENDING" && !linkExpired ? (
                 <div className="bg-white border border-[#cde0e3] rounded-xl p-3 space-y-2.5">
                   <div className="flex items-center justify-between gap-2 text-[11px]">
@@ -328,6 +353,17 @@ export function CleanerFinishJobPanel({
                         </>
                       )}
                     </button>
+                    {!link.emailedTo && customerEmail && (
+                      <button
+                        type="button"
+                        disabled={creating}
+                        onClick={() => createStripeLink(true)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#07222b] hover:bg-[#0e3642] text-[#f5b841] text-[11px] font-semibold cursor-pointer disabled:opacity-50"
+                      >
+                        <Mail className="w-3 h-3" />
+                        Email Link &amp; QR
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => checkStatus(link.id, false)}
@@ -341,7 +377,10 @@ export function CleanerFinishJobPanel({
                     </button>
                   </div>
                   <div className="text-[10px] text-slate-500 text-center">
-                    Auto-checking Stripe every 5s — job finishes automatically
+                    Auto-checking Stripe every 5s — job will automatically{" "}
+                    <strong>
+                      {autoClose ? "complete & close" : "mark completed"}
+                    </strong>{" "}
                     once paid (with Before &amp; After photos).
                   </div>
                 </div>

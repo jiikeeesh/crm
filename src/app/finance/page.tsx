@@ -14,6 +14,7 @@ import {
 import { requirePagePermission } from "@/lib/auth";
 import { hasPermission } from "@/lib/rbac";
 import { AppShell } from "@/components/AppShell";
+import { StripeInvoicesPanel } from "@/components/StripeInvoicesPanel";
 import {
   clearAllAuditLogsAction,
   deleteAuditLogAction,
@@ -356,6 +357,9 @@ export default async function FinancePage() {
             </form>
           )}
         </div>
+
+        {/* Stripe Invoices: Import & Send to Clients */}
+        <StripeInvoicesPanel />
 
         {/* Locked Payment Ledger */}
         <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">

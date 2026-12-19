@@ -1,0 +1,203 @@
+import { NextResponse } from "next/server";
+import { getDb } from "@/db";
+import { getCurrentUser } from "@/lib/auth";
+import { hasPermission } from "@/lib/rbac";
+import { logAudit } from "@/lib/audit";
+import { sendNotification } from "@/lib/notifications";
+import {
+  fetchStripeInvoiceById,
+  sendStripeInvoiceViaStripe,
+} from "@/lib/stripe-invoices";
+import { buildStripeInvoiceEmail } from "@/lib/titan-smtp";
+
+export async function POST(request: Request) {
+  const user = await getCurrentUser();
+  if (!user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  if (
+    !hasPermission(user, "finance:view") &&
+    !hasPermission(user, "jobs:read")
+  ) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+
+  try {
+    const body = (await request.json()) as {
+      invoiceId?: string;
+      recipientEmail?: string | null;
+      recipientPhone?: string | null;
+      customerName?: string | null;
+      jobId?: string | null;
+      leadId?: string | null;
+      sendChannels?: string[];
+    };
+
+    const invoiceId = String(body.invoiceId || "").trim();
+    if (!invoiceId.startsWith("in_")) {
+      return NextResponse.json(
+        { error: "Valid Stripe Invoice ID (in_...) is required." },
+        { status: 400 }
+      );
+    }
+
+    const channels = Array.from(
+      new Set(
+        (Array.isArray(body.sendChannels) ? body.sendChannels : ["EMAIL"])
+          .map((c) => String(c).trim().toUpperCase())
+          .filter(
+            (c) =>
+              c === "EMAIL" ||
+              c === "WHATSAPP" ||
+              c === "SMS" ||
+              c === "STRIPE"
+          )
+      )
+    );
+
+    if (channels.length === 0) {
+      return NextResponse.json(
+        { error: "Select at least one delivery channel." },
+        { status: 400 }
+      );
+    }
+
+    let invoice = await fetchStripeInvoiceById(invoiceId);
+    const sentVia: string[] = [];
+
+    // Trigger Stripe native invoice send if selected (only valid for DRAFT or OPEN)
+    if (channels.includes("STRIPE")) {
+      if (invoice.status === "DRAFT" || invoice.status === "OPEN") {
+        invoice = await sendStripeInvoiceViaStripe(invoice.id);
+        sentVia.push("Stripe Email");
+      }
+    }
+
+    const targetEmail = (
+      body.recipientEmail ||
+      invoice.customerEmail ||
+      ""
+    ).trim();
+    const targetPhone = (body.recipientPhone || "").trim();
+    const targetName = (
+      body.customerName ||
+      invoice.customerName ||
+      "Valued Customer"
+    ).trim();
+    const refJobId = body.jobId || invoice.metadata.jobId || null;
+    const refLeadId = body.leadId || invoice.metadata.leadId || null;
+    const invoiceNum = invoice.number || invoice.id;
+    const primaryUrl =
+      invoice.hostedInvoiceUrl || invoice.invoicePdf || "";
+
+    const db = await getDb();
+
+    if (channels.includes("EMAIL")) {
+      if (!targetEmail || !targetEmail.includes("@")) {
+        return NextResponse.json(
+          {
+            error:
+              "A valid customer email address is required to send via sales@squeakykleaners.com.au.",
+          },
+          { status: 400 }
+        );
+      }
+
+      const emailContent = buildStripeInvoiceEmail({
+        customerName: targetName,
+        invoiceNumber: invoiceNum,
+        invoiceId: invoice.id,
+        status: invoice.status,
+        total: invoice.total,
+        amountDue: invoice.amountDue,
+        currency: invoice.currency,
+        description: invoice.description,
+        hostedInvoiceUrl: invoice.hostedInvoiceUrl,
+        invoicePdf: invoice.invoicePdf,
+        jobId: refJobId,
+      });
+
+      await sendNotification(db, {
+        channel: "EMAIL",
+        recipientContact: targetEmail,
+        eventType: "STRIPE_INVOICE_SENT",
+        title: emailContent.subject,
+        message: emailContent.text,
+        html: emailContent.html,
+        entityType: refJobId ? "JOB" : refLeadId ? "LEAD" : "PAYMENT",
+        entityId: refJobId || refLeadId || invoice.id,
+        senderProfile: "SALES",
+      });
+      sentVia.push(`Email (${targetEmail})`);
+    }
+
+    if (channels.includes("WHATSAPP") || channels.includes("SMS")) {
+      if (!targetPhone) {
+        return NextResponse.json(
+          {
+            error:
+              "Customer phone number is required to send via WhatsApp or SMS.",
+          },
+          { status: 400 }
+        );
+      }
+      const smsMsg = `Hi ${targetName}, here is your Squeaky Kleaners invoice ${invoiceNum} (A$${invoice.total.toFixed(2)} ${invoice.currency} — ${invoice.status})${primaryUrl ? `: ${primaryUrl}` : ""}`;
+      if (channels.includes("WHATSAPP")) {
+        await sendNotification(db, {
+          channel: "WHATSAPP",
+          recipientContact: targetPhone,
+          eventType: "STRIPE_INVOICE_SENT",
+          title: `Squeaky Kleaners Invoice ${invoiceNum}`,
+          message: smsMsg,
+          entityType: refJobId ? "JOB" : refLeadId ? "LEAD" : "PAYMENT",
+          entityId: refJobId || refLeadId || invoice.id,
+        });
+        sentVia.push("WhatsApp");
+      }
+      if (channels.includes("SMS")) {
+        await sendNotification(db, {
+          channel: "SMS",
+          recipientContact: targetPhone,
+          eventType: "STRIPE_INVOICE_SENT",
+          title: `Squeaky Kleaners Invoice ${invoiceNum}`,
+          message: smsMsg,
+          entityType: refJobId ? "JOB" : refLeadId ? "LEAD" : "PAYMENT",
+          entityId: refJobId || refLeadId || invoice.id,
+        });
+        sentVia.push("SMS");
+      }
+    }
+
+    await logAudit(db, {
+      actorId: user.id,
+      action: "STRIPE_INVOICE_SENT",
+      entityType: refJobId ? "JOB" : refLeadId ? "LEAD" : "PAYMENT",
+      entityId: refJobId || refLeadId || invoice.id,
+      details: {
+        invoiceId: invoice.id,
+        invoiceNumber: invoiceNum,
+        total: invoice.total,
+        status: invoice.status,
+        recipientEmail: targetEmail || null,
+        sentVia,
+      },
+    });
+
+    return NextResponse.json({
+      ok: true,
+      invoice,
+      sentVia,
+    });
+  } catch (err) {
+    return NextResponse.json(
+      {
+        error:
+          err instanceof Error
+            ? err.message
+            : "Could not send Stripe invoice.",
+      },
+      { status: 400 }
+    );
+  }
+}

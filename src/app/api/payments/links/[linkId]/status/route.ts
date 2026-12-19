@@ -9,7 +9,7 @@ import { syncStripePaymentLinkStatus } from "@/lib/stripe-checkout";
  * auto-books leads on deposit verification, and marks expired links after 30 min.
  */
 export async function GET(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ linkId: string }> }
 ) {
   const user = await getCurrentUser();
@@ -22,8 +22,13 @@ export async function GET(
     return NextResponse.json({ error: "Missing linkId" }, { status: 400 });
   }
 
+  const autoClose =
+    new URL(request.url).searchParams.get("autoClose") === "1";
+
   const db = await getDb();
-  const result = await syncStripePaymentLinkStatus(db, linkId, user.id);
+  const result = await syncStripePaymentLinkStatus(db, linkId, user.id, {
+    autoCloseJob: autoClose,
+  });
   if (!result) {
     return NextResponse.json(
       { error: "Payment link not found." },

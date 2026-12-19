@@ -30,6 +30,7 @@ import {
   requestDeletionAction,
 } from "@/actions/deletions";
 import { StripePaymentQrCard } from "@/components/StripePaymentQrCard";
+import { StripeInvoicesPanel } from "@/components/StripeInvoicesPanel";
 import {
   DEPOSIT_TOTAL_AUD,
   getPaymentLinkExpiresAt,
@@ -535,6 +536,11 @@ export default async function JobDetailPage({
                   uploadedByName: userMap.get(p.uploadedById),
                 }))}
                 canUpload={canManage}
+                canManagePhotos={
+                  user.groups.includes("OWNER") ||
+                  user.groups.includes("DEVELOPER") ||
+                  user.groups.includes("MANAGER")
+                }
               />
             </div>
 
@@ -587,6 +593,16 @@ export default async function JobDetailPage({
                 </p>
               )}
             </div>
+
+            {/* Stripe Invoices for this Job / Client */}
+            <StripeInvoicesPanel
+              jobId={job.id}
+              leadId={job.leadId}
+              defaultCustomerName={lead?.customerName || null}
+              defaultCustomerEmail={lead?.email || null}
+              defaultCustomerPhone={lead?.phone || null}
+              compact
+            />
           </div>
 
           {/* Right Column: Financial Summary & Locked Payments */}

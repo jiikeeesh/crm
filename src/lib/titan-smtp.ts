@@ -1000,3 +1000,105 @@ export function buildContractSignedEmail(params: {
     html: wrapBrandedHtml("Contract Signed", "Contract Confirmation", bodyHtml, { isNoReply: true }),
   };
 }
+
+export function buildStripeInvoiceEmail(params: {
+  customerName: string;
+  invoiceNumber: string;
+  invoiceId: string;
+  status: string;
+  total: number;
+  amountDue: number;
+  currency: string;
+  description?: string | null;
+  hostedInvoiceUrl?: string | null;
+  invoicePdf?: string | null;
+  jobId?: string | null;
+}) {
+  const greeting = params.customerName.trim() || "Valued Customer";
+  const isPaid = params.status === "PAID";
+  const amountLabel = `A$${params.total.toFixed(2)} ${params.currency}`;
+  const subject = isPaid
+    ? `Squeaky Kleaners Tax Invoice ${params.invoiceNumber} — Paid (${amountLabel})`
+    : `Squeaky Kleaners Invoice ${params.invoiceNumber} — ${amountLabel}`;
+
+  const textLines = [
+    `Hi ${greeting},`,
+    ``,
+    isPaid
+      ? `Thank you for your payment! Here is your official Squeaky Kleaners Tax Invoice.`
+      : `Please find your Squeaky Kleaners invoice below.`,
+    ``,
+    `Invoice Number: ${params.invoiceNumber}`,
+    `Stripe Reference: ${params.invoiceId}`,
+    ...(params.jobId ? [`Job Reference: ${params.jobId}`] : []),
+    ...(params.description ? [`Details: ${params.description}`] : []),
+    `Status: ${params.status}`,
+    `Total: ${amountLabel}`,
+    ...(!isPaid && params.amountDue > 0
+      ? [`Amount Due: A$${params.amountDue.toFixed(2)} ${params.currency}`]
+      : []),
+    ``,
+    ...(params.hostedInvoiceUrl
+      ? [`View / Pay Invoice Online: ${params.hostedInvoiceUrl}`]
+      : []),
+    ...(params.invoicePdf ? [`Download Invoice PDF: ${params.invoicePdf}`] : []),
+    ``,
+    `Questions? Reply to this email or contact sales@squeakykleaners.com.au or call 02 9070 3139.`,
+    `Squeaky Kleaners • Greater Sydney, Australia`,
+  ];
+
+  const primaryUrl = params.hostedInvoiceUrl || params.invoicePdf || "";
+  const primaryLabel = isPaid
+    ? "View Official Invoice"
+    : "View & Pay Invoice Online";
+
+  const bodyHtml = `
+    <p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#334155;">
+      Hi <strong>${escapeHtml(greeting)}</strong>,
+    </p>
+    <p style="margin:0 0 18px;font-size:14px;line-height:1.6;color:#334155;">
+      ${
+        isPaid
+          ? "Thank you for your payment! Your official <strong>Squeaky Kleaners</strong> Stripe Tax Invoice is ready below."
+          : "Please find your <strong>Squeaky Kleaners</strong> invoice details below. You can view and pay securely online via Stripe."
+      }
+    </p>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f3f8f8;border:1px solid #cde0e3;border-radius:12px;padding:14px 16px;margin-bottom:20px;font-size:13px;">
+      <tr><td style="padding:6px 0;color:#475569;">Invoice Number</td><td style="padding:6px 0;font-family:monospace;font-weight:700;text-align:right;color:#07222b;">${escapeHtml(params.invoiceNumber)}</td></tr>
+      ${params.jobId ? `<tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;">Job Reference</td><td style="padding:6px 0;font-family:monospace;font-weight:700;text-align:right;color:#0a6c7a;border-top:1px solid #e2eef0;">${escapeHtml(params.jobId)}</td></tr>` : ""}
+      ${params.description ? `<tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;">Description</td><td style="padding:6px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(params.description)}</td></tr>` : ""}
+      <tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;">Status</td><td style="padding:6px 0;font-weight:700;text-align:right;color:${isPaid ? "#15803d" : "#b45309"};border-top:1px solid #e2eef0;">${escapeHtml(params.status)}</td></tr>
+      <tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;">Total Amount</td><td style="padding:6px 0;font-size:16px;font-weight:800;text-align:right;color:#07222b;border-top:1px solid #e2eef0;">${escapeHtml(amountLabel)}</td></tr>
+    </table>
+    ${
+      primaryUrl
+        ? `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-bottom:14px;">
+      <tr><td align="center">
+        <table role="presentation" cellspacing="0" cellpadding="0" border="0"><tr>
+          <td align="center" bgcolor="#0a6c7a" style="border-radius:10px;background-color:#0a6c7a;">
+            <a href="${escapeHtml(primaryUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:13px 28px;font-size:14px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:10px;">${primaryLabel} &rarr;</a>
+          </td>
+        </tr></table>
+      </td></tr>
+    </table>`
+        : ""
+    }
+    ${
+      params.invoicePdf
+        ? `<p style="margin:0 0 14px;font-size:13px;text-align:center;">
+      <a href="${escapeHtml(params.invoicePdf)}" target="_blank" rel="noopener noreferrer" style="color:#0a6c7a;font-weight:700;text-decoration:underline;">Download Official PDF Invoice</a>
+    </p>`
+        : ""
+    }
+  `;
+
+  return {
+    subject,
+    text: textLines.join("\n"),
+    html: wrapBrandedHtml(
+      isPaid ? "Tax Invoice (Paid)" : "Stripe Invoice",
+      "Billing & Invoices",
+      bodyHtml
+    ),
+  };
+}
