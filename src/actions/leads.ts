@@ -10,7 +10,10 @@ import { requirePermission } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
 import { syncJobCommissions } from "@/lib/commissions";
 import { notifyManagersAndOwners, sendNotification } from "@/lib/notifications";
-import { buildPaymentReceivedEmail } from "@/lib/titan-smtp";
+import {
+  buildLeadQuoteInvoiceEmail,
+  buildPaymentReceivedEmail,
+} from "@/lib/titan-smtp";
 import {
   getAllowedShiftOptions,
   isManagerOrOwner,
@@ -405,6 +408,11 @@ export async function submitDepositAction(formData: FormData) {
   if (existing.status === "BOOKED") {
     throw new Error("Lead is already booked.");
   }
+  if (!existing.quoteApprovedAt && existing.depositStatus === "UNPAID") {
+    throw new Error(
+      "Advance deposit gate is locked until the customer approves the Total Quote Invoice link."
+    );
+  }
 
   const now = new Date().toISOString();
 
@@ -696,4 +704,157 @@ export async function approveDepositExceptionAndBookAction(formData: FormData) {
   revalidatePath("/jobs");
   revalidatePath("/notifications");
   revalidatePath("/dashboard");
+}
+
+function generateQuoteToken(): string {
+  const bytes = new Uint8Array(18);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes)
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+/**
+ * Step 1 before Advance Deposit: Emails the customer the Total Quote Invoice
+ * with a 1-click "I'm Okay — Proceed Further" approval link.
+ * Clicking that link notifies the team and unlocks the Advance Deposit Gate.
+ */
+export async function sendLeadQuoteInvoiceAction(formData: FormData) {
+  const actor = await requirePermission("leads:write");
+  const db = await getDb();
+
+  const leadId = String(formData.get("leadId") || "").trim();
+  const customTotalRaw = formData.get("quotedAmount");
+  const existing = (
+    await db.select().from(leads).where(eq(leads.id, leadId)).limit(1)
+  )[0];
+  if (!existing) throw new Error("Lead not found.");
+
+  const email = (existing.email || "").trim();
+  if (!email || !email.includes("@")) {
+    throw new Error(
+      "This lead needs a valid customer email address before sending the Total Quote Invoice."
+    );
+  }
+
+  const parsedTotal =
+    customTotalRaw !== null && String(customTotalRaw).trim() !== ""
+      ? Number(customTotalRaw)
+      : existing.quotedAmount;
+  if (!Number.isFinite(parsedTotal) || parsedTotal <= 0) {
+    throw new Error("Please enter a valid positive Total Quoted Amount.");
+  }
+
+  const token = existing.quoteApprovalToken || generateQuoteToken();
+  const now = new Date().toISOString();
+  const baseAppUrl =
+    process.env.NEXT_PUBLIC_APP_URL || "https://squeakycrm.com";
+  const approvalUrl = `${baseAppUrl}/quote/approve/${token}`;
+
+  await db
+    .update(leads)
+    .set({
+      quotedAmount: parsedTotal,
+      quoteApprovalToken: token,
+      quoteSentAt: now,
+      status:
+        existing.status === "NEW" ||
+        existing.status === "CONTACTED" ||
+        existing.status === "FOLLOW_UP"
+          ? "QUOTED"
+          : existing.status,
+      updatedAt: now,
+    })
+    .where(eq(leads.id, leadId));
+
+  const emailContent = buildLeadQuoteInvoiceEmail({
+    customerName: existing.customerName,
+    leadId: existing.id,
+    serviceType: existing.serviceType,
+    serviceAddress: existing.address,
+    preferredDate: existing.preferredDate,
+    totalAmount: parsedTotal,
+    approvalUrl,
+  });
+
+  await sendNotification(db, {
+    channel: "EMAIL",
+    recipientContact: email,
+    eventType: "LEAD_QUOTE_INVOICE_SENT",
+    title: emailContent.subject,
+    message: emailContent.text,
+    html: emailContent.html,
+    entityType: "LEAD",
+    entityId: leadId,
+    senderProfile: "SALES",
+  });
+
+  const actId = await nextRecordId(db, "ACTIVITY");
+  await db.insert(leadActivities).values({
+    id: actId,
+    leadId,
+    authorId: actor.id,
+    type: "EMAIL",
+    summary: `Sent Total Quote Invoice (A$${parsedTotal.toFixed(2)}) to ${email} with approval link to unlock Advance Deposit Gate.`,
+    shiftLabel: "Quote Sent",
+    createdAt: now,
+  });
+
+  await logAudit(db, {
+    actorId: actor.id,
+    action: "LEAD_QUOTE_INVOICE_SENT",
+    entityType: "LEAD",
+    entityId: leadId,
+    details: { email, quotedAmount: parsedTotal, approvalUrl },
+  });
+
+  revalidatePath(`/leads/${leadId}`);
+  revalidatePath("/leads");
+  revalidatePath("/dashboard");
+}
+
+/**
+ * Allows Manager / Owner / Developer to manually unlock the Advance Deposit Gate
+ * if the customer confirmed the quote by phone/SMS.
+ */
+export async function manualUnlockQuoteGateAction(formData: FormData) {
+  const actor = await requirePermission("deposit:verify");
+  const db = await getDb();
+
+  const leadId = String(formData.get("leadId") || "").trim();
+  const existing = (
+    await db.select().from(leads).where(eq(leads.id, leadId)).limit(1)
+  )[0];
+  if (!existing) throw new Error("Lead not found.");
+
+  const now = new Date().toISOString();
+  await db
+    .update(leads)
+    .set({
+      quoteApprovedAt: existing.quoteApprovedAt || now,
+      updatedAt: now,
+    })
+    .where(eq(leads.id, leadId));
+
+  const actId = await nextRecordId(db, "ACTIVITY");
+  await db.insert(leadActivities).values({
+    id: actId,
+    leadId,
+    authorId: actor.id,
+    type: "STATUS_CHANGE",
+    summary: `${actor.name} manually unlocked the Advance Deposit Gate (customer approved quote offline).`,
+    shiftLabel: "Gate Unlocked",
+    createdAt: now,
+  });
+
+  await logAudit(db, {
+    actorId: actor.id,
+    action: "QUOTE_GATE_MANUALLY_UNLOCKED",
+    entityType: "LEAD",
+    entityId: leadId,
+    details: { unlockedBy: actor.name },
+  });
+
+  revalidatePath(`/leads/${leadId}`);
+  revalidatePath("/leads");
 }

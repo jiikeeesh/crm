@@ -29,6 +29,7 @@ export async function POST(request: Request) {
       recipientEmail?: string | null;
       recipientPhone?: string | null;
       customerName?: string | null;
+      customMessage?: string | null;
       jobId?: string | null;
       leadId?: string | null;
       sendChannels?: string[];
@@ -85,6 +86,7 @@ export async function POST(request: Request) {
       invoice.customerName ||
       "Valued Customer"
     ).trim();
+    const customMessage = (body.customMessage || "").trim() || null;
     const refJobId = body.jobId || invoice.metadata.jobId || null;
     const refLeadId = body.leadId || invoice.metadata.leadId || null;
     const invoiceNum = invoice.number || invoice.id;
@@ -104,6 +106,31 @@ export async function POST(request: Request) {
         );
       }
 
+      // Fetch the official Stripe Invoice PDF and attach it directly to the email
+      const attachments: {
+        filename: string;
+        contentType: string;
+        base64: string;
+      }[] = [];
+      if (invoice.invoicePdf) {
+        try {
+          const pdfRes = await fetch(invoice.invoicePdf, { cache: "no-store" });
+          if (pdfRes.ok) {
+            const pdfBytes = await pdfRes.arrayBuffer();
+            if (pdfBytes.byteLength > 0 && pdfBytes.byteLength <= 10 * 1024 * 1024) {
+              const safeNum = invoiceNum.replace(/[^a-zA-Z0-9_-]/g, "");
+              attachments.push({
+                filename: `Squeaky-Kleaners-Invoice-${safeNum || invoice.id}.pdf`,
+                contentType: "application/pdf",
+                base64: Buffer.from(pdfBytes).toString("base64"),
+              });
+            }
+          }
+        } catch {
+          // If Stripe PDF fetch transiently fails, still send email with direct PDF link
+        }
+      }
+
       const emailContent = buildStripeInvoiceEmail({
         customerName: targetName,
         invoiceNumber: invoiceNum,
@@ -116,6 +143,8 @@ export async function POST(request: Request) {
         hostedInvoiceUrl: invoice.hostedInvoiceUrl,
         invoicePdf: invoice.invoicePdf,
         jobId: refJobId,
+        customMessage,
+        hasPdfAttachment: attachments.length > 0,
       });
 
       await sendNotification(db, {
@@ -128,8 +157,13 @@ export async function POST(request: Request) {
         entityType: refJobId ? "JOB" : refLeadId ? "LEAD" : "PAYMENT",
         entityId: refJobId || refLeadId || invoice.id,
         senderProfile: "SALES",
+        attachments: attachments.length > 0 ? attachments : undefined,
       });
-      sentVia.push(`Email (${targetEmail})`);
+      sentVia.push(
+        attachments.length > 0
+          ? `Email with PDF attached (${targetEmail})`
+          : `Email (${targetEmail})`
+      );
     }
 
     if (channels.includes("WHATSAPP") || channels.includes("SMS")) {
@@ -142,7 +176,7 @@ export async function POST(request: Request) {
           { status: 400 }
         );
       }
-      const smsMsg = `Hi ${targetName}, here is your Squeaky Kleaners invoice ${invoiceNum} (A$${invoice.total.toFixed(2)} ${invoice.currency} — ${invoice.status})${primaryUrl ? `: ${primaryUrl}` : ""}`;
+      const smsMsg = `${customMessage ? `${customMessage}\n\n` : ""}Hi ${targetName}, here is your Squeaky Kleaners invoice ${invoiceNum} (A$${invoice.total.toFixed(2)} ${invoice.currency} — ${invoice.status})${primaryUrl ? `: ${primaryUrl}` : ""}`;
       if (channels.includes("WHATSAPP")) {
         await sendNotification(db, {
           channel: "WHATSAPP",

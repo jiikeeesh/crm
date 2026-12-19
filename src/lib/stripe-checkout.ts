@@ -103,6 +103,19 @@ export async function createStripeCheckoutLink(
         )[0]
       : null);
 
+  if (
+    purpose === "DEPOSIT" &&
+    !job &&
+    resolvedLead &&
+    !resolvedLead.quoteApprovedAt &&
+    resolvedLead.depositStatus === "UNPAID" &&
+    resolvedLead.status !== "BOOKED"
+  ) {
+    throw new Error(
+      "Advance deposit gate is locked. Please send the Total Quote Invoice to the customer and wait for them to click the approval link first."
+    );
+  }
+
   const linkId = await nextRecordId(db, "PAYMENT_LINK");
   const nowDate = new Date();
   const now = nowDate.toISOString();

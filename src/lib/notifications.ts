@@ -5,6 +5,7 @@ import { integrationSettings, notifications, userGroups } from "@/db/schema";
 import {
   isTitanSmtpConfigured,
   sendTitanEmail,
+  type TitanEmailAttachment,
   type TitanSenderProfile,
 } from "@/lib/titan-smtp";
 
@@ -54,6 +55,7 @@ export async function sendNotification(
     entityType?: string;
     entityId?: string;
     senderProfile?: TitanSenderProfile;
+    attachments?: TitanEmailAttachment[];
   }
 ): Promise<string> {
   const id = await nextRecordId(db, "NOTIFICATION");
@@ -196,6 +198,7 @@ export async function sendNotification(
           text: params.message,
           html: params.html,
           senderProfile,
+          attachments: params.attachments,
         });
         status = smtpRes.ok ? "SENT" : "FAILED";
         providerResponse = smtpRes.response;

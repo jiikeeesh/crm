@@ -8,6 +8,9 @@ import {
   groupPermissions,
   groups,
   integrationSettings,
+  jobPhotos,
+  jobs,
+  leads,
   notifications,
   serviceTypes,
   userGroups,
@@ -15,6 +18,7 @@ import {
 } from "@/db/schema";
 import { requirePagePermission } from "@/lib/auth";
 import { AppShell } from "@/components/AppShell";
+import { AdminR2PhotosManager } from "@/components/AdminR2PhotosManager";
 import { CreateStaffForm } from "@/components/CreateStaffForm";
 import { ResetPasswordButton } from "@/components/ResetPasswordButton";
 import {
@@ -43,6 +47,7 @@ import {
   Bell,
   Check,
   CheckCheck,
+  Image as ImageIcon,
   RefreshCw,
   Shield,
   UserPlus,
@@ -59,6 +64,7 @@ type AdminTab =
   | "services"
   | "commissions"
   | "integrations"
+  | "photos"
   | "requests"
   | "alerts";
 
@@ -81,6 +87,7 @@ export default async function AdminPage({
     sp.tab === "services" ||
     sp.tab === "commissions" ||
     sp.tab === "integrations" ||
+    sp.tab === "photos" ||
     sp.tab === "requests" ||
     sp.tab === "alerts"
       ? sp.tab
@@ -100,6 +107,9 @@ export default async function AdminPage({
     pendingDeleteReqs,
     integrationRows,
     myNotifications,
+    allJobPhotos,
+    allJobsForPhotos,
+    allLeadsForPhotos,
   ] = await Promise.all([
     db.select().from(users),
     db.select().from(groups),
@@ -124,6 +134,21 @@ export default async function AdminPage({
       )
       .orderBy(desc(notifications.createdAt))
       .limit(60),
+    db.select().from(jobPhotos).orderBy(desc(jobPhotos.createdAt)),
+    db
+      .select({
+        id: jobs.id,
+        leadId: jobs.leadId,
+        serviceType: jobs.serviceType,
+        serviceAddress: jobs.serviceAddress,
+      })
+      .from(jobs),
+    db
+      .select({
+        id: leads.id,
+        customerName: leads.customerName,
+      })
+      .from(leads),
   ]);
 
   const unreadAlertsCount = myNotifications.filter(
@@ -201,6 +226,12 @@ export default async function AdminPage({
     },
     { id: "commissions", label: "Commissions", icon: Award },
     { id: "integrations", label: "Integrations", icon: Plug },
+    {
+      id: "photos",
+      label: "R2 Photos",
+      count: allJobPhotos.length || undefined,
+      icon: ImageIcon,
+    },
     {
       id: "requests",
       label: "Approvals & Roles",
@@ -1436,6 +1467,32 @@ export default async function AdminPage({
             </div>
           </div>
         )}
+        {/* TAB 5: R2 PHOTOS MANAGER */}
+        {activeTab === "photos" && (() => {
+          const userNameMap = new Map(rawUsers.map((u) => [u.id, u.name]));
+          const leadNameMap = new Map(
+            allLeadsForPhotos.map((l) => [l.id, l.customerName])
+          );
+          const jobInfoMap = new Map(allJobsForPhotos.map((j) => [j.id, j]));
+          const photoRows = allJobPhotos.map((p) => {
+            const job = jobInfoMap.get(p.jobId);
+            return {
+              id: p.id,
+              jobId: p.jobId,
+              phase: p.phase,
+              r2Key: p.r2Key,
+              createdAt: p.createdAt,
+              formattedDate: formatDateTime(p.createdAt),
+              uploadedByName: userNameMap.get(p.uploadedById) || p.uploadedById,
+              customerName: job
+                ? leadNameMap.get(job.leadId) || "Customer"
+                : "Customer",
+              serviceType: job?.serviceType || "Cleaning Job",
+              serviceAddress: job?.serviceAddress || "—",
+            };
+          });
+          return <AdminR2PhotosManager photos={photoRows} />;
+        })()}
       </div>
     </AppShell>
   );

@@ -50,6 +50,7 @@ export function StripeInvoicesPanel({
   );
   const [recipientEmail, setRecipientEmail] = useState("");
   const [recipientPhone, setRecipientPhone] = useState("");
+  const [customMessage, setCustomMessage] = useState("");
   const [chEmail, setChEmail] = useState(true);
   const [chWhatsapp, setChWhatsapp] = useState(false);
   const [chSms, setChSms] = useState(false);
@@ -159,6 +160,11 @@ export function StripeInvoicesPanel({
     setSendingFor(inv);
     setRecipientEmail(inv.customerEmail || defaultCustomerEmail || "");
     setRecipientPhone(defaultCustomerPhone || "");
+    setCustomMessage(
+      inv.status === "PAID"
+        ? "Thank you for choosing Squeaky Kleaners! Please find your paid Stripe tax invoice attached as a PDF for your records."
+        : "Please find your Squeaky Kleaners invoice attached as a PDF. Let us know if you have any questions!"
+    );
     setChEmail(true);
     setChWhatsapp(false);
     setChSms(false);
@@ -193,6 +199,7 @@ export function StripeInvoicesPanel({
           recipientPhone: recipientPhone.trim() || null,
           customerName:
             sendingFor.customerName || defaultCustomerName || null,
+          customMessage: customMessage.trim() || null,
           jobId: jobId || sendingFor.metadata.jobId || null,
           leadId: leadId || sendingFor.metadata.leadId || null,
           sendChannels,
@@ -352,6 +359,27 @@ export function StripeInvoicesPanel({
                 className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
               />
             </div>
+          </div>
+
+          <div>
+            <div className="flex items-center justify-between gap-2 mb-1">
+              <label className="block text-[11px] font-semibold text-slate-700">
+                Written Message to Client
+              </label>
+              {sendingFor.invoicePdf && (
+                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">
+                  <CheckCircle2 className="w-3 h-3" />
+                  Stripe PDF Attached Automatically
+                </span>
+              )}
+            </div>
+            <textarea
+              rows={3}
+              value={customMessage}
+              onChange={(e) => setCustomMessage(e.target.value)}
+              placeholder="Write a personal note to include with the attached Stripe invoice PDF..."
+              className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+            />
           </div>
 
           <div className="flex flex-wrap items-center gap-3 text-xs text-slate-700">
