@@ -29,7 +29,11 @@ import {
   directDeleteRecordAction,
   requestDeletionAction,
 } from "@/actions/deletions";
-import { createPaymentLinkAction } from "@/actions/integrations";
+import { StripePaymentQrCard } from "@/components/StripePaymentQrCard";
+import {
+  DEPOSIT_TOTAL_AUD,
+  getPaymentLinkExpiresAt,
+} from "@/lib/stripe-checkout";
 import {
   formatCurrency,
   formatJobStatus,
@@ -620,80 +624,44 @@ export default async function JobDetailPage({
               </div>
             </div>
 
-            {/* Balance Payment Link Generator (when approved provider is active) */}
-            {paymentLinksEnabled && balanceRemaining > 0 && canFinance && (
-              <div className="pt-3 border-t border-slate-100 space-y-2">
-                <div className="text-xs font-bold text-slate-800">
-                  Send Balance Payment Link ({paymentCfg?.paymentProvider})
-                </div>
-                <form action={createPaymentLinkAction} className="space-y-2">
-                  <input type="hidden" name="jobId" value={job.id} />
-                  <input type="hidden" name="leadId" value={job.leadId} />
-                  <input type="hidden" name="purpose" value="BALANCE" />
-                  <input
-                    type="hidden"
-                    name="amount"
-                    value={balanceRemaining.toFixed(2)}
-                  />
-                  <div className="space-y-1.5 text-xs text-slate-700">
-                    <div className="font-medium text-slate-600">
-                      Send to customer via (tick 1, 2, or all 3):
-                    </div>
-                    <div className="flex flex-wrap items-center gap-3">
-                      <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          name="sendChannels"
-                          value="EMAIL"
-                          defaultChecked={Boolean(lead?.email)}
-                          disabled={!lead?.email}
-                        />
-                        <span
-                          className={
-                            !lead?.email ? "text-slate-400" : "font-medium"
-                          }
-                        >
-                          Email{!lead?.email ? " (no email)" : ""}
-                        </span>
-                      </label>
-                      <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          name="sendChannels"
-                          value="WHATSAPP"
-                          defaultChecked={!lead?.email}
-                        />
-                        <span className="font-medium">WhatsApp</span>
-                      </label>
-                      <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          name="sendChannels"
-                          value="SMS"
-                        />
-                        <span className="font-medium">SMS / Carrier</span>
-                      </label>
-                    </div>
-                  </div>
-                  <button
-                    type="submit"
-                    className="w-full py-2 bg-[#0a6c7a] hover:bg-[#085864] text-white text-xs font-semibold rounded-lg cursor-pointer"
-                  >
-                    Generate Link ({formatCurrency(balanceRemaining)})
-                  </button>
-                </form>
-                {jobPaymentLinks.map((pl) => (
-                  <div
-                    key={pl.id}
-                    className="p-2 rounded bg-indigo-50/60 border border-indigo-100 text-[11px] break-all"
-                  >
-                    <div className="flex justify-between font-semibold">
-                      <span className="font-mono text-[#0a6c7a]">{pl.id}</span>
-                      <span>{pl.status}</span>
-                    </div>
-                    <div className="text-slate-600 mt-0.5">{pl.url}</div>
-                  </div>
-                ))}
+            {/* Stripe Payment Link & QR Generator (30-min expiry + automatic verification) */}
+            {paymentLinksEnabled && balanceRemaining > 0 && (canFinance || canManage || canRequestDispatch) && (
+              <div className="pt-3 border-t border-slate-100">
+                <StripePaymentQrCard
+                  jobId={job.id}
+                  leadId={job.leadId}
+                  purpose={
+                    job.paymentStatus === "UNPAID" ? "DEPOSIT" : "BALANCE"
+                  }
+                  defaultAmount={
+                    job.paymentStatus === "UNPAID"
+                      ? DEPOSIT_TOTAL_AUD
+                      : balanceRemaining
+                  }
+                  title={
+                    job.paymentStatus === "UNPAID"
+                      ? "Stripe Deposit Link & QR ($100 + 10% GST = A$110.00)"
+                      : `Stripe Balance Link & QR (${formatCurrency(balanceRemaining)})`
+                  }
+                  subtitle="Send link/QR or show QR to customer. Expires in 30 min and verifies payment automatically."
+                  customerEmail={lead?.email}
+                  customerPhone={lead?.phone}
+                  initialLink={
+                    jobPaymentLinks[0]
+                      ? {
+                          id: jobPaymentLinks[0].id,
+                          url: jobPaymentLinks[0].url,
+                          amount: jobPaymentLinks[0].amount,
+                          purpose: jobPaymentLinks[0].purpose,
+                          status: jobPaymentLinks[0].status,
+                          createdAt: jobPaymentLinks[0].createdAt,
+                          expiresAt: getPaymentLinkExpiresAt(
+                            jobPaymentLinks[0].createdAt
+                          ),
+                        }
+                      : null
+                  }
+                />
               </div>
             )}
 

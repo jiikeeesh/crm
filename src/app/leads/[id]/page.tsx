@@ -26,7 +26,11 @@ import {
   directDeleteRecordAction,
   requestDeletionAction,
 } from "@/actions/deletions";
-import { createPaymentLinkAction } from "@/actions/integrations";
+import { StripePaymentQrCard } from "@/components/StripePaymentQrCard";
+import {
+  DEPOSIT_TOTAL_AUD,
+  getPaymentLinkExpiresAt,
+} from "@/lib/stripe-checkout";
 import {
   DEPOSIT_STATUS_COLORS,
   formatCurrency,
@@ -493,113 +497,32 @@ export default async function LeadDetailPage({
                 </div>
               ) : (
                 <>
-                  {/* Optional: Generate $100 Deposit Payment Link & Send via SMS/WhatsApp */}
+                  {/* Stripe $100 + 10% GST ($110) Advance Deposit Link & QR (30-min expiry, auto-verifies & confirms booking) */}
                   {paymentLinksEnabled && (
-                    <div className="p-4 rounded-lg bg-indigo-50/70 border border-indigo-200 space-y-2.5">
-                      <div className="text-xs font-bold text-indigo-950">
-                        Generate $100 Deposit Link ({paymentCfg?.paymentProvider})
-                      </div>
-                      <form action={createPaymentLinkAction} className="space-y-2">
-                        <input type="hidden" name="leadId" value={lead.id} />
-                        <input type="hidden" name="purpose" value="DEPOSIT" />
-                        <input type="hidden" name="amount" value="100" />
-                        <div className="space-y-1.5 text-xs text-slate-700">
-                          <div className="font-medium text-slate-600">
-                            Send to customer via (tick 1, 2, or all 3):
-                          </div>
-                          <div className="flex flex-wrap items-center gap-3">
-                            <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                              <input
-                                type="checkbox"
-                                name="sendChannels"
-                                value="EMAIL"
-                                defaultChecked={Boolean(lead.email)}
-                                disabled={!lead.email}
-                              />
-                              <span
-                                className={
-                                  !lead.email ? "text-slate-400" : "font-medium"
-                                }
-                              >
-                                Email{!lead.email ? " (no email)" : ""}
-                              </span>
-                            </label>
-                            <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                              <input
-                                type="checkbox"
-                                name="sendChannels"
-                                value="WHATSAPP"
-                                defaultChecked={!lead.email}
-                              />
-                              <span className="font-medium">WhatsApp</span>
-                            </label>
-                            <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                              <input
-                                type="checkbox"
-                                name="sendChannels"
-                                value="SMS"
-                              />
-                              <span className="font-medium">SMS / Carrier</span>
-                            </label>
-                          </div>
-                        </div>
-                        <button
-                          type="submit"
-                          className="w-full py-2 bg-[#0a6c7a] hover:bg-[#085864] text-white text-xs font-semibold rounded-lg cursor-pointer"
-                        >
-                          Generate &amp; Send $100 Payment Link
-                        </button>
-                      </form>
-                      {leadPaymentLinks.length > 0 && (
-                        <div className="space-y-1.5 pt-1">
-                          {leadPaymentLinks.map((pl) => (
-                            <div
-                              key={pl.id}
-                              className="p-2.5 rounded bg-white border border-indigo-100 text-[11px] space-y-1.5"
-                            >
-                              <div className="flex justify-between font-semibold">
-                                <span className="font-mono text-[#0a6c7a]">
-                                  {pl.id} ({pl.provider})
-                                </span>
-                                <span className="text-emerald-700">
-                                  {pl.status}
-                                </span>
-                              </div>
-                              <div className="text-slate-600 break-all">
-                                {pl.url}
-                              </div>
-                              <details className="pt-1 border-t border-slate-100">
-                                <summary className="text-[11px] font-semibold text-[#0a6c7a] cursor-pointer select-none">
-                                  View Ready-to-Send Email Template
-                                </summary>
-                                <pre className="mt-1.5 p-2 rounded bg-slate-50 border border-slate-200 text-[11px] text-slate-700 whitespace-pre-wrap font-sans select-all">
-{`Subject: Action Required: A$${pl.amount.toFixed(2)} Advance Deposit to Confirm Your Booking (${lead.id}) — Squeaky Kleaners
-
-Hi ${lead.customerName},
-
-Thank you for choosing Squeaky Kleaners! To lock in your booking, please complete your A$${pl.amount.toFixed(2)} advance deposit using the details below.
-
-Booking / Lead Ref: ${lead.id}
-Payment Ref: ${pl.id}
-Service: ${lead.serviceType}
-Address: ${lead.address}
-Total Quote: A$${lead.quotedAmount.toFixed(2)}
-Amount Due Now: A$${pl.amount.toFixed(2)}
-
-Payment Details: ${pl.url}
-
-Once paid, please reply to this email with your payment reference or receipt screenshot so our team can verify and confirm your booking right away.
-
-Warm regards,
-Squeaky Kleaners Team
-sales@squeakykleaners.com.au`}
-                                </pre>
-                              </details>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
+                    <StripePaymentQrCard
+                      leadId={lead.id}
+                      purpose="DEPOSIT"
+                      defaultAmount={DEPOSIT_TOTAL_AUD}
+                      title="Stripe Advance Deposit ($100 + 10% GST = A$110.00)"
+                      subtitle="Generate a 30-minute Stripe link & QR code. Payment is verified automatically and confirms the booking."
+                      customerEmail={lead.email}
+                      customerPhone={lead.phone}
+                      initialLink={
+                        leadPaymentLinks[0]
+                          ? {
+                              id: leadPaymentLinks[0].id,
+                              url: leadPaymentLinks[0].url,
+                              amount: leadPaymentLinks[0].amount,
+                              purpose: leadPaymentLinks[0].purpose,
+                              status: leadPaymentLinks[0].status,
+                              createdAt: leadPaymentLinks[0].createdAt,
+                              expiresAt: getPaymentLinkExpiresAt(
+                                leadPaymentLinks[0].createdAt
+                              ),
+                            }
+                          : null
+                      }
+                    />
                   )}
 
                   {/* Step 1: Rep submits deposit proof */}
@@ -626,13 +549,13 @@ sales@squeakykleaners.com.au`}
                     </div>
                     <div>
                       <label className="block text-[11px] font-medium text-slate-600 mb-1">
-                        Square Payment Reference
+                        Stripe Payment Reference
                       </label>
                       <input
                         name="depositReference"
                         required
                         defaultValue={lead.depositReference || ""}
-                        placeholder="SQUARE-123456"
+                        placeholder="STRIPE-123456"
                         className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-lg bg-white"
                       />
                     </div>
@@ -676,7 +599,7 @@ sales@squeakykleaners.com.au`}
                             name="method"
                             className="w-full px-2.5 py-1.5 text-sm border border-emerald-300 rounded bg-white"
                           >
-                            <option value="ONLINE">Square (Online)</option>
+                            <option value="ONLINE">Stripe (Online)</option>
                             <option value="CASH_TO_COMPANY">
                               Cash to Company
                             </option>
@@ -691,7 +614,7 @@ sales@squeakykleaners.com.au`}
                           name="depositReference"
                           required
                           defaultValue={lead.depositReference || ""}
-                          placeholder="SQUARE-123456"
+                          placeholder="STRIPE-123456"
                           className="w-full px-2.5 py-1.5 text-sm border border-emerald-300 rounded bg-white"
                         />
                       </div>

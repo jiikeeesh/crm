@@ -38,6 +38,7 @@ import {
 } from "@/actions/notifications";
 import { getDateTimeFormatter } from "@/lib/timezone";
 import { SERVICE_CATEGORIES } from "@/lib/services";
+import { checkStripeHealth } from "@/lib/stripe-checkout";
 import {
   Bell,
   Check,
@@ -135,7 +136,7 @@ export default async function AdminPage({
     messagingWebhookUrl: "",
     notifyCustomerBooking: true,
     notifyCleanerDispatch: true,
-    paymentProvider: "SQUARE",
+    paymentProvider: "STRIPE",
     paymentProviderApproved: true,
     paymentLinkBaseUrl: "",
     payIdIdentifier: "",
@@ -176,6 +177,14 @@ export default async function AdminPage({
     arr.push(gp.permission);
     groupPermMap.set(gp.groupId, arr);
   }
+
+  const stripeHealth =
+    activeTab === "integrations" ? await checkStripeHealth() : null;
+  const stripeIntegrationDone = Boolean(
+    stripeHealth?.ok &&
+      integrationCfg.paymentProvider !== "NONE" &&
+      integrationCfg.paymentProviderApproved
+  );
 
   const tabs: {
     id: AdminTab;
@@ -1043,14 +1052,32 @@ export default async function AdminPage({
 
               {/* Payment Provider Integration */}
               <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs space-y-4">
-                <div>
-                  <h2 className="text-sm font-bold text-slate-900">
-                    Payment Provider & Payment Links
-                  </h2>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    Enables generating tracked payment links on Leads & Jobs and
-                    auto-recording online transactions via webhook.
-                  </p>
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <h2 className="text-sm font-bold text-slate-900">
+                      Payment Provider &amp; Payment Links
+                    </h2>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Enables generating 30-minute Stripe QR codes &amp; payment
+                      links on Leads, Jobs, and Cleaner Portal with automatic
+                      verification.
+                    </p>
+                  </div>
+                  {stripeIntegrationDone ? (
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                      <Check className="w-3.5 h-3.5" />
+                      Integration Done
+                      {stripeHealth?.mode === "TEST" ? " (Test Mode)" : ""}
+                    </span>
+                  ) : integrationCfg.paymentProvider === "NONE" ? (
+                    <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-200">
+                      Disabled
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-200">
+                      Needs Verification
+                    </span>
+                  )}
                 </div>
 
                 <div className="space-y-3">
@@ -1063,24 +1090,24 @@ export default async function AdminPage({
                       defaultValue={
                         integrationCfg.paymentProvider === "NONE"
                           ? "NONE"
-                          : "SQUARE"
+                          : "STRIPE"
                       }
                       className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white"
                     >
-                      <option value="SQUARE">Square (Official Payment Method)</option>
+                      <option value="STRIPE">Stripe (Official Payment Method)</option>
                       <option value="NONE">Disabled</option>
                     </select>
                   </div>
 
                   <div>
                     <label className="block text-xs font-medium text-slate-600 mb-1">
-                      Square Payment Link Base URL
+                      Stripe Payment Link Base URL (optional fallback)
                     </label>
                     <input
                       name="paymentLinkBaseUrl"
                       type="url"
                       defaultValue={integrationCfg.paymentLinkBaseUrl || ""}
-                      placeholder="https://checkout.square.site/..."
+                      placeholder="https://buy.stripe.com/..."
                       className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl"
                     />
                   </div>
@@ -1091,12 +1118,42 @@ export default async function AdminPage({
                       name="paymentProviderApproved"
                       defaultChecked={integrationCfg.paymentProviderApproved}
                     />
-                    Square Approved (enable Square payment links on Leads &amp; Jobs)
+                    Stripe Approved (enable Stripe payment links on Leads &amp; Jobs)
                   </label>
 
                   <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-600 space-y-1">
                     <div className="font-semibold text-slate-800">
-                      Square Webhook Status
+                      Stripe &amp; Webhook Status
+                    </div>
+                    <div>
+                      Stripe Live Connection:{" "}
+                      <strong
+                        className={
+                          stripeHealth?.ok
+                            ? "text-emerald-700"
+                            : "text-amber-700"
+                        }
+                      >
+                        {stripeHealth?.ok
+                          ? `Integration Done — ${stripeHealth.message}`
+                          : stripeHealth?.message || "Not checked"}
+                      </strong>
+                    </div>
+                    <div>
+                      Publishable Key:{" "}
+                      <strong>
+                        {stripeHealth?.hasPublishableKey
+                          ? "Connected"
+                          : "Not set (add NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY)"}
+                      </strong>
+                    </div>
+                    <div>
+                      Stripe Webhook Secret:{" "}
+                      <strong>
+                        {process.env.STRIPE_WEBHOOK_SECRET
+                          ? "Connected (HMAC signature verified)"
+                          : "Optional (live 5-sec Stripe polling active)"}
+                      </strong>
                     </div>
                     <div>
                       Transaction Webhook Endpoint:{" "}

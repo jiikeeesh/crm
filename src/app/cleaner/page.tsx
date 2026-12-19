@@ -3,11 +3,21 @@ import { redirect } from "next/navigation";
 import { desc, eq, inArray, or } from "drizzle-orm";
 import { getDb } from "@/db";
 import { ensureSeeded } from "@/db/seed";
-import { cleaners, jobPhotos, jobs, leads, payments, users } from "@/db/schema";
+import {
+  cleaners,
+  jobPhotos,
+  jobs,
+  leads,
+  paymentLinks,
+  payments,
+  users,
+} from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/rbac";
 import { AppShell } from "@/components/AppShell";
 import { CleanerJobPhotos } from "@/components/CleanerJobPhotos";
+import { CleanerFinishJobPanel } from "@/components/CleanerFinishJobPanel";
+import { getPaymentLinkExpiresAt } from "@/lib/stripe-checkout";
 import {
   cleanerUpdateJobProgressAction,
   respondToJobOfferAction,
@@ -68,7 +78,7 @@ export default async function CleanerPortalPage() {
   const userMap = new Map(allUsers.map((u) => [u.id, u.name]));
 
   const myJobIds = myJobs.map((j) => j.id);
-  const [myJobPayments, myJobPhotos] =
+  const [myJobPayments, myJobPhotos, myJobPaymentLinks] =
     myJobIds.length > 0
       ? await Promise.all([
           db.select().from(payments).where(inArray(payments.jobId, myJobIds)),
@@ -77,8 +87,34 @@ export default async function CleanerPortalPage() {
             .from(jobPhotos)
             .where(inArray(jobPhotos.jobId, myJobIds))
             .orderBy(desc(jobPhotos.createdAt)),
+          db
+            .select()
+            .from(paymentLinks)
+            .where(inArray(paymentLinks.jobId, myJobIds))
+            .orderBy(desc(paymentLinks.createdAt)),
         ])
-      : [[], []];
+      : [[], [], []];
+
+  const latestLinkByJobMap = new Map<
+    string,
+    {
+      id: string;
+      url: string;
+      amount: number;
+      status: string;
+      expiresAt: string;
+    }
+  >();
+  for (const pl of myJobPaymentLinks) {
+    if (!pl.jobId || latestLinkByJobMap.has(pl.jobId)) continue;
+    latestLinkByJobMap.set(pl.jobId, {
+      id: pl.id,
+      url: pl.url,
+      amount: pl.amount,
+      status: pl.status,
+      expiresAt: getPaymentLinkExpiresAt(pl.createdAt),
+    });
+  }
 
   const paidByJobMap = new Map<string, number>();
   for (const p of myJobPayments) {
@@ -384,68 +420,15 @@ export default async function CleanerPortalPage() {
                     />
                   )}
 
-                  {/* Mandatory Payment Verification Gate before Finishing Job */}
+                  {/* Mandatory Payment Verification Gate before Finishing Job (Stripe QR/Email or Hand Cash) */}
                   {stage === "CLEANING_IN_PROGRESS" && (
-                    <form
-                      action={cleanerUpdateJobProgressAction}
-                      className="p-3 rounded-xl bg-amber-50 border border-amber-200 space-y-2.5"
-                    >
-                      <input type="hidden" name="jobId" value={job.id} />
-                      <input
-                        type="hidden"
-                        name="status"
-                        value="JOB_COMPLETED"
-                      />
-                      <div className="text-xs font-bold text-amber-950">
-                        {remainingBalance > 0
-                          ? `Verify Payment (${formatCurrency(remainingBalance)}) Before Finishing`
-                          : "Payment Verified (A$0.00 Remaining) — Ready to Finish"}
-                      </div>
-                      {!photosReady && (
-                        <div className="text-[11px] font-semibold text-rose-700">
-                          Upload at least 1 Before photo and 1 After photo above
-                          to unlock completion.
-                        </div>
-                      )}
-                      {remainingBalance > 0 && (
-                        <>
-                          <div className="grid grid-cols-2 gap-2">
-                            <select
-                              name="paymentCheckMethod"
-                              required
-                              defaultValue="HAND_CASH"
-                              className="px-2.5 py-1.5 text-xs border border-amber-300 rounded-lg bg-white"
-                            >
-                              <option value="HAND_CASH">Hand Cash</option>
-                              <option value="SQUARE">Square (Online)</option>
-                            </select>
-                            <input
-                              name="collectedAmount"
-                              type="number"
-                              step="0.01"
-                              min={remainingBalance}
-                              required
-                              defaultValue={remainingBalance.toFixed(2)}
-                              className="px-2.5 py-1.5 text-xs border border-amber-300 rounded-lg bg-white"
-                            />
-                          </div>
-                          <input
-                            name="paymentReference"
-                            placeholder="Square receipt ID (required for Square) or cash note"
-                            className="w-full px-2.5 py-1.5 text-xs border border-amber-300 rounded-lg bg-white"
-                          />
-                        </>
-                      )}
-                      <button
-                        type="submit"
-                        disabled={!photosReady}
-                        className="w-full py-2 bg-teal-600 hover:bg-teal-500 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-bold rounded-lg cursor-pointer"
-                      >
-                        {remainingBalance > 0
-                          ? "Verify Payment & Mark Completed"
-                          : "Mark Completed"}
-                      </button>
-                    </form>
+                    <CleanerFinishJobPanel
+                      jobId={job.id}
+                      remainingBalance={remainingBalance}
+                      customerEmail={leadMap.get(job.leadId)?.email || null}
+                      photosReady={photosReady}
+                      initialLink={latestLinkByJobMap.get(job.id) || null}
+                    />
                   )}
                 </div>
               );
@@ -562,62 +545,17 @@ export default async function CleanerPortalPage() {
                                 photos={photosForJob}
                                 canUpload={true}
                               />
-                              <form
-                                action={cleanerUpdateJobProgressAction}
-                                className="space-y-1.5 p-2.5 rounded-lg bg-amber-50 border border-amber-200"
-                              >
-                                <input type="hidden" name="jobId" value={job.id} />
-                                <input
-                                  type="hidden"
-                                  name="status"
-                                  value="JOB_COMPLETED"
-                                />
-                                {!photosReady && (
-                                  <div className="text-[11px] font-semibold text-rose-700">
-                                    Upload Before &amp; After photos first.
-                                  </div>
-                                )}
-                                {remainingBalance > 0 && (
-                                  <>
-                                    <div className="flex gap-1.5">
-                                      <select
-                                        name="paymentCheckMethod"
-                                        required
-                                        defaultValue="HAND_CASH"
-                                        className="px-2 py-1 text-xs border border-amber-300 rounded bg-white"
-                                      >
-                                        <option value="HAND_CASH">
-                                          Hand Cash
-                                        </option>
-                                        <option value="SQUARE">Square</option>
-                                      </select>
-                                      <input
-                                        name="collectedAmount"
-                                        type="number"
-                                        step="0.01"
-                                        min={remainingBalance}
-                                        required
-                                        defaultValue={remainingBalance.toFixed(2)}
-                                        className="w-24 px-2 py-1 text-xs border border-amber-300 rounded bg-white"
-                                      />
-                                    </div>
-                                    <input
-                                      name="paymentReference"
-                                      placeholder="Square ref (if Square) / note"
-                                      className="w-full px-2 py-1 text-xs border border-amber-300 rounded bg-white"
-                                    />
-                                  </>
-                                )}
-                                <button
-                                  type="submit"
-                                  disabled={!photosReady}
-                                  className="w-full px-2.5 py-1.5 bg-teal-600 hover:bg-teal-500 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-semibold rounded cursor-pointer"
-                                >
-                                  {remainingBalance > 0
-                                    ? "Verify & Finish Job"
-                                    : "Mark Completed"}
-                                </button>
-                              </form>
+                              <CleanerFinishJobPanel
+                                jobId={job.id}
+                                remainingBalance={remainingBalance}
+                                customerEmail={
+                                  leadMap.get(job.leadId)?.email || null
+                                }
+                                photosReady={photosReady}
+                                initialLink={
+                                  latestLinkByJobMap.get(job.id) || null
+                                }
+                              />
                             </div>
                           )}
                           {(stage === "JOB_COMPLETED" ||

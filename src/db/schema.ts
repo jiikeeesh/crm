@@ -294,8 +294,8 @@ export const integrationSettings = sqliteTable("integration_settings", {
   notifyCleanerDispatch: integer("notify_cleaner_dispatch", { mode: "boolean" })
     .notNull()
     .default(true),
-  paymentProvider: text("payment_provider").notNull().default("SQUARE"),
-  // SQUARE | NONE
+  paymentProvider: text("payment_provider").notNull().default("STRIPE"),
+  // STRIPE | NONE
   paymentProviderApproved: integer("payment_provider_approved", {
     mode: "boolean",
   })

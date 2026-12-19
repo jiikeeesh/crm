@@ -779,12 +779,13 @@ export function buildPaymentRequestEmail(params: {
       ? `Total Quote: A$${params.quotedTotal.toFixed(2)}`
       : null,
     `Amount Due Now: ${amountFormatted}`,
+    `Link Validity: Expires in 30 minutes`,
     ``,
     isClickableUrl
-      ? `Pay Online Here: ${params.paymentUrlOrDetails}`
+      ? `Pay Online Here (Stripe): ${params.paymentUrlOrDetails}`
       : `Payment Details: ${params.paymentUrlOrDetails}`,
     ``,
-    `Once paid, please reply to this email with your payment reference or receipt screenshot so our team can verify and confirm your booking right away.`,
+    `Once paid, our system automatically verifies your Stripe payment and confirms your booking right away.`,
     ``,
     `Warm regards,`,
     `Squeaky Kleaners Team`,
@@ -793,16 +794,27 @@ export function buildPaymentRequestEmail(params: {
     .filter(Boolean)
     .join("\n");
 
+  const qrImgUrl = isClickableUrl
+    ? `https://api.qrserver.com/v1/create-qr-code/?size=200x200&margin=6&data=${encodeURIComponent(params.paymentUrlOrDetails)}`
+    : "";
+
   const paymentBlockHtml = isClickableUrl
     ? `<div style="text-align:center;margin:20px 0;">
-        <a href="${escapeHtml(params.paymentUrlOrDetails)}" style="display:inline-block;padding:12px 24px;background:#046BD2;color:#FFFFFF;font-size:14px;font-weight:700;text-decoration:none;border-radius:10px;">
-          Pay ${escapeHtml(amountFormatted)} Now
+        <a href="${escapeHtml(params.paymentUrlOrDetails)}" style="display:inline-block;padding:13px 26px;background:#0a6c7a;color:#FFFFFF;font-size:14px;font-weight:700;text-decoration:none;border-radius:10px;">
+          Pay ${escapeHtml(amountFormatted)} with Stripe &rarr;
         </a>
+        <div style="margin:16px auto 8px;padding:12px;display:inline-block;background:#FFFFFF;border:1px solid #cde0e3;border-radius:12px;">
+          <img src="${qrImgUrl}" alt="Scan QR code to pay with Stripe" width="180" height="180" style="display:block;width:180px;height:180px;border:0;" />
+          <div style="font-size:11px;color:#475569;margin-top:6px;font-weight:600;">Or scan this QR code with your phone</div>
+        </div>
+        <div style="font-size:11px;color:#92400e;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:8px 12px;margin:10px auto 0;max-width:420px;">
+          <strong>Note:</strong> For your security, this Stripe payment link &amp; QR code expires in <strong>30 minutes</strong>. Payment is verified automatically once completed.
+        </div>
         <div style="font-size:11px;color:#64748B;margin-top:8px;word-break:break-all;">
           ${escapeHtml(params.paymentUrlOrDetails)}
         </div>
       </div>`
-    : `<div style="background:#EFF6FF;border:1px solid #BFDBFE;border-radius:12px;padding:14px 16px;margin:18px 0;font-size:13px;color:#1E3A8A;">
+    : `<div style="background:#e9f6f8;border:1px solid #9ed6e0;border-radius:12px;padding:14px 16px;margin:18px 0;font-size:13px;color:#07222b;">
         <div style="font-weight:700;margin-bottom:4px;">Payment Instructions (${escapeHtml(params.provider)})</div>
         <div style="font-family:monospace;font-size:13px;word-break:break-word;">${escapeHtml(params.paymentUrlOrDetails)}</div>
       </div>`;
@@ -814,12 +826,12 @@ export function buildPaymentRequestEmail(params: {
     <p style="margin:0 0 18px;font-size:14px;line-height:1.6;color:#334155;">
       ${
         isDeposit
-          ? `Thank you for booking with Squeaky Kleaners! To lock in your slot and dispatch your cleaner, please complete your <strong>${escapeHtml(amountFormatted)} advance deposit</strong>.`
+          ? `Thank you for booking with Squeaky Kleaners! To lock in your slot and dispatch your cleaner, please complete your <strong>${escapeHtml(amountFormatted)} advance deposit</strong> ($100 + 10% GST).`
           : `Thank you for choosing Squeaky Kleaners! Please complete your remaining balance of <strong>${escapeHtml(amountFormatted)}</strong>.`
       }
     </p>
-    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:12px;padding:16px;margin-bottom:14px;font-size:13px;">
-      <tr><td style="padding:5px 0;color:#64748B;">Booking / Lead Ref</td><td style="padding:5px 0;font-weight:700;text-align:right;color:#046BD2;">${escapeHtml(params.refTag)}</td></tr>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f3f8f8;border:1px solid #cde0e3;border-radius:12px;padding:16px;margin-bottom:14px;font-size:13px;">
+      <tr><td style="padding:5px 0;color:#64748B;">Booking / Lead Ref</td><td style="padding:5px 0;font-weight:700;text-align:right;color:#0a6c7a;">${escapeHtml(params.refTag)}</td></tr>
       <tr><td style="padding:5px 0;color:#64748B;">Payment Ref</td><td style="padding:5px 0;font-family:monospace;font-weight:700;text-align:right;">${escapeHtml(params.linkId)}</td></tr>
       ${params.serviceType ? `<tr><td style="padding:5px 0;color:#64748B;">Service</td><td style="padding:5px 0;font-weight:600;text-align:right;">${escapeHtml(params.serviceType)}</td></tr>` : ""}
       ${params.serviceAddress ? `<tr><td style="padding:5px 0;color:#64748B;">Address</td><td style="padding:5px 0;font-weight:600;text-align:right;">${escapeHtml(params.serviceAddress)}</td></tr>` : ""}

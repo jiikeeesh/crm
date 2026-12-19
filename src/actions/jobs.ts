@@ -559,7 +559,7 @@ export async function respondToJobOfferAction(formData: FormData) {
 }
 
 // 5. Cleaner updates on-site progress (Cleaner arrives -> Cleaning in progress -> Job completed)
-// Enforces payment verification (Hand Cash or Square) before allowing JOB_COMPLETED
+// Enforces payment verification (Hand Cash or Stripe) before allowing JOB_COMPLETED
 export async function cleanerUpdateJobProgressAction(formData: FormData) {
   const actor = await requirePermission("cleaner:portal");
   const db = await getDb();
@@ -568,7 +568,7 @@ export async function cleanerUpdateJobProgressAction(formData: FormData) {
   const nextStatus = String(formData.get("status") || "").trim();
   const paymentCheckMethod = String(
     formData.get("paymentCheckMethod") || ""
-  ).trim(); // HAND_CASH | SQUARE
+  ).trim(); // HAND_CASH | STRIPE
   const collectedAmount = Number(formData.get("collectedAmount") || 0);
   const paymentReference = String(
     formData.get("paymentReference") || ""
@@ -632,10 +632,10 @@ export async function cleanerUpdateJobProgressAction(formData: FormData) {
     if (remainingBalance > 0) {
       if (
         paymentCheckMethod !== "HAND_CASH" &&
-        paymentCheckMethod !== "SQUARE"
+        paymentCheckMethod !== "STRIPE"
       ) {
         throw new Error(
-          `Payment verification required before finishing ${job.id}: confirm Hand Cash or Square for the remaining A$${remainingBalance.toFixed(2)}.`
+          `Payment verification required before finishing ${job.id}: confirm Hand Cash or Stripe for the remaining A$${remainingBalance.toFixed(2)}.`
         );
       }
 
@@ -645,9 +645,9 @@ export async function cleanerUpdateJobProgressAction(formData: FormData) {
         );
       }
 
-      if (paymentCheckMethod === "SQUARE" && !paymentReference) {
+      if (paymentCheckMethod === "STRIPE" && !paymentReference) {
         throw new Error(
-          "Please enter the Square transaction / receipt reference to verify online payment before completing the job."
+          "Please enter the Stripe transaction / receipt reference to verify online payment before completing the job."
         );
       }
 
@@ -663,10 +663,10 @@ export async function cleanerUpdateJobProgressAction(formData: FormData) {
         amount: collectedAmount,
         status: isHandCash ? "CASH_HELD_BY_CLEANER" : "VERIFIED",
         reference:
-          paymentReference || (isHandCash ? "HAND-CASH-ON-SITE" : "SQUARE"),
+          paymentReference || (isHandCash ? "HAND-CASH-ON-SITE" : "STRIPE"),
         notes: isHandCash
           ? `Verified by cleaner ${myCleaner.name} on site (Hand Cash). Pending daily handover.`
-          : `Verified by cleaner ${myCleaner.name} on site (Square: ${paymentReference}).`,
+          : `Verified by cleaner ${myCleaner.name} on site (Stripe: ${paymentReference}).`,
         isLocked: true,
         recordedById: actor.id,
         recordedAt: now,
@@ -699,10 +699,10 @@ export async function cleanerUpdateJobProgressAction(formData: FormData) {
         eventType: isHandCash ? "CASH_HANDOVER_REMINDER" : "PAYMENT_RECEIVED",
         title: isHandCash
           ? `Job ${job.id} Completed — A$${collectedAmount.toFixed(2)} Hand Cash Held`
-          : `Job ${job.id} Completed — A$${collectedAmount.toFixed(2)} Square Verified`,
+          : `Job ${job.id} Completed — A$${collectedAmount.toFixed(2)} Stripe Verified`,
         message: isHandCash
           ? `${myCleaner.name} verified A$${collectedAmount.toFixed(2)} hand cash on site and completed ${job.id}. Verify daily handover in Finance.`
-          : `${myCleaner.name} verified Square payment (${paymentReference}) of A$${collectedAmount.toFixed(2)} and completed ${job.id}.`,
+          : `${myCleaner.name} verified Stripe payment (${paymentReference}) of A$${collectedAmount.toFixed(2)} and completed ${job.id}.`,
         entityType: "JOB",
         entityId: job.id,
       });
@@ -719,7 +719,7 @@ export async function cleanerUpdateJobProgressAction(formData: FormData) {
           amount: collectedAmount,
           paymentKind: "BALANCE",
           paymentMethod: isHandCash ? "HAND_CASH" : "ONLINE",
-          reference: paymentReference || (isHandCash ? "HAND-CASH-ON-SITE" : "SQUARE"),
+          reference: paymentReference || (isHandCash ? "HAND-CASH-ON-SITE" : "STRIPE"),
         });
         await sendNotification(db, {
           channel: "EMAIL",

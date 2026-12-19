@@ -120,7 +120,7 @@ export async function ensureSeeded(db: Database): Promise<void> {
       messagingProvider: "NONE",
       notifyCustomerBooking: true,
       notifyCleanerDispatch: true,
-      paymentProvider: "SQUARE",
+      paymentProvider: "STRIPE",
       paymentProviderApproved: true,
       payIdIdentifier: null,
       updatedAt: now,

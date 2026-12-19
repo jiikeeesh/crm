@@ -8,31 +8,128 @@ import { logAudit } from "@/lib/audit";
 import { notifyManagersAndOwners, sendNotification } from "@/lib/notifications";
 import { buildPaymentReceivedEmail } from "@/lib/titan-smtp";
 
-// Receives transaction callbacks from Square (or Square webhook via Make/Zapier)
-export async function POST(request: Request) {
-  const webhookSecret = process.env.PAYMENT_WEBHOOK_SECRET;
-  if (!webhookSecret && process.env.NODE_ENV === "production") {
-    return NextResponse.json(
-      { error: "PAYMENT_WEBHOOK_SECRET is not configured." },
-      { status: 503 }
-    );
+async function verifyStripeSignature(
+  rawBody: string,
+  sigHeader: string,
+  secret: string
+): Promise<boolean> {
+  const parts = Object.fromEntries(
+    sigHeader.split(",").map((kv) => {
+      const idx = kv.indexOf("=");
+      return idx > 0 ? [kv.slice(0, idx).trim(), kv.slice(idx + 1).trim()] : ["", ""];
+    })
+  );
+  const timestamp = parts.t;
+  const v1 = parts.v1;
+  if (!timestamp || !v1) return false;
+
+  // Reject replay attacks older than 5 minutes
+  const ageSeconds = Math.abs(Math.floor(Date.now() / 1000) - Number(timestamp));
+  if (!Number.isFinite(ageSeconds) || ageSeconds > 300) return false;
+
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    "raw",
+    enc.encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const sigBuf = await crypto.subtle.sign(
+    "HMAC",
+    key,
+    enc.encode(`${timestamp}.${rawBody}`)
+  );
+  const expectedHex = Array.from(new Uint8Array(sigBuf))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+
+  if (expectedHex.length !== v1.length) return false;
+  let diff = 0;
+  for (let i = 0; i < expectedHex.length; i++) {
+    diff |= expectedHex.charCodeAt(i) ^ v1.charCodeAt(i);
   }
-  if (webhookSecret) {
+  return diff === 0;
+}
+
+// Receives transaction callbacks from Stripe Checkout (checkout.session.completed) or webhook automation
+export async function POST(request: Request) {
+  const rawBody = await request.text();
+  const stripeWebhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
+  const webhookSecret = process.env.PAYMENT_WEBHOOK_SECRET;
+  const stripeSig = request.headers.get("stripe-signature");
+
+  if (stripeSig && stripeWebhookSecret) {
+    const valid = await verifyStripeSignature(
+      rawBody,
+      stripeSig,
+      stripeWebhookSecret
+    );
+    if (!valid) {
+      return NextResponse.json(
+        { error: "Invalid Stripe webhook signature." },
+        { status: 400 }
+      );
+    }
+  } else if (webhookSecret) {
     const auth = request.headers.get("authorization");
     const headerSecret = request.headers.get("x-webhook-secret");
     if (auth !== `Bearer ${webhookSecret}` && headerSecret !== webhookSecret) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+  } else if (process.env.NODE_ENV === "production") {
+    return NextResponse.json(
+      { error: "STRIPE_WEBHOOK_SECRET is not configured." },
+      { status: 503 }
+    );
   }
 
   try {
-    const payload = (await request.json()) as {
+    const raw = JSON.parse(rawBody) as {
+      type?: string;
+      data?: {
+        object?: {
+          id?: string;
+          payment_intent?: string;
+          amount_total?: number;
+          client_reference_id?: string;
+          metadata?: {
+            paymentLinkId?: string;
+            leadId?: string;
+            jobId?: string;
+          };
+        };
+      };
       paymentLinkId?: string;
       transactionId?: string;
       amount?: number;
       provider?: string;
       leadId?: string;
       jobId?: string;
+    };
+
+    // Acknowledge non-checkout Stripe events cleanly so Stripe doesn't retry them
+    if (raw.type && raw.type !== "checkout.session.completed") {
+      return NextResponse.json({ received: true, ignored: raw.type });
+    }
+
+    const stripeObj =
+      raw.type === "checkout.session.completed" ? raw.data?.object : undefined;
+    const payload = {
+      paymentLinkId:
+        raw.paymentLinkId ||
+        stripeObj?.metadata?.paymentLinkId ||
+        stripeObj?.client_reference_id,
+      transactionId:
+        raw.transactionId || stripeObj?.payment_intent || stripeObj?.id,
+      amount:
+        raw.amount ??
+        (typeof stripeObj?.amount_total === "number"
+          ? stripeObj.amount_total / 100
+          : undefined),
+      provider: raw.provider || "STRIPE",
+      leadId: raw.leadId || stripeObj?.metadata?.leadId,
+      jobId: raw.jobId || stripeObj?.metadata?.jobId,
     };
 
     const db = await getDb();
@@ -79,7 +176,7 @@ export async function POST(request: Request) {
       amount,
       status: "VERIFIED",
       reference: txId,
-      notes: `Auto-recorded via ${payload.provider || link?.provider || "SQUARE"} webhook (${link?.id || txId})`,
+      notes: `Auto-recorded via ${payload.provider || link?.provider || "STRIPE"} webhook (${link?.id || txId})`,
       isLocked: true,
       recordedById: systemActor.id,
       recordedAt: now,

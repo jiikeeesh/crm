@@ -61,14 +61,15 @@ export async function proxy(request: NextRequest) {
   const isDesignOnly =
     isDesign && !isOwner && !isManager && !isSales && !groups.includes("CLEANER");
 
-  // Cleaners can only access Cleaner Portal, Alerts, and their Photo/Notification APIs
+  // Cleaners can only access Cleaner Portal, Alerts, and their Photo/Payment/Notification APIs
   if (
     isCleanerOnly &&
     !pathname.startsWith("/cleaner") &&
     !pathname.startsWith("/notifications") &&
     !pathname.startsWith("/api/notifications/") &&
     !pathname.startsWith("/api/jobs/") &&
-    !pathname.startsWith("/api/photos/")
+    !pathname.startsWith("/api/photos/") &&
+    !pathname.startsWith("/api/payments/links/")
   ) {
     return NextResponse.redirect(new URL("/cleaner", request.url));
   }
