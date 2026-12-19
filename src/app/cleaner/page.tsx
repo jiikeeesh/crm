@@ -78,10 +78,22 @@ export default async function CleanerPortalPage() {
   const userMap = new Map(allUsers.map((u) => [u.id, u.name]));
 
   const myJobIds = myJobs.map((j) => j.id);
+  const myLeadIds = Array.from(new Set(myJobs.map((j) => j.leadId)));
+  const jobIdByLeadId = new Map(myJobs.map((j) => [j.leadId, j.id]));
   const [myJobPayments, myJobPhotos, myJobPaymentLinks] =
     myJobIds.length > 0
       ? await Promise.all([
-          db.select().from(payments).where(inArray(payments.jobId, myJobIds)),
+          db
+            .select()
+            .from(payments)
+            .where(
+              myLeadIds.length > 0
+                ? or(
+                    inArray(payments.jobId, myJobIds),
+                    inArray(payments.leadId, myLeadIds)
+                  )
+                : inArray(payments.jobId, myJobIds)
+            ),
           db
             .select()
             .from(jobPhotos)
@@ -118,8 +130,12 @@ export default async function CleanerPortalPage() {
 
   const paidByJobMap = new Map<string, number>();
   for (const p of myJobPayments) {
-    if (!p.jobId) continue;
-    paidByJobMap.set(p.jobId, (paidByJobMap.get(p.jobId) || 0) + p.amount);
+    const targetJobId = p.jobId || (p.leadId ? jobIdByLeadId.get(p.leadId) : undefined);
+    if (!targetJobId) continue;
+    paidByJobMap.set(
+      targetJobId,
+      (paidByJobMap.get(targetJobId) || 0) + p.amount
+    );
   }
 
   const photosByJobMap = new Map<

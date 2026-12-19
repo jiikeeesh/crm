@@ -14,6 +14,12 @@ import {
   buildLeadQuoteInvoiceEmail,
   buildPaymentReceivedEmail,
 } from "@/lib/titan-smtp";
+import { generateLeadQuoteInvoicePdf } from "@/lib/quote-pdf";
+import {
+  createStripeQuoteInvoice,
+  ensureStripeInvoiceFinalized,
+  type StripeInvoiceSummary,
+} from "@/lib/stripe-invoices";
 import {
   getAllowedShiftOptions,
   isManagerOrOwner,
@@ -724,6 +730,7 @@ export async function sendLeadQuoteInvoiceAction(formData: FormData) {
   const db = await getDb();
 
   const leadId = String(formData.get("leadId") || "").trim();
+  const stripeInvoiceId = String(formData.get("stripeInvoiceId") || "").trim();
   const customTotalRaw = formData.get("quotedAmount");
   const existing = (
     await db.select().from(leads).where(eq(leads.id, leadId)).limit(1)
@@ -737,10 +744,34 @@ export async function sendLeadQuoteInvoiceAction(formData: FormData) {
     );
   }
 
-  const parsedTotal =
+  let parsedTotal =
     customTotalRaw !== null && String(customTotalRaw).trim() !== ""
       ? Number(customTotalRaw)
       : existing.quotedAmount;
+
+  let stripeInvoice: StripeInvoiceSummary | null = null;
+  if (stripeInvoiceId) {
+    stripeInvoice = await ensureStripeInvoiceFinalized(stripeInvoiceId);
+    if (stripeInvoice.total > 0 && (!Number.isFinite(parsedTotal) || parsedTotal <= 0)) {
+      parsedTotal = stripeInvoice.total;
+    }
+  } else if (process.env.STRIPE_SECRET_KEY && Number.isFinite(parsedTotal) && parsedTotal >= 0.5) {
+    try {
+      stripeInvoice = await createStripeQuoteInvoice({
+        customerName: existing.customerName,
+        customerEmail: email,
+        customerPhone: existing.phone,
+        leadId: existing.id,
+        serviceType: existing.serviceType,
+        serviceAddress: existing.address,
+        totalAmount: parsedTotal,
+      });
+    } catch {
+      // Fallback cleanly to local PDF if Stripe invoice creation fails
+      stripeInvoice = null;
+    }
+  }
+
   if (!Number.isFinite(parsedTotal) || parsedTotal <= 0) {
     throw new Error("Please enter a valid positive Total Quoted Amount.");
   }
@@ -777,6 +808,47 @@ export async function sendLeadQuoteInvoiceAction(formData: FormData) {
     approvalUrl,
   });
 
+  // Download the official Stripe Invoice PDF (or fall back to local PDF if unavailable)
+  let pdfBase64: string | null = null;
+  let pdfFilename = `Squeaky-Kleaners-Quote-${existing.id}.pdf`;
+
+  if (stripeInvoice?.invoicePdf) {
+    try {
+      const pdfRes = await fetch(stripeInvoice.invoicePdf, {
+        cache: "no-store",
+      });
+      if (pdfRes.ok) {
+        const bytes = await pdfRes.arrayBuffer();
+        if (bytes.byteLength > 0 && bytes.byteLength <= 10 * 1024 * 1024) {
+          pdfBase64 = Buffer.from(bytes).toString("base64");
+          const safeNum = (stripeInvoice.number || stripeInvoice.id).replace(
+            /[^a-zA-Z0-9_-]/g,
+            ""
+          );
+          pdfFilename = `Squeaky-Kleaners-Invoice-${safeNum}.pdf`;
+        }
+      }
+    } catch {
+      // Fall through to local PDF fallback
+    }
+  }
+
+  if (!pdfBase64) {
+    const fallbackBytes = await generateLeadQuoteInvoicePdf({
+      leadId: existing.id,
+      customerName: existing.customerName,
+      customerEmail: email,
+      customerPhone: existing.phone,
+      serviceType: existing.serviceType,
+      serviceAddress: existing.address,
+      preferredDate: existing.preferredDate,
+      totalAmount: parsedTotal,
+      issuedAt: now,
+      approvalUrl,
+    });
+    pdfBase64 = Buffer.from(fallbackBytes).toString("base64");
+  }
+
   await sendNotification(db, {
     channel: "EMAIL",
     recipientContact: email,
@@ -787,6 +859,13 @@ export async function sendLeadQuoteInvoiceAction(formData: FormData) {
     entityType: "LEAD",
     entityId: leadId,
     senderProfile: "SALES",
+    attachments: [
+      {
+        filename: pdfFilename,
+        contentType: "application/pdf",
+        base64: pdfBase64,
+      },
+    ],
   });
 
   const actId = await nextRecordId(db, "ACTIVITY");
@@ -795,7 +874,7 @@ export async function sendLeadQuoteInvoiceAction(formData: FormData) {
     leadId,
     authorId: actor.id,
     type: "EMAIL",
-    summary: `Sent Total Quote Invoice (A$${parsedTotal.toFixed(2)}) to ${email} with approval link to unlock Advance Deposit Gate.`,
+    summary: `Sent Total Quote Invoice (A$${parsedTotal.toFixed(2)}${stripeInvoice ? ` • Stripe ${stripeInvoice.number || stripeInvoice.id}` : ""}) with PDF attached to ${email} to unlock Advance Deposit Gate.`,
     shiftLabel: "Quote Sent",
     createdAt: now,
   });
@@ -805,7 +884,12 @@ export async function sendLeadQuoteInvoiceAction(formData: FormData) {
     action: "LEAD_QUOTE_INVOICE_SENT",
     entityType: "LEAD",
     entityId: leadId,
-    details: { email, quotedAmount: parsedTotal, approvalUrl },
+    details: {
+      email,
+      quotedAmount: parsedTotal,
+      stripeInvoiceId: stripeInvoice?.id || null,
+      approvalUrl,
+    },
   });
 
   revalidatePath(`/leads/${leadId}`);

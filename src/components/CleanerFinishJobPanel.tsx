@@ -65,6 +65,7 @@ export function CleanerFinishJobPanel({
   const [qrDataUrl, setQrDataUrl] = useState("");
   const [creating, setCreating] = useState(false);
   const [checking, setChecking] = useState(false);
+  const [finishing, setFinishing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [autoClose, setAutoClose] = useState(true);
@@ -106,6 +107,25 @@ export function CleanerFinishJobPanel({
     };
   }, [link]);
 
+  const runCompleteJob = useCallback(async () => {
+    setFinishing(true);
+    setError(null);
+    try {
+      const fd = new FormData();
+      fd.set("jobId", jobId);
+      fd.set("status", "JOB_COMPLETED");
+      fd.set("autoClose", autoClose ? "1" : "0");
+      await cleanerUpdateJobProgressAction(fd);
+      router.refresh();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Could not complete job."
+      );
+    } finally {
+      setFinishing(false);
+    }
+  }, [jobId, autoClose, router]);
+
   const checkStatus = useCallback(
     async (linkId: string, silent = false) => {
       if (!silent) setChecking(true);
@@ -132,7 +152,7 @@ export function CleanerFinishJobPanel({
               data.link.jobStatus === "JOB_CLOSED";
             if (!alreadyDoneOnServer && photosReady && !autoFinishedRef.current) {
               autoFinishedRef.current = true;
-              finishFormRef.current?.requestSubmit();
+              await runCompleteJob();
             } else {
               router.refresh();
             }
@@ -144,7 +164,7 @@ export function CleanerFinishJobPanel({
         if (!silent) setChecking(false);
       }
     },
-    [autoClose, photosReady, router]
+    [autoClose, photosReady, router, runCompleteJob]
   );
 
   // Live 5-second automatic Stripe check while QR/link is active
@@ -237,6 +257,11 @@ export function CleanerFinishJobPanel({
               Stripe payment verified automatically!
             </div>
           )}
+          {error && (
+            <div className="p-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-medium">
+              {error}
+            </div>
+          )}
           <label className="flex items-center gap-2 text-[11px] font-medium text-slate-700 cursor-pointer">
             <input
               type="checkbox"
@@ -248,11 +273,15 @@ export function CleanerFinishJobPanel({
           </label>
           <button
             type="button"
-            disabled={!photosReady}
-            onClick={() => finishFormRef.current?.requestSubmit()}
+            disabled={!photosReady || finishing}
+            onClick={() => void runCompleteJob()}
             className="w-full py-2 bg-[#0a6c7a] hover:bg-[#085864] disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-bold rounded-lg cursor-pointer"
           >
-            {autoClose ? "Complete & Close Job" : "Mark Job Completed"}
+            {finishing
+              ? "Finishing Job..."
+              : autoClose
+                ? "Complete & Close Job"
+                : "Mark Job Completed"}
           </button>
         </div>
       ) : (

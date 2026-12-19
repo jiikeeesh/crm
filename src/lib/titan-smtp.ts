@@ -1292,7 +1292,7 @@ export function buildLeadQuoteInvoiceEmail(params: {
       Hi <strong>${escapeHtml(greeting)}</strong>,
     </p>
     <p style="margin:0 0 18px;font-size:14px;line-height:1.6;color:#334155;">
-      Thank you for enquiring with <strong>Squeaky Kleaners</strong>! Please review your total quote invoice below:
+      Thank you for enquiring with <strong>Squeaky Kleaners</strong>! Please review your total quote invoice below (<strong>official PDF attached</strong>):
     </p>
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f3f8f8;border:1px solid #cde0e3;border-radius:12px;padding:14px 16px;margin-bottom:20px;font-size:13px;">
       <tr><td style="padding:6px 0;color:#475569;">Quote Reference</td><td style="padding:6px 0;font-family:monospace;font-weight:700;text-align:right;color:#07222b;">${escapeHtml(params.leadId)}</td></tr>

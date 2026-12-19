@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { and, eq } from "drizzle-orm";
+import { and, eq, or } from "drizzle-orm";
 import { getDb } from "@/db";
 import { nextRecordId } from "@/db/ids";
 import {
@@ -579,6 +579,11 @@ export async function cleanerUpdateJobProgressAction(formData: FormData) {
     throw new Error("Invalid cleaner progress stage.");
   }
 
+  const canManageAllJobs =
+    actor.groups.includes("OWNER") ||
+    actor.groups.includes("DEVELOPER") ||
+    actor.groups.includes("MANAGER");
+
   const myCleaner = (
     await db
       .select()
@@ -586,16 +591,19 @@ export async function cleanerUpdateJobProgressAction(formData: FormData) {
       .where(eq(cleaners.userId, actor.id))
       .limit(1)
   )[0];
-  if (!myCleaner) {
+  if (!myCleaner && !canManageAllJobs) {
     throw new Error("No cleaner profile is linked to your account.");
   }
 
   const job = (
     await db.select().from(jobs).where(eq(jobs.id, jobId)).limit(1)
   )[0];
-  if (!job || job.cleanerId !== myCleaner.id) {
+  if (!job || (!canManageAllJobs && job.cleanerId !== myCleaner?.id)) {
     throw new Error("This job is not assigned to you.");
   }
+
+  const cleanerLabel = myCleaner?.name || actor.name;
+  const cleanerRefId = myCleaner?.id || job.cleanerId || actor.id;
 
   const now = new Date().toISOString();
   let nextPaymentStatus = job.paymentStatus;
@@ -619,7 +627,7 @@ export async function cleanerUpdateJobProgressAction(formData: FormData) {
     const existingPayments = await db
       .select()
       .from(payments)
-      .where(eq(payments.jobId, job.id));
+      .where(or(eq(payments.jobId, job.id), eq(payments.leadId, job.leadId)));
 
     const alreadyRecorded = existingPayments.reduce(
       (sum, p) => sum + p.amount,
@@ -630,7 +638,14 @@ export async function cleanerUpdateJobProgressAction(formData: FormData) {
       Number((job.totalAmount - alreadyRecorded).toFixed(2))
     );
 
-    if (remainingBalance > 0) {
+    if (remainingBalance <= 0) {
+      const hasCashHeld = existingPayments.some(
+        (p) =>
+          p.status === "CASH_HELD_BY_CLEANER" ||
+          p.status === "REMITTANCE_PENDING"
+      );
+      nextPaymentStatus = hasCashHeld ? "CASH_HELD_BY_CLEANER" : "FULLY_PAID";
+    } else {
       if (
         paymentCheckMethod !== "HAND_CASH" &&
         paymentCheckMethod !== "STRIPE"
@@ -666,8 +681,8 @@ export async function cleanerUpdateJobProgressAction(formData: FormData) {
         reference:
           paymentReference || (isHandCash ? "HAND-CASH-ON-SITE" : "STRIPE"),
         notes: isHandCash
-          ? `Verified by cleaner ${myCleaner.name} on site (Hand Cash). Pending daily handover.`
-          : `Verified by cleaner ${myCleaner.name} on site (Stripe: ${paymentReference}).`,
+          ? `Verified by cleaner ${cleanerLabel} on site (Hand Cash). Pending daily handover.`
+          : `Verified by cleaner ${cleanerLabel} on site (Stripe: ${paymentReference}).`,
         isLocked: true,
         recordedById: actor.id,
         recordedAt: now,
@@ -689,7 +704,7 @@ export async function cleanerUpdateJobProgressAction(formData: FormData) {
         entityId: payId,
         details: {
           jobId: job.id,
-          cleanerId: myCleaner.id,
+          cleanerId: cleanerRefId,
           paymentCheckMethod,
           amount: collectedAmount,
           reference: paymentReference || "HAND-CASH-ON-SITE",
@@ -702,8 +717,8 @@ export async function cleanerUpdateJobProgressAction(formData: FormData) {
           ? `Job ${job.id} Completed — A$${collectedAmount.toFixed(2)} Hand Cash Held`
           : `Job ${job.id} Completed — A$${collectedAmount.toFixed(2)} Stripe Verified`,
         message: isHandCash
-          ? `${myCleaner.name} verified A$${collectedAmount.toFixed(2)} hand cash on site and completed ${job.id}. Verify daily handover in Finance.`
-          : `${myCleaner.name} verified Stripe payment (${paymentReference}) of A$${collectedAmount.toFixed(2)} and completed ${job.id}.`,
+          ? `${cleanerLabel} verified A$${collectedAmount.toFixed(2)} hand cash on site and completed ${job.id}. Verify daily handover in Finance.`
+          : `${cleanerLabel} verified Stripe payment (${paymentReference}) of A$${collectedAmount.toFixed(2)} and completed ${job.id}.`,
         entityType: "JOB",
         entityId: job.id,
       });
@@ -760,7 +775,7 @@ export async function cleanerUpdateJobProgressAction(formData: FormData) {
     entityType: "JOB",
     entityId: jobId,
     details: {
-      cleanerId: myCleaner.id,
+      cleanerId: cleanerRefId,
       fromStatus: job.status,
       toStatus: finalStatus,
       paymentStatus: nextPaymentStatus,

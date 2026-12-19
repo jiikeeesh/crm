@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, or } from "drizzle-orm";
 import type { Database } from "@/db";
 import { nextRecordId } from "@/db/ids";
 import {
@@ -564,7 +564,12 @@ export async function syncStripePaymentLinkStatus(
           const jobPayments = await db
             .select()
             .from(payments)
-            .where(eq(payments.jobId, targetJobId));
+            .where(
+              or(
+                eq(payments.jobId, targetJobId),
+                eq(payments.leadId, jobRow.leadId)
+              )
+            );
           const hasCashHeld = jobPayments.some(
             (p) =>
               p.status === "CASH_HELD_BY_CLEANER" ||

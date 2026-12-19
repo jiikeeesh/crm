@@ -201,3 +201,136 @@ export async function sendStripeInvoiceViaStripe(
   }
   return mapStripeInvoice((await sendRes.json()) as RawStripeInvoice);
 }
+
+/**
+ * Ensures a Stripe invoice is finalized so `invoice_pdf` and `hosted_invoice_url` are available.
+ */
+export async function ensureStripeInvoiceFinalized(
+  invoiceId: string
+): Promise<StripeInvoiceSummary> {
+  const key = getStripeKey();
+  const invoice = await fetchStripeInvoiceById(invoiceId);
+  if (invoice.status !== "DRAFT") {
+    return invoice;
+  }
+
+  const finRes = await fetch(
+    `https://api.stripe.com/v1/invoices/${encodeURIComponent(invoice.id)}/finalize`,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}` },
+    }
+  );
+  if (!finRes.ok) {
+    throw new Error(await parseStripeResponseError(finRes));
+  }
+  return mapStripeInvoice((await finRes.json()) as RawStripeInvoice);
+}
+
+/**
+ * Creates and finalizes a real Stripe Invoice (AUD) for a Lead quote so Stripe generates
+ * the official `invoice_pdf` and `hosted_invoice_url`.
+ */
+export async function createStripeQuoteInvoice(params: {
+  customerName: string;
+  customerEmail: string;
+  customerPhone?: string | null;
+  leadId: string;
+  serviceType: string;
+  serviceAddress: string;
+  totalAmount: number;
+}): Promise<StripeInvoiceSummary> {
+  const key = getStripeKey();
+  const email = params.customerEmail.trim();
+
+  // 1. Find existing Stripe customer by email or create one
+  let customerId: string | null = null;
+  const searchRes = await fetch(
+    `https://api.stripe.com/v1/customers?email=${encodeURIComponent(email)}&limit=1`,
+    { headers: { Authorization: `Bearer ${key}` }, cache: "no-store" }
+  );
+  if (searchRes.ok) {
+    const searchJson = (await searchRes.json()) as {
+      data?: { id: string }[];
+    };
+    customerId = searchJson.data?.[0]?.id || null;
+  }
+
+  if (!customerId) {
+    const custBody = new URLSearchParams({
+      name: params.customerName.trim() || "Valued Customer",
+      email,
+      ...(params.customerPhone ? { phone: params.customerPhone.trim() } : {}),
+      "metadata[leadId]": params.leadId,
+    });
+    const createCustRes = await fetch("https://api.stripe.com/v1/customers", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${key}`,
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body: custBody.toString(),
+    });
+    if (!createCustRes.ok) {
+      throw new Error(await parseStripeResponseError(createCustRes));
+    }
+    const custData = (await createCustRes.json()) as { id: string };
+    customerId = custData.id;
+  }
+
+  // 2. Create Draft Invoice in Stripe
+  const invBody = new URLSearchParams({
+    customer: customerId,
+    collection_method: "send_invoice",
+    days_until_due: "7",
+    currency: "aud",
+    description: `${params.serviceType} — ${params.serviceAddress}`,
+    "metadata[leadId]": params.leadId,
+    "metadata[purpose]": "QUOTE",
+  });
+  const invRes = await fetch("https://api.stripe.com/v1/invoices", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${key}`,
+      "Content-Type": "application/x-www-form-urlencoded",
+    },
+    body: invBody.toString(),
+  });
+  if (!invRes.ok) {
+    throw new Error(await parseStripeResponseError(invRes));
+  }
+  const draftInv = (await invRes.json()) as { id: string };
+
+  // 3. Attach Line Item to that Invoice
+  const itemBody = new URLSearchParams({
+    customer: customerId,
+    invoice: draftInv.id,
+    currency: "aud",
+    amount: String(Math.round(params.totalAmount * 100)),
+    description: `${params.serviceType} (${params.serviceAddress})`,
+  });
+  const itemRes = await fetch("https://api.stripe.com/v1/invoiceitems", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${key}`,
+      "Content-Type": "application/x-www-form-urlencoded",
+    },
+    body: itemBody.toString(),
+  });
+  if (!itemRes.ok) {
+    throw new Error(await parseStripeResponseError(itemRes));
+  }
+
+  // 4. Finalize so Stripe generates official PDF & hosted URL
+  const finRes = await fetch(
+    `https://api.stripe.com/v1/invoices/${encodeURIComponent(draftInv.id)}/finalize`,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}` },
+    }
+  );
+  if (!finRes.ok) {
+    throw new Error(await parseStripeResponseError(finRes));
+  }
+  return mapStripeInvoice((await finRes.json()) as RawStripeInvoice);
+}

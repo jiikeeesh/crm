@@ -522,6 +522,20 @@ export default async function LeadDetailPage({
                   <input type="hidden" name="leadId" value={lead.id} />
                   <div>
                     <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                      Stripe Invoice ID{" "}
+                      <span className="text-slate-400 font-normal">
+                        (optional — paste <code>in_...</code> from Stripe, or
+                        leave blank to auto-create in Stripe)
+                      </span>
+                    </label>
+                    <input
+                      name="stripeInvoiceId"
+                      placeholder="in_1Abc2Def3Ghi..."
+                      className="w-full px-3 py-1.5 text-xs font-mono border border-slate-300 rounded-lg bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-600 mb-1">
                       Total Quote Amount (AUD)
                     </label>
                     <input
@@ -542,8 +556,8 @@ export default async function LeadDetailPage({
                   >
                     <Mail className="w-3.5 h-3.5" />
                     {lead.quoteSentAt
-                      ? "Resend Total Quote Invoice Email"
-                      : "Send Total Quote Invoice Email"}
+                      ? "Resend Stripe Quote Invoice PDF"
+                      : "Send Stripe Quote Invoice PDF"}
                   </button>
                   {!lead.email && (
                     <div className="text-[11px] text-rose-600">
