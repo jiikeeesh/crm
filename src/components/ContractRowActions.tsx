@@ -1,11 +1,12 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useRef, useState } from "react";
 import {
   deleteContractAction,
   importContractToStaffAction,
   resendContractEmailAction,
 } from "@/actions/contracts";
+import { ConfirmModal } from "@/components/ConfirmModal";
 import {
   Check,
   Copy,
@@ -33,6 +34,11 @@ export function ContractRowActions({
   const [copiedPw, setCopiedPw] = useState(false);
   const [importRole, setImportRole] = useState("CLEANER");
   const [commissionPct, setCommissionPct] = useState("0");
+  const [confirmKind, setConfirmKind] = useState<"delete" | "resend" | null>(
+    null
+  );
+  const deleteFormRef = useRef<HTMLFormElement | null>(null);
+  const resendFormRef = useRef<HTMLFormElement | null>(null);
   const [importState, importAction, importing] = useActionState(
     importContractToStaffAction,
     undefined
@@ -75,10 +81,11 @@ export function ContractRowActions({
         </button>
 
         {status === "PENDING" && (
-          <form action={resendContractEmailAction}>
+          <form ref={resendFormRef} action={resendContractEmailAction}>
             <input type="hidden" name="contractId" value={contractId} />
             <button
-              type="submit"
+              type="button"
+              onClick={() => setConfirmKind("resend")}
               className="inline-flex items-center gap-1 px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-semibold rounded-lg cursor-pointer"
             >
               <RefreshCw className="w-3 h-3" />
@@ -98,21 +105,11 @@ export function ContractRowActions({
         )}
 
         {canDelete && (
-          <form
-            action={deleteContractAction}
-            onSubmit={(e) => {
-              if (
-                !window.confirm(
-                  `Permanently delete contract ${contractId}? This cannot be undone.`
-                )
-              ) {
-                e.preventDefault();
-              }
-            }}
-          >
+          <form ref={deleteFormRef} action={deleteContractAction}>
             <input type="hidden" name="contractId" value={contractId} />
             <button
-              type="submit"
+              type="button"
+              onClick={() => setConfirmKind("delete")}
               className="inline-flex items-center gap-1 px-2.5 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold rounded-lg cursor-pointer"
             >
               <Trash2 className="w-3 h-3" />
@@ -121,6 +118,32 @@ export function ContractRowActions({
           </form>
         )}
       </div>
+
+      <ConfirmModal
+        open={confirmKind === "delete"}
+        title={`Delete Contract ${contractId}?`}
+        description="This will permanently delete the contract and immediately expire its signing link. This action cannot be undone."
+        confirmLabel="Delete Contract"
+        variant="danger"
+        onCancel={() => setConfirmKind(null)}
+        onConfirm={() => {
+          setConfirmKind(null);
+          deleteFormRef.current?.requestSubmit();
+        }}
+      />
+
+      <ConfirmModal
+        open={confirmKind === "resend"}
+        title={`Resend Contract ${contractId}?`}
+        description="Send a fresh reminder email with the contract signing link from no-reply@squeakycrm.com to this recipient."
+        confirmLabel="Resend Email"
+        variant="warning"
+        onCancel={() => setConfirmKind(null)}
+        onConfirm={() => {
+          setConfirmKind(null);
+          resendFormRef.current?.requestSubmit();
+        }}
+      />
 
       {status === "SIGNED" && !importState?.imported && (
         <form

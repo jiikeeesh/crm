@@ -240,6 +240,7 @@ export async function resendContractEmailAction(formData: FormData) {
     details: { recipientEmail: existing.recipientEmail },
   });
 
+  revalidatePath(`/contract/${existing.token}`);
   revalidatePath("/contracts");
 }
 
@@ -629,6 +630,7 @@ export async function importContractToStaffAction(
     });
   }
 
+  revalidatePath(`/contract/${contract.token}`);
   revalidatePath("/contracts");
   revalidatePath("/sales");
   revalidatePath("/admin");
@@ -682,5 +684,6 @@ export async function deleteContractAction(formData: FormData) {
     },
   });
 
+  revalidatePath(`/contract/${existing.token}`);
   revalidatePath("/contracts");
 }

@@ -1,7 +1,8 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useRef, useState } from "react";
 import { resetUserPasswordAction } from "@/actions/admin";
+import { ConfirmModal } from "@/components/ConfirmModal";
 import { Check, Copy, KeyRound } from "lucide-react";
 
 export function ResetPasswordButton({
@@ -16,6 +17,8 @@ export function ResetPasswordButton({
     undefined
   );
   const [copied, setCopied] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const formRef = useRef<HTMLFormElement | null>(null);
 
   const copyPw = async (pw: string) => {
     try {
@@ -29,28 +32,32 @@ export function ResetPasswordButton({
 
   return (
     <div className="space-y-2">
-      <form
-        action={action}
-        onSubmit={(e) => {
-          if (
-            !window.confirm(
-              `Reset password for ${userName}? A new random temporary password will be generated and they will be forced to change it on next login.`
-            )
-          ) {
-            e.preventDefault();
-          }
-        }}
-      >
+      <form ref={formRef} action={action}>
         <input type="hidden" name="userId" value={userId} />
         <button
-          type="submit"
+          type="button"
           disabled={pending}
+          onClick={() => setConfirmOpen(true)}
           className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-semibold rounded-lg cursor-pointer disabled:opacity-60"
         >
           <KeyRound className="w-3.5 h-3.5" />
           {pending ? "Resetting..." : "Reset Password"}
         </button>
       </form>
+
+      <ConfirmModal
+        open={confirmOpen}
+        title={`Reset password for ${userName}?`}
+        description="A new random temporary password will be generated, emailed from no-reply@squeakycrm.com, and they will be required to change it on their next login."
+        confirmLabel="Reset Password"
+        variant="warning"
+        loading={pending}
+        onCancel={() => setConfirmOpen(false)}
+        onConfirm={() => {
+          setConfirmOpen(false);
+          formRef.current?.requestSubmit();
+        }}
+      />
 
       {state?.error && (
         <div className="text-[11px] text-rose-700 font-medium">

@@ -64,19 +64,41 @@ export default async function PublicContractPage({
           <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center space-y-3 shadow-xs">
             <AlertTriangle className="w-10 h-10 text-amber-500 mx-auto" />
             <h2 className="text-lg font-bold text-slate-900">
-              Invalid or Expired Contract Link
+              Contract Link Expired or Invalid
             </h2>
             <p className="text-sm text-slate-600 max-w-md mx-auto">
-              This contract link could not be found. Please contact Squeaky
-              Kleaners at{" "}
+              This contract link has expired or been removed. Please contact
+              Squeaky Kleaners at{" "}
               <a
                 href="mailto:sales@squeakykleaners.com.au"
                 className="text-[#0a6c7a] font-semibold underline"
               >
                 sales@squeakykleaners.com.au
               </a>{" "}
-              to request a fresh link.
+              if you need a new link.
             </p>
+          </div>
+        ) : contract.status === "IMPORTED" ? (
+          <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center space-y-4 shadow-xs">
+            <AlertTriangle className="w-10 h-10 text-amber-500 mx-auto" />
+            <div className="space-y-1">
+              <h2 className="text-xl font-bold text-slate-900">
+                Contract Link Expired
+              </h2>
+              <p className="text-sm text-slate-600 max-w-md mx-auto">
+                This contract link has expired because your onboarding is
+                complete and your Squeaky Kleaners staff account credentials
+                have been issued.
+              </p>
+            </div>
+            <div className="pt-2">
+              <a
+                href="/login"
+                className="inline-flex items-center gap-2 px-5 py-3 bg-[#0a6c7a] hover:bg-[#085864] text-white text-sm font-bold rounded-xl shadow-sm transition"
+              >
+                Sign In to Squeaky CRM &rarr;
+              </a>
+            </div>
           </div>
         ) : contract.status !== "PENDING" ? (
           <div className="bg-white border border-emerald-200 rounded-2xl p-8 text-center space-y-4 shadow-xs">

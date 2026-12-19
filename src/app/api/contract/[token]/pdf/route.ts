@@ -23,13 +23,18 @@ export async function GET(
   )[0];
 
   if (!row) {
-    return NextResponse.json({ error: "Contract not found." }, { status: 404 });
+    return NextResponse.json(
+      { error: "Contract link expired or not found." },
+      { status: 404 }
+    );
   }
-  if (
-    (row.status !== "SIGNED" && row.status !== "IMPORTED") ||
-    !row.formData ||
-    !row.signedAt
-  ) {
+  if (row.status === "IMPORTED") {
+    return NextResponse.json(
+      { error: "This contract link has expired." },
+      { status: 410 }
+    );
+  }
+  if (row.status !== "SIGNED" || !row.formData || !row.signedAt) {
     return NextResponse.json(
       { error: "Contract has not been signed yet." },
       { status: 409 }
