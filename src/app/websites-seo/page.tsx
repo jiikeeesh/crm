@@ -23,6 +23,7 @@ import { getDateTimeFormatter } from "@/lib/timezone";
 import {
   Briefcase,
   Globe,
+  Mail,
   Plus,
   Calendar,
   MessageSquare,
@@ -78,6 +79,8 @@ export default async function WebsitesSeoPage({
   const user = await requirePagePermission("websites_seo:manage");
   const canDelete = hasPermission(user, "records:delete");
   const canManageJobs = hasPermission(user, "jobs:manage");
+  const canUseStaffMail =
+    user.groups.includes("OWNER") || user.groups.includes("DEVELOPER");
   const sp = await searchParams;
   const statusFilter = sp.status || "ALL";
   const categoryFilter = sp.category || "ALL";
@@ -171,7 +174,7 @@ export default async function WebsitesSeoPage({
             </p>
           </div>
           {canManageJobs && (
-            <div className="inline-flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl p-1 shadow-xs shrink-0 self-start sm:self-center">
+            <div className="inline-flex flex-wrap items-center gap-1.5 bg-white border border-slate-200 rounded-xl p-1 shadow-xs shrink-0 self-start sm:self-center">
               <Link
                 href="/jobs"
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-slate-600 hover:bg-slate-100 text-xs font-semibold transition whitespace-nowrap"
@@ -186,6 +189,15 @@ export default async function WebsitesSeoPage({
                 <Globe className="w-3.5 h-3.5" />
                 Websites &amp; SEO
               </Link>
+              {canUseStaffMail && (
+                <Link
+                  href="/jobs?tab=staff-mail"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-slate-600 hover:bg-slate-100 text-xs font-semibold transition whitespace-nowrap"
+                >
+                  <Mail className="w-3.5 h-3.5" />
+                  Staff Mail
+                </Link>
+              )}
             </div>
           )}
         </div>

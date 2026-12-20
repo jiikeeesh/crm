@@ -415,11 +415,15 @@ function wrapBrandedHtml(
   title: string,
   badge: string,
   bodyHtml: string,
-  options?: { isNoReply?: boolean }
+  options?: { isNoReply?: boolean; fromAdministrative?: boolean }
 ): string {
   const footerLine = options?.isNoReply
     ? `This is an automated no-reply email. Need help? Contact <a href="mailto:sales@squeakykleaners.com.au" style="color:#0a6c7a;text-decoration:none;font-weight:600;">sales@squeakykleaners.com.au</a>.`
     : `Need help or want to reschedule? Contact <a href="mailto:sales@squeakykleaners.com.au" style="color:#0a6c7a;text-decoration:none;font-weight:600;">sales@squeakykleaners.com.au</a>.`;
+
+  const adminLine = options?.fromAdministrative
+    ? `<div style="font-weight:700;color:#07222b;margin-bottom:6px;">From Administrative &mdash; Squeaky Kleaners Pty Ltd</div>`
+    : "";
 
   return `<!DOCTYPE html>
 <html>
@@ -453,9 +457,15 @@ function wrapBrandedHtml(
             </td>
           </tr>
           <tr>
-            <td style="background:#f3f8f8;padding:16px 28px;border-top:1px solid #d9e7e9;font-size:12px;color:#475569;line-height:1.6;">
-              ${footerLine}<br/>
-              <span style="color:#64748b;">Squeaky Kleaners &bull; Greater Sydney, Australia</span>
+            <td style="background:#f3f8f8;padding:18px 28px;border-top:1px solid #d9e7e9;font-size:12px;color:#475569;line-height:1.65;">
+              ${adminLine}
+              <div>${footerLine}</div>
+              <div style="margin-top:8px;padding-top:8px;border-top:1px solid #e2eef0;font-size:11.5px;color:#64748b;">
+                <strong style="color:#07222b;">Squeaky Kleaners Pty Ltd</strong> &bull; Greater Sydney, NSW, Australia<br/>
+                Phone: <a href="tel:0290703139" style="color:#0a6c7a;text-decoration:none;font-weight:600;">02 9070 3139</a> &bull;
+                Web: <a href="https://squeakykleaners.com.au" style="color:#0a6c7a;text-decoration:none;font-weight:600;">squeakykleaners.com.au</a> &bull;
+                Email: <a href="mailto:sales@squeakykleaners.com.au" style="color:#0a6c7a;text-decoration:none;font-weight:600;">sales@squeakykleaners.com.au</a>
+              </div>
             </td>
           </tr>
         </table>
@@ -779,13 +789,19 @@ export function buildTemporaryPasswordEmail(params: {
 
           <!-- No-Reply Staff Footer -->
           <tr>
-            <td style="background-color:#f3f8f8;padding:18px 28px;border-top:1px solid #d9e7e9;font-size:12px;line-height:1.6;color:#475569;">
+            <td style="background-color:#f3f8f8;padding:18px 28px;border-top:1px solid #d9e7e9;font-size:12px;line-height:1.65;color:#475569;">
+              <div style="font-weight:700;color:#07222b;margin-bottom:6px;">
+                From Administrative &mdash; Squeaky Kleaners Pty Ltd
+              </div>
               <div>
                 This is an automated no-reply email. Having trouble signing in? Contact
                 <a href="mailto:sales@squeakykleaners.com.au" style="color:#0a6c7a;text-decoration:none;font-weight:600;">sales@squeakykleaners.com.au</a>.
               </div>
-              <div style="margin-top:6px;color:#64748b;">
-                Squeaky Kleaners &bull; Greater Sydney, Australia
+              <div style="margin-top:8px;padding-top:8px;border-top:1px solid #e2eef0;font-size:11.5px;color:#64748b;">
+                <strong style="color:#07222b;">Squeaky Kleaners Pty Ltd</strong> &bull; Greater Sydney, NSW, Australia<br/>
+                Phone: <a href="tel:0290703139" style="color:#0a6c7a;text-decoration:none;font-weight:600;">02 9070 3139</a> &bull;
+                Web: <a href="https://squeakykleaners.com.au" style="color:#0a6c7a;text-decoration:none;font-weight:600;">squeakykleaners.com.au</a> &bull;
+                Email: <a href="mailto:sales@squeakykleaners.com.au" style="color:#0a6c7a;text-decoration:none;font-weight:600;">sales@squeakykleaners.com.au</a>
               </div>
             </td>
           </tr>
@@ -1327,5 +1343,58 @@ export function buildLeadQuoteInvoiceEmail(params: {
       "Quote Approval Required",
       bodyHtml
     ),
+  };
+}
+
+export function buildStaffBroadcastEmail(params: {
+  recipientName: string;
+  subject: string;
+  message: string;
+  senderName: string;
+  senderRoleLabel: string;
+  audienceLabel: string;
+}) {
+  const greeting = params.recipientName.trim() || "Team Member";
+  const cleanSubject = params.subject.trim();
+  const cleanMessage = params.message.trim();
+
+  const text = [
+    `Hi ${greeting},`,
+    ``,
+    cleanMessage,
+    ``,
+    `---`,
+    `From: Administrative — Squeaky Kleaners Pty Ltd`,
+    `Sent by: ${params.senderName} (${params.senderRoleLabel})`,
+    `Audience: ${params.audienceLabel}`,
+    `Squeaky Kleaners Pty Ltd • Greater Sydney, NSW, Australia`,
+    `Phone: 02 9070 3139 • Web: https://squeakykleaners.com.au • Email: sales@squeakykleaners.com.au`,
+    `This is an automated no-reply staff announcement from Squeaky Kleaners CRM.`,
+  ].join("\n");
+
+  const bodyHtml = `
+    <p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#334155;">
+      Hi <strong>${escapeHtml(greeting)}</strong>,
+    </p>
+    <div style="margin:0 0 20px;padding:16px 18px;background:#f8fbfb;border:1px solid #d9e7e9;border-left:4px solid #0a6c7a;border-radius:10px;font-size:14px;line-height:1.65;color:#0f172a;white-space:pre-line;">${escapeHtml(cleanMessage)}</div>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:#f3f8f8;border:1px solid #e2eef0;border-radius:10px;font-size:12px;color:#475569;">
+      <tr>
+        <td style="padding:9px 14px;color:#64748b;">Sent By</td>
+        <td style="padding:9px 14px;font-weight:700;text-align:right;color:#07222b;">${escapeHtml(params.senderName)} (${escapeHtml(params.senderRoleLabel)})</td>
+      </tr>
+      <tr>
+        <td style="padding:9px 14px;color:#64748b;border-top:1px solid #e2eef0;">Audience</td>
+        <td style="padding:9px 14px;font-weight:600;text-align:right;color:#0a6c7a;border-top:1px solid #e2eef0;">${escapeHtml(params.audienceLabel)}</td>
+      </tr>
+    </table>
+  `;
+
+  return {
+    subject: cleanSubject,
+    text,
+    html: wrapBrandedHtml(cleanSubject, "Staff Announcement", bodyHtml, {
+      isNoReply: true,
+      fromAdministrative: true,
+    }),
   };
 }

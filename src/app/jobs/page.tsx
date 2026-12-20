@@ -7,11 +7,13 @@ import {
   jobDispatchRequests,
   jobs,
   leads,
+  userGroups,
   users,
 } from "@/db/schema";
 import { requirePagePermission } from "@/lib/auth";
 import { hasPermission } from "@/lib/rbac";
 import { AppShell } from "@/components/AppShell";
+import { StaffMailPanel } from "@/components/StaffMailPanel";
 import {
   rejectDispatchRequestAction,
   sendJobOfferToCleanerAction,
@@ -31,28 +33,80 @@ import {
   XCircle,
   Briefcase,
   Globe,
+  Mail,
 } from "lucide-react";
 
-export default async function JobsPage() {
+export default async function JobsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string }>;
+}) {
   const user = await requirePagePermission("jobs:read");
+  const sp = await searchParams;
   const canDispatch = hasPermission(user, "jobs:dispatch");
   const canManageWebSeo = hasPermission(user, "websites_seo:manage");
+  const isDeveloper = user.groups.includes("DEVELOPER");
+  const canUseStaffMail = user.groups.includes("OWNER") || isDeveloper;
+  const isStaffMailTab = canUseStaffMail && sp.tab === "staff-mail";
   const db = await getDb();
   await ensureSeeded(db);
   const formatDateTime = await getDateTimeFormatter();
 
-  const [allJobs, allLeads, allCleaners, pendingRequests, allUsers] =
-    await Promise.all([
-      db.select().from(jobs).orderBy(desc(jobs.updatedAt)),
-      db.select().from(leads),
-      db.select().from(cleaners),
-      db
-        .select()
-        .from(jobDispatchRequests)
-        .where(eq(jobDispatchRequests.status, "PENDING"))
-        .orderBy(desc(jobDispatchRequests.createdAt)),
-      db.select().from(users),
-    ]);
+  const [
+    allJobs,
+    allLeads,
+    allCleaners,
+    pendingRequests,
+    allUsers,
+    allUserGroups,
+  ] = await Promise.all([
+    db.select().from(jobs).orderBy(desc(jobs.updatedAt)),
+    db.select().from(leads),
+    db.select().from(cleaners),
+    db
+      .select()
+      .from(jobDispatchRequests)
+      .where(eq(jobDispatchRequests.status, "PENDING"))
+      .orderBy(desc(jobDispatchRequests.createdAt)),
+    db.select().from(users),
+    db.select().from(userGroups),
+  ]);
+
+  const rolesByUser = new Map<string, string[]>();
+  for (const ug of allUserGroups) {
+    const arr = rolesByUser.get(ug.userId) || [];
+    arr.push(ug.groupId);
+    rolesByUser.set(ug.userId, arr);
+  }
+
+  const visibleStaffPool = allUsers.filter((u) => {
+    const uRoles = rolesByUser.get(u.id) || [];
+    if (!isDeveloper && uRoles.includes("DEVELOPER")) return false;
+    return true;
+  });
+
+  const eligibleStaff = visibleStaffPool
+    .filter(
+      (u) =>
+        u.isActive &&
+        !u.mustChangePassword &&
+        Boolean((u.email || "").trim().includes("@"))
+    )
+    .map((u) => ({
+      id: u.id,
+      name: u.name,
+      email: u.email,
+      staffCode: u.staffCode,
+      roles: rolesByUser.get(u.id) || [],
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  const excludedInactiveCount = visibleStaffPool.filter(
+    (u) => !u.isActive
+  ).length;
+  const excludedPendingPasswordCount = visibleStaffPool.filter(
+    (u) => u.isActive && u.mustChangePassword
+  ).length;
 
   const leadMap = new Map(allLeads.map((l) => [l.id, l]));
   const cleanerMap = new Map(allCleaners.map((c) => [c.id, c]));
@@ -66,34 +120,72 @@ export default async function JobsPage() {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="min-w-0 flex-1">
             <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
-              <Briefcase className="w-6 h-6 text-[#0a6c7a] shrink-0" />
-              Job Board &amp; Dispatch
+              {isStaffMailTab ? (
+                <>
+                  <Mail className="w-6 h-6 text-[#0a6c7a] shrink-0" />
+                  Staff Mail Broadcast
+                </>
+              ) : (
+                <>
+                  <Briefcase className="w-6 h-6 text-[#0a6c7a] shrink-0" />
+                  Job Board &amp; Dispatch
+                </>
+              )}
             </h1>
             <p className="text-sm text-slate-500">
-              Sales Reps can request dispatch from a Manager/Owner. Owners &amp;
-              Managers send job offers to Cleaners, who Accept or Decline in the
-              Cleaner Portal.
+              {isStaffMailTab
+                ? "Admin & Developer broadcast mailer. Emails go out from no-reply@squeakycrm.com only to active employees who have changed their temporary password."
+                : "Sales Reps can request dispatch from a Manager/Owner. Owners & Managers send job offers to Cleaners, who Accept or Decline in the Cleaner Portal."}
             </p>
           </div>
-          {canManageWebSeo && (
-            <div className="inline-flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl p-1 shadow-xs shrink-0 self-start sm:self-center">
+          {(canManageWebSeo || canUseStaffMail) && (
+            <div className="inline-flex flex-wrap items-center gap-1.5 bg-white border border-slate-200 rounded-xl p-1 shadow-xs shrink-0 self-start sm:self-center">
               <Link
                 href="/jobs"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0a6c7a] text-white text-xs font-semibold whitespace-nowrap"
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition whitespace-nowrap ${
+                  !isStaffMailTab
+                    ? "bg-[#0a6c7a] text-white"
+                    : "text-slate-600 hover:bg-slate-100"
+                }`}
               >
                 <Briefcase className="w-3.5 h-3.5" />
                 Cleaning Jobs
               </Link>
-              <Link
-                href="/websites-seo"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-slate-600 hover:bg-slate-100 text-xs font-semibold transition whitespace-nowrap"
-              >
-                <Globe className="w-3.5 h-3.5" />
-                Websites &amp; SEO
-              </Link>
+              {canManageWebSeo && (
+                <Link
+                  href="/websites-seo"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-slate-600 hover:bg-slate-100 text-xs font-semibold transition whitespace-nowrap"
+                >
+                  <Globe className="w-3.5 h-3.5" />
+                  Websites &amp; SEO
+                </Link>
+              )}
+              {canUseStaffMail && (
+                <Link
+                  href="/jobs?tab=staff-mail"
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition whitespace-nowrap ${
+                    isStaffMailTab
+                      ? "bg-[#0a6c7a] text-white"
+                      : "text-slate-600 hover:bg-slate-100"
+                  }`}
+                >
+                  <Mail className="w-3.5 h-3.5" />
+                  Staff Mail
+                </Link>
+              )}
             </div>
           )}
         </div>
+
+        {isStaffMailTab ? (
+          <StaffMailPanel
+            eligibleStaff={eligibleStaff}
+            excludedInactiveCount={excludedInactiveCount}
+            excludedPendingPasswordCount={excludedPendingPasswordCount}
+            isDeveloper={isDeveloper}
+          />
+        ) : (
+          <>
 
         {/* Pending Sales Rep Dispatch Requests (visible to Owner/Manager) */}
         {canDispatch && pendingRequests.length > 0 && (
@@ -409,6 +501,8 @@ export default async function JobsPage() {
             </tbody>
           </table>
         </div>
+          </>
+        )}
       </div>
     </AppShell>
   );

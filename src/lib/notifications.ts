@@ -15,6 +15,7 @@ const EMPLOYEE_NOREPLY_EVENTS = new Set([
   "CONTRACT_SENT",
   "CONTRACT_RESENT",
   "CONTRACT_SIGNED_COPY",
+  "STAFF_BROADCAST_EMAIL",
 ]);
 
 function resolveEmailSenderProfile(params: {
