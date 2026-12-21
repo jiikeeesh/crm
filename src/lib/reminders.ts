@@ -1,7 +1,93 @@
-import { and, eq, gte } from "drizzle-orm";
+import { and, eq, gte, inArray } from "drizzle-orm";
 import type { Database } from "@/db";
 import { jobs, leads, notifications, payments } from "@/db/schema";
 import { notifyManagersAndOwners, sendNotification } from "./notifications";
+import { buildLeadFollowUpEmail } from "./titan-smtp";
+
+const TWO_DAYS_MS = 48 * 3600_000;
+let lastAutoFollowUpCheckMs = 0;
+
+/**
+ * Sends a professional follow-up email from info@squeakykleaners.com.au every 2 days
+ * for leads that are still only in Leads (not BOOKED and not LOST).
+ */
+export async function runLeadTwoDayFollowUps(
+  db: Database,
+  existingLeads?: (typeof leads.$inferSelect)[]
+): Promise<number> {
+  const now = Date.now();
+  const cutoffIso = new Date(now - TWO_DAYS_MS).toISOString();
+  const allLeads = existingLeads ?? (await db.select().from(leads));
+
+  // Only open leads (still in Leads — not converted to BOOKED and not LOST) with a valid email
+  // that are at least 48 hours old
+  const eligible = allLeads.filter((l) => {
+    if (l.status === "BOOKED" || l.status === "LOST") return false;
+    const email = (l.email || "").trim();
+    if (!email || !email.includes("@")) return false;
+    const createdMs = new Date(l.createdAt).getTime();
+    if (Number.isNaN(createdMs) || now - createdMs < TWO_DAYS_MS) return false;
+    return true;
+  });
+
+  if (eligible.length === 0) return 0;
+
+  // Check which eligible leads already received an info email in the last 48 hours
+  const recentSent = await db
+    .select({ entityId: notifications.entityId })
+    .from(notifications)
+    .where(
+      and(
+        inArray(notifications.eventType, [
+          "LEAD_AUTO_FOLLOWUP_EMAIL",
+          "LEAD_INQUIRY_ACKNOWLEDGEMENT",
+        ]),
+        gte(notifications.createdAt, cutoffIso)
+      )
+    );
+  const recentlyEmailedLeadIds = new Set(
+    recentSent.map((r) => r.entityId).filter(Boolean) as string[]
+  );
+
+  let sentCount = 0;
+  for (const l of eligible) {
+    if (recentlyEmailedLeadIds.has(l.id)) continue;
+    const email = (l.email || "").trim();
+    try {
+      const followUp = buildLeadFollowUpEmail({ customerName: l.customerName });
+      await sendNotification(db, {
+        channel: "EMAIL",
+        recipientContact: email,
+        eventType: "LEAD_AUTO_FOLLOWUP_EMAIL",
+        title: followUp.subject,
+        message: followUp.text,
+        html: followUp.html,
+        entityType: "LEAD",
+        entityId: l.id,
+        senderProfile: "INFO",
+      });
+      sentCount++;
+    } catch {
+      // Non-fatal: continue with other leads
+    }
+  }
+  return sentCount;
+}
+
+/**
+ * Lightweight throttled check (at most once every 30 minutes per worker isolate)
+ * so 2-day follow-up emails dispatch automatically during normal CRM activity as well as cron.
+ */
+export async function maybeTriggerLeadFollowUps(db: Database): Promise<void> {
+  const now = Date.now();
+  if (now - lastAutoFollowUpCheckMs < 30 * 60_000) return;
+  lastAutoFollowUpCheckMs = now;
+  try {
+    await runLeadTwoDayFollowUps(db);
+  } catch {
+    // Non-fatal
+  }
+}
 
 async function wasRecentlyReminded(
   db: Database,
@@ -29,6 +115,7 @@ export async function runReminderSweep(db: Database): Promise<{
   pendingDeposits: number;
   unassignedJobs: number;
   cashHeldCount: number;
+  leadFollowUpEmailsSent: number;
 }> {
   const now = Date.now();
   const [allLeads, allJobs, allPayments] = await Promise.all([
@@ -114,11 +201,16 @@ export async function runReminderSweep(db: Database): Promise<{
     }
   }
 
+  // 5. Automated 2-day client follow-up emails from info@squeakykleaners.com.au (Leads only)
+  const leadFollowUpEmailsSent = await runLeadTwoDayFollowUps(db, allLeads);
+  createdCount += leadFollowUpEmailsSent;
+
   return {
     createdCount,
     overdueFollowUps: overdueLeads.length,
     pendingDeposits: pendingDeposits.length,
     unassignedJobs: unassignedJobs.length,
     cashHeldCount: cashHeld.length,
+    leadFollowUpEmailsSent,
   };
 }

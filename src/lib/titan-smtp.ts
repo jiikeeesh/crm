@@ -1431,25 +1431,19 @@ export function buildStaffBroadcastEmail(params: {
 
 export function buildLeadInquiryThankYouEmail(params: {
   customerName: string;
-  leadId: string;
-  serviceType: string;
-  serviceAddress: string;
-  serviceArea: string;
+  leadId?: string;
+  serviceType?: string;
+  serviceAddress?: string;
+  serviceArea?: string;
   preferredDate?: string | null;
 }) {
   const greeting = params.customerName.trim() || "Valued Customer";
-  const subject = `Thank You for Your Enquiry (${params.leadId}) — Squeaky Kleaners`;
+  const subject = `Thank You for Your Enquiry — Squeaky Kleaners`;
 
   const text = [
     `Hi ${greeting},`,
     ``,
-    `Thank you for enquiring with Squeaky Kleaners! We have received your cleaning enquiry and our sales team will contact you shortly to discuss your requirements and prepare your tailored quote.`,
-    ``,
-    `Enquiry Summary:`,
-    `Reference: ${params.leadId}`,
-    `Service: ${params.serviceType}`,
-    `Property: ${params.serviceAddress} (${params.serviceArea})`,
-    ...(params.preferredDate ? [`Preferred Date: ${params.preferredDate}`] : []),
+    `Thank you for enquiring with Squeaky Kleaners! We have received your enquiry and our sales team will contact you shortly to discuss your requirements and assist you further.`,
     ``,
     `Need to speak with us as soon as possible?`,
     `Sales Email: sales@squeakykleaners.com.au`,
@@ -1465,14 +1459,8 @@ export function buildLeadInquiryThankYouEmail(params: {
       Hi <strong>${escapeHtml(greeting)}</strong>,
     </p>
     <p style="margin:0 0 18px;font-size:14px;line-height:1.6;color:#334155;">
-      Thank you for reaching out to <strong>Squeaky Kleaners</strong>! We have received your enquiry and our <strong>Sales Team</strong> will contact you very soon to assist you and provide your tailored cleaning quote.
+      Thank you for reaching out to <strong>Squeaky Kleaners</strong>! We have received your enquiry and our <strong>Sales Team</strong> will contact you very soon to assist you and prepare your tailored quote.
     </p>
-    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f3f8f8;border:1px solid #cde0e3;border-radius:12px;padding:14px 16px;margin-bottom:18px;font-size:13px;">
-      <tr><td style="padding:6px 0;color:#475569;">Enquiry Reference</td><td style="padding:6px 0;font-family:monospace;font-weight:700;text-align:right;color:#07222b;">${escapeHtml(params.leadId)}</td></tr>
-      <tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;">Service Requested</td><td style="padding:6px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(params.serviceType)}</td></tr>
-      <tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;">Location</td><td style="padding:6px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(params.serviceAddress)} (${escapeHtml(params.serviceArea)})</td></tr>
-      ${params.preferredDate ? `<tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;">Preferred Date</td><td style="padding:6px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(params.preferredDate)}</td></tr>` : ""}
-    </table>
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 18px;">
       <tr>
         <td style="background:#fffbeb;border:1px solid #fde68a;border-left:4px solid #f5b841;border-radius:10px;padding:14px 16px;font-size:13px;line-height:1.6;color:#78350f;">
@@ -1499,6 +1487,67 @@ export function buildLeadInquiryThankYouEmail(params: {
     html: wrapBrandedHtml(
       "Thank You for Your Enquiry",
       "Enquiry Received",
+      bodyHtml
+    ),
+  };
+}
+
+export function buildLeadFollowUpEmail(params: { customerName: string }) {
+  const greeting = params.customerName.trim() || "Valued Customer";
+  const subject = `Following Up on Your Cleaning Enquiry — Squeaky Kleaners`;
+
+  const text = [
+    `Hi ${greeting},`,
+    ``,
+    `We hope you're doing well! We're just checking in regarding your recent cleaning enquiry with Squeaky Kleaners.`,
+    ``,
+    `If you have any questions, would like to review or adjust your quote, or are ready to lock in a preferred date, our sales team would be delighted to help.`,
+    ``,
+    `You can reach our sales team anytime:`,
+    `Sales Email: sales@squeakykleaners.com.au`,
+    `Phone: 02 9070 3139`,
+    ``,
+    `Warm regards,`,
+    `Squeaky Kleaners Team`,
+    `Greater Sydney, NSW, Australia | squeakykleaners.com.au`,
+  ].join("\n");
+
+  const bodyHtml = `
+    <p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#334155;">
+      Hi <strong>${escapeHtml(greeting)}</strong>,
+    </p>
+    <p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#334155;">
+      We hope you&apos;re having a great week! We are writing to politely follow up on your recent cleaning enquiry with <strong>Squeaky Kleaners</strong>.
+    </p>
+    <p style="margin:0 0 18px;font-size:14px;line-height:1.6;color:#334155;">
+      If you have any questions, would like to discuss your requirements further, or are ready to book your preferred date, our <strong>Sales Team</strong> is ready to help get everything arranged smoothly for you.
+    </p>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 18px;">
+      <tr>
+        <td style="background:#f3f8f8;border:1px solid #cde0e3;border-left:4px solid #0a6c7a;border-radius:10px;padding:14px 16px;font-size:13px;line-height:1.65;color:#1e293b;">
+          <div style="font-weight:700;color:#07222b;margin-bottom:6px;">Contact Our Sales Team Directly</div>
+          <div>
+            <strong>Call Us:</strong>
+            <a href="tel:0290703139" style="color:#0a6c7a;font-weight:700;text-decoration:none;">02 9070 3139</a>
+          </div>
+          <div>
+            <strong>Email Sales:</strong>
+            <a href="mailto:sales@squeakykleaners.com.au" style="color:#0a6c7a;font-weight:700;text-decoration:none;">sales@squeakykleaners.com.au</a>
+          </div>
+        </td>
+      </tr>
+    </table>
+    <p style="margin:0;font-size:13px;line-height:1.6;color:#475569;">
+      Thank you for considering Squeaky Kleaners &mdash; we look forward to hearing from you soon!
+    </p>
+  `;
+
+  return {
+    subject,
+    text,
+    html: wrapBrandedHtml(
+      "Following Up on Your Enquiry",
+      "Friendly Follow-Up",
       bodyHtml
     ),
   };
