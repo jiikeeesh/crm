@@ -39,6 +39,8 @@ export const ALL_PERMISSIONS = [
   "photos:manage",
   "invoices:manage",
   "quotes:send",
+  "ringotel:access",
+  "seo:search_console",
 ] as const;
 
 export type Permission = (typeof ALL_PERMISSIONS)[number];
@@ -85,9 +87,10 @@ export const DEFAULT_GROUP_PERMISSIONS: Record<GroupId, Permission[]> = {
     "contracts:manage",
     "invoices:manage",
     "quotes:send",
+    "ringotel:access",
   ],
   CLEANER: ["cleaner:portal"],
-  DESIGN: ["websites_seo:manage"],
+  DESIGN: ["websites_seo:manage", "seo:search_console"],
 };
 
 export type UserShift = "AM" | "PM" | "ANY";

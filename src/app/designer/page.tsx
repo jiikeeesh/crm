@@ -10,6 +10,7 @@ import {
   webSeoTasks,
 } from "@/db/schema";
 import { requirePagePermission } from "@/lib/auth";
+import { hasPermission } from "@/lib/rbac";
 import { AppShell } from "@/components/AppShell";
 import { SydneyClockPill } from "@/components/SydneyClockPill";
 import { getDateTimeFormatter } from "@/lib/timezone";
@@ -24,12 +25,14 @@ import {
   Paperclip,
   AlertTriangle,
   ArrowRight,
+  Search,
   Sparkles,
 } from "lucide-react";
 
 const WP_ADMIN_URL =
   "https://hpanel.hostinger.com/redirect/squeakykleaners.com.au?l=wpAdmin&source=website_list&directory=&isManagedUser=0&domain=squeakykleaners.com.au";
 const LIVE_SITE_URL = "https://squeakykleaners.com.au/";
+const GOOGLE_SEARCH_CONSOLE_URL = "https://search.google.com/search-console";
 
 const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
   TODO: {
@@ -68,6 +71,7 @@ export default async function DesignerDashboardPage() {
   if (!user.groups.includes("DESIGN")) {
     redirect("/dashboard");
   }
+  const canAccessSearchConsole = hasPermission(user, "seo:search_console");
   const db = await getDb();
   await ensureSeeded(db);
   const formatDateTime = await getDateTimeFormatter();
@@ -147,6 +151,18 @@ export default async function DesignerDashboardPage() {
                 Open WordPress Admin
                 <ExternalLink className="w-3.5 h-3.5" />
               </a>
+              {canAccessSearchConsole && (
+                <a
+                  href={GOOGLE_SEARCH_CONSOLE_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 text-white border border-white/25 text-xs font-semibold transition"
+                >
+                  <Search className="w-3.5 h-3.5 text-[#f5b841]" />
+                  Google Search Console
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+              )}
               <a
                 href={LIVE_SITE_URL}
                 target="_blank"
@@ -159,6 +175,36 @@ export default async function DesignerDashboardPage() {
             </div>
           </div>
         </div>
+
+        {/* Google Search Console SEO Access Card */}
+        {canAccessSearchConsole && (
+          <div className="bg-white border border-[#cde0e3] rounded-2xl p-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-start gap-3.5 min-w-0">
+              <span className="p-2.5 rounded-xl bg-[#07222b] text-[#f5b841] shrink-0">
+                <Search className="w-5 h-5" />
+              </span>
+              <div className="min-w-0">
+                <h2 className="text-sm sm:text-base font-bold text-slate-900">
+                  Google Search Console (SEO &amp; Indexing)
+                </h2>
+                <p className="text-xs text-slate-600 mt-0.5">
+                  Monitor search performance, submit sitemaps, inspect URLs, and
+                  track Google indexing for{" "}
+                  <strong>squeakykleaners.com.au</strong>.
+                </p>
+              </div>
+            </div>
+            <a
+              href={GOOGLE_SEARCH_CONSOLE_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#0a6c7a] hover:bg-[#085864] text-white text-xs font-semibold shrink-0 transition"
+            >
+              Open Search Console
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
+          </div>
+        )}
 
         {/* 4 Live Task KPI Cards */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">

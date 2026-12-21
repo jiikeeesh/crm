@@ -11,6 +11,7 @@ import {
   users,
 } from "@/db/schema";
 import { requirePagePermission } from "@/lib/auth";
+import { hasPermission } from "@/lib/rbac";
 import { AppShell } from "@/components/AppShell";
 import { SydneyClockPill } from "@/components/SydneyClockPill";
 import { formatCurrency, isOverdue } from "@/lib/format";
@@ -24,6 +25,7 @@ import {
   Clock,
   ExternalLink,
   Mail,
+  Phone,
   Send,
   Sparkles,
   Sun,
@@ -34,6 +36,8 @@ import {
 
 const TITAN_WEBMAIL_URL =
   "https://hostinger.titan.email/mail/?clearSession=true&email_account=sales%40squeakykleaners.com.au";
+const RINGOTEL_URL = "https://www.ringotel.com/";
+const RINGOTEL_USERNAME = "app-njnuryi";
 
 const LEAD_STATUS_BADGE: Record<string, string> = {
   NEW: "bg-sky-50 text-sky-700 border-sky-200",
@@ -131,6 +135,7 @@ export default async function SalesDashboardPage() {
 
   const salesEmailAddress =
     process.env.TITAN_SMTP_USER?.trim() || "sales@squeakykleaners.com.au";
+  const canAccessRingotel = hasPermission(user, "ringotel:access");
 
   return (
     <AppShell user={user} activePath="/sales">
@@ -190,6 +195,18 @@ export default async function SalesDashboardPage() {
                 Open Sales Email
                 <ExternalLink className="w-3.5 h-3.5" />
               </a>
+              {canAccessRingotel && (
+                <a
+                  href={RINGOTEL_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/20 text-xs font-semibold transition"
+                >
+                  <Phone className="w-3.5 h-3.5 text-[#f5b841]" />
+                  Ringotel Calls
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+              )}
               <Link
                 href="/leads"
                 className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/20 text-xs font-semibold transition"
@@ -329,6 +346,73 @@ export default async function SalesDashboardPage() {
             </div>
           </div>
         </div>
+
+        {/* Ringotel Business Phone (Customer Calls) Card */}
+        {canAccessRingotel && (
+        <div className="bg-white border border-[#cde0e3] rounded-2xl p-5 shadow-xs space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-start gap-3.5 min-w-0">
+              <span className="p-2.5 rounded-xl bg-[#07222b] text-[#f5b841] shrink-0">
+                <Phone className="w-5 h-5" />
+              </span>
+              <div className="min-w-0">
+                <h2 className="text-sm sm:text-base font-bold text-slate-900">
+                  Ringotel Business Phone (Customer Calls)
+                </h2>
+                <p className="text-xs text-slate-600 mt-0.5">
+                  Used by the Sales team for outbound and inbound customer calls
+                  on desktop or mobile.
+                </p>
+              </div>
+            </div>
+            <a
+              href={RINGOTEL_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#0a6c7a] hover:bg-[#085864] text-white text-xs font-semibold shrink-0 transition"
+            >
+              Open Ringotel
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs pt-2 border-t border-slate-100">
+            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+              <div className="text-[11px] font-semibold uppercase text-slate-500">
+                Ringotel Username
+              </div>
+              <div className="font-mono font-bold text-slate-900 mt-1 select-all">
+                {RINGOTEL_USERNAME}
+              </div>
+            </div>
+            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+              <div className="text-[11px] font-semibold uppercase text-slate-500">
+                Purpose &amp; Portal
+              </div>
+              <div className="text-slate-800 mt-1">
+                Customer Calling &bull;{" "}
+                <a
+                  href={RINGOTEL_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-[#0a6c7a] font-semibold underline"
+                >
+                  ringotel.com
+                </a>
+              </div>
+            </div>
+            <div className="p-3 rounded-xl bg-amber-50/70 border border-amber-200">
+              <div className="text-[11px] font-semibold uppercase text-amber-800">
+                Password Access
+              </div>
+              <div className="text-amber-900 mt-1">
+                Password is provided separately with your Sales login details by
+                your Manager or Admin.
+              </div>
+            </div>
+          </div>
+        </div>
+        )}
 
         {/* Morning Shift / Shift Handoff Tasks Sent to You */}
         <div className="bg-white border border-amber-200 rounded-2xl shadow-xs overflow-hidden">
