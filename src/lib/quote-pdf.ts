@@ -389,3 +389,482 @@ export async function generateLeadQuoteInvoicePdf(params: {
 
   return pdfDoc.save();
 }
+
+/**
+ * Generates an official Squeaky Kleaners PAID Tax Invoice / Payment Receipt PDF
+ * to attach to customer payment confirmation emails.
+ */
+export async function generatePaymentInvoicePdf(params: {
+  invoiceNumber: string;
+  customerName: string;
+  customerEmail?: string | null;
+  customerPhone?: string | null;
+  serviceType?: string | null;
+  serviceAddress?: string | null;
+  jobId?: string | null;
+  leadId?: string | null;
+  amountPaid: number;
+  jobTotal?: number | null;
+  paymentKind: string;
+  paymentMethod: string;
+  reference?: string | null;
+  paidAt: string;
+}): Promise<Uint8Array> {
+  const pdfDoc = await PDFDocument.create();
+  const page = pdfDoc.addPage([595.28, 841.89]); // A4
+  const { width, height } = page.getSize();
+
+  const fontRegular = await pdfDoc.embedFont(StandardFonts.Helvetica);
+  const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+
+  const deepTeal = rgb(7 / 255, 34 / 255, 43 / 255); // #07222b
+  const brandTeal = rgb(10 / 255, 108 / 255, 122 / 255); // #0a6c7a
+  const emerald = rgb(21 / 255, 128 / 255, 61 / 255); // #15803d
+  const emeraldBg = rgb(240 / 255, 253 / 255, 244 / 255);
+  const emeraldBorder = rgb(187 / 255, 247 / 255, 208 / 255);
+  const gold = rgb(245 / 255, 184 / 255, 65 / 255); // #f5b841
+  const ink = rgb(15 / 255, 23 / 255, 42 / 255);
+  const muted = rgb(100 / 255, 116 / 255, 139 / 255);
+  const softBg = rgb(243 / 255, 248 / 255, 248 / 255);
+  const borderCol = rgb(205 / 255, 224 / 255, 227 / 255);
+  const white = rgb(1, 1, 1);
+
+  const margin = 46;
+
+  // Top gold accent strip
+  page.drawRectangle({
+    x: 0,
+    y: height - 6,
+    width,
+    height: 6,
+    color: gold,
+  });
+
+  // Header band
+  page.drawRectangle({
+    x: 0,
+    y: height - 118,
+    width,
+    height: 112,
+    color: deepTeal,
+  });
+
+  page.drawText("SQUEAKY KLEANERS PTY LTD", {
+    x: margin,
+    y: height - 46,
+    size: 16,
+    font: fontBold,
+    color: white,
+  });
+  page.drawText("Greater Sydney, NSW, Australia  |  02 9070 3139", {
+    x: margin,
+    y: height - 66,
+    size: 9.5,
+    font: fontRegular,
+    color: rgb(186 / 255, 230 / 255, 253 / 255),
+  });
+  page.drawText("sales@squeakykleaners.com.au  |  squeakykleaners.com.au", {
+    x: margin,
+    y: height - 82,
+    size: 9.5,
+    font: fontRegular,
+    color: rgb(186 / 255, 230 / 255, 253 / 255),
+  });
+
+  // Right-side title & PAID badge
+  page.drawText("TAX INVOICE", {
+    x: width - margin - 132,
+    y: height - 48,
+    size: 18,
+    font: fontBold,
+    color: gold,
+  });
+  page.drawRectangle({
+    x: width - margin - 72,
+    y: height - 76,
+    width: 72,
+    height: 20,
+    color: emerald,
+  });
+  page.drawText("PAID", {
+    x: width - margin - 50,
+    y: height - 70,
+    size: 10,
+    font: fontBold,
+    color: white,
+  });
+
+  const paidDateStr = (() => {
+    const d = new Date(params.paidAt);
+    return Number.isNaN(d.getTime())
+      ? params.paidAt.slice(0, 10)
+      : d.toLocaleDateString("en-AU", {
+          day: "2-digit",
+          month: "short",
+          year: "numeric",
+          timeZone: "Australia/Sydney",
+        });
+  })();
+
+  const kindLabel =
+    params.paymentKind === "DEPOSIT"
+      ? "Advance Booking Deposit ($100 + 10% GST)"
+      : params.paymentKind === "BALANCE"
+        ? "Final Service Balance Payment"
+        : "Cleaning Service Payment";
+
+  const methodLabel =
+    params.paymentMethod === "CASH_TO_CLEANER" ||
+    params.paymentMethod === "HAND_CASH"
+      ? "Cash (Paid to Cleaner)"
+      : params.paymentMethod === "CASH_TO_COMPANY"
+        ? "Cash (Paid to Company)"
+        : "Square Online Payment";
+
+  // Metadata + Bill To two-column cards
+  const boxTop = height - 142;
+  const boxH = 104;
+  const colW = (width - margin * 2 - 14) / 2;
+
+  // Left: Bill To
+  page.drawRectangle({
+    x: margin,
+    y: boxTop - boxH,
+    width: colW,
+    height: boxH,
+    color: softBg,
+    borderColor: borderCol,
+    borderWidth: 1,
+  });
+  page.drawText("BILLED TO", {
+    x: margin + 12,
+    y: boxTop - 20,
+    size: 8.5,
+    font: fontBold,
+    color: brandTeal,
+  });
+  page.drawText(
+    sanitizePdfText(params.customerName || "Valued Customer").slice(0, 36),
+    {
+      x: margin + 12,
+      y: boxTop - 38,
+      size: 11,
+      font: fontBold,
+      color: ink,
+    }
+  );
+  if (params.customerEmail) {
+    page.drawText(sanitizePdfText(params.customerEmail).slice(0, 42), {
+      x: margin + 12,
+      y: boxTop - 54,
+      size: 9,
+      font: fontRegular,
+      color: muted,
+    });
+  }
+  if (params.customerPhone) {
+    page.drawText(sanitizePdfText(params.customerPhone).slice(0, 32), {
+      x: margin + 12,
+      y: boxTop - 68,
+      size: 9,
+      font: fontRegular,
+      color: muted,
+    });
+  }
+  if (params.serviceAddress) {
+    page.drawText(sanitizePdfText(params.serviceAddress).slice(0, 44), {
+      x: margin + 12,
+      y: boxTop - 84,
+      size: 8.5,
+      font: fontRegular,
+      color: ink,
+    });
+  }
+
+  // Right: Invoice Details
+  const rightX = margin + colW + 14;
+  page.drawRectangle({
+    x: rightX,
+    y: boxTop - boxH,
+    width: colW,
+    height: boxH,
+    color: softBg,
+    borderColor: borderCol,
+    borderWidth: 1,
+  });
+  page.drawText("INVOICE DETAILS", {
+    x: rightX + 12,
+    y: boxTop - 20,
+    size: 8.5,
+    font: fontBold,
+    color: brandTeal,
+  });
+
+  const metaRows: [string, string][] = [
+    ["Invoice #", sanitizePdfText(params.invoiceNumber).slice(0, 24)],
+    ["Date Paid", paidDateStr],
+    [
+      "Booking Ref",
+      sanitizePdfText(params.jobId || params.leadId || params.invoiceNumber).slice(
+        0,
+        24
+      ),
+    ],
+    ["Method", sanitizePdfText(methodLabel).slice(0, 26)],
+    [
+      "Receipt Ref",
+      sanitizePdfText(params.reference || params.invoiceNumber).slice(0, 24),
+    ],
+  ];
+
+  metaRows.forEach(([label, val], idx) => {
+    const ry = boxTop - 36 - idx * 14;
+    page.drawText(label, {
+      x: rightX + 12,
+      y: ry,
+      size: 8.5,
+      font: fontRegular,
+      color: muted,
+    });
+    page.drawText(val, {
+      x: rightX + 86,
+      y: ry,
+      size: 8.5,
+      font: fontBold,
+      color: ink,
+    });
+  });
+
+  // Table Header
+  const y = boxTop - boxH - 28;
+  page.drawRectangle({
+    x: margin,
+    y: y - 24,
+    width: width - margin * 2,
+    height: 24,
+    color: deepTeal,
+  });
+  page.drawText("DESCRIPTION", {
+    x: margin + 14,
+    y: y - 16,
+    size: 9,
+    font: fontBold,
+    color: white,
+  });
+  page.drawText("QTY", {
+    x: width - margin - 142,
+    y: y - 16,
+    size: 9,
+    font: fontBold,
+    color: white,
+  });
+  page.drawText("AMOUNT (AUD)", {
+    x: width - margin - 94,
+    y: y - 16,
+    size: 9,
+    font: fontBold,
+    color: white,
+  });
+
+  // Item Row
+  const rowY = y - 82;
+  page.drawRectangle({
+    x: margin,
+    y: rowY,
+    width: width - margin * 2,
+    height: 58,
+    color: white,
+    borderColor: borderCol,
+    borderWidth: 1,
+  });
+  page.drawText(sanitizePdfText(kindLabel).slice(0, 54), {
+    x: margin + 14,
+    y: rowY + 36,
+    size: 11,
+    font: fontBold,
+    color: ink,
+  });
+  page.drawText(
+    sanitizePdfText(
+      [params.serviceType || "Cleaning Service", params.serviceAddress]
+        .filter(Boolean)
+        .join(" — ")
+    ).slice(0, 68),
+    {
+      x: margin + 14,
+      y: rowY + 18,
+      size: 9,
+      font: fontRegular,
+      color: muted,
+    }
+  );
+  page.drawText("1", {
+    x: width - margin - 138,
+    y: rowY + 28,
+    size: 10.5,
+    font: fontRegular,
+    color: ink,
+  });
+  page.drawText(`A$${params.amountPaid.toFixed(2)}`, {
+    x: width - margin - 92,
+    y: rowY + 28,
+    size: 11,
+    font: fontBold,
+    color: ink,
+  });
+
+  // Totals Summary Box
+  const totalsTop = rowY - 22;
+  const totalsWidth = 245;
+  const totalsX = width - margin - totalsWidth;
+
+  const subtotalExGst = Number((params.amountPaid / 1.1).toFixed(2));
+  const gstPortion = Number((params.amountPaid - subtotalExGst).toFixed(2));
+
+  page.drawText("Subtotal (ex. GST)", {
+    x: totalsX,
+    y: totalsTop - 10,
+    size: 9.5,
+    font: fontRegular,
+    color: muted,
+  });
+  page.drawText(`A$${subtotalExGst.toFixed(2)}`, {
+    x: width - margin - 74,
+    y: totalsTop - 10,
+    size: 9.5,
+    font: fontRegular,
+    color: ink,
+  });
+
+  page.drawText("GST (10% included)", {
+    x: totalsX,
+    y: totalsTop - 28,
+    size: 9.5,
+    font: fontRegular,
+    color: muted,
+  });
+  page.drawText(`A$${gstPortion.toFixed(2)}`, {
+    x: width - margin - 74,
+    y: totalsTop - 28,
+    size: 9.5,
+    font: fontRegular,
+    color: ink,
+  });
+
+  // Highlighted Paid Total Bar
+  page.drawRectangle({
+    x: totalsX - 10,
+    y: totalsTop - 68,
+    width: totalsWidth + 10,
+    height: 30,
+    color: emerald,
+  });
+  page.drawText("AMOUNT PAID (AUD)", {
+    x: totalsX,
+    y: totalsTop - 57,
+    size: 10,
+    font: fontBold,
+    color: white,
+  });
+  page.drawText(`A$${params.amountPaid.toFixed(2)}`, {
+    x: width - margin - 78,
+    y: totalsTop - 57,
+    size: 12,
+    font: fontBold,
+    color: white,
+  });
+
+  // Paid Confirmation Callout Box
+  const noteY = totalsTop - 150;
+  page.drawRectangle({
+    x: margin,
+    y: noteY,
+    width: width - margin * 2,
+    height: 64,
+    color: emeraldBg,
+    borderColor: emeraldBorder,
+    borderWidth: 1,
+  });
+  page.drawRectangle({
+    x: margin,
+    y: noteY,
+    width: 4,
+    height: 64,
+    color: emerald,
+  });
+  page.drawText("PAYMENT RECEIVED — THANK YOU FOR CHOOSING SQUEAKY KLEANERS", {
+    x: margin + 14,
+    y: noteY + 42,
+    size: 9.5,
+    font: fontBold,
+    color: emerald,
+  });
+  page.drawText(
+    params.paymentKind === "DEPOSIT"
+      ? "Your advance deposit has been received and your booking is confirmed. This deposit is deducted from your final balance."
+      : "Your payment has been received in full. Please retain this official PDF tax invoice for your records.",
+    {
+      x: margin + 14,
+      y: noteY + 24,
+      size: 8.8,
+      font: fontRegular,
+      color: ink,
+    }
+  );
+  if (params.jobTotal && params.jobTotal > 0 && params.paymentKind === "DEPOSIT") {
+    const estRemaining = Math.max(
+      0,
+      Number((params.jobTotal - params.amountPaid).toFixed(2))
+    );
+    page.drawText(
+      `Total Quoted Job Value: A$${params.jobTotal.toFixed(2)} AUD  |  Estimated Remaining Balance on Completion: A$${estRemaining.toFixed(2)} AUD`,
+      {
+        x: margin + 14,
+        y: noteY + 10,
+        size: 8.5,
+        font: fontBold,
+        color: muted,
+      }
+    );
+  }
+
+  // Footer
+  page.drawLine({
+    start: { x: margin, y: 68 },
+    end: { x: width - margin, y: 68 },
+    thickness: 0.75,
+    color: borderCol,
+  });
+  page.drawText(
+    "Squeaky Kleaners Pty Ltd  |  Greater Sydney, Australia  |  sales@squeakykleaners.com.au  |  02 9070 3139",
+    {
+      x: margin,
+      y: 48,
+      size: 8.5,
+      font: fontRegular,
+      color: muted,
+    }
+  );
+
+  return pdfDoc.save();
+}
+
+export async function buildPaymentInvoiceAttachment(
+  params: Parameters<typeof generatePaymentInvoicePdf>[0]
+): Promise<
+  { filename: string; contentType: string; base64: string }[] | undefined
+> {
+  try {
+    const pdfBytes = await generatePaymentInvoicePdf(params);
+    const safeNum = params.invoiceNumber.replace(/[^a-zA-Z0-9_-]/g, "");
+    return [
+      {
+        filename: `Squeaky-Kleaners-Tax-Invoice-${safeNum || "Paid"}.pdf`,
+        contentType: "application/pdf",
+        base64: Buffer.from(pdfBytes).toString("base64"),
+      },
+    ];
+  } catch {
+    return undefined;
+  }
+}

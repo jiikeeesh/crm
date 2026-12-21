@@ -17,6 +17,7 @@ import { logAudit } from "@/lib/audit";
 import { syncJobCommissions } from "@/lib/commissions";
 import { sendNotification } from "@/lib/notifications";
 import { buildPaymentReceivedEmail } from "@/lib/titan-smtp";
+import { buildPaymentInvoiceAttachment } from "@/lib/quote-pdf";
 
 async function recomputeJobPaymentStatus(db: Database, jobId: string) {
   const job = (
@@ -132,6 +133,22 @@ export async function recordPaymentAction(formData: FormData) {
       paymentMethod: method,
       reference,
     });
+    const attachments = await buildPaymentInvoiceAttachment({
+      invoiceNumber: `INV-${payId}`,
+      customerName: lead.customerName,
+      customerEmail: lead.email,
+      customerPhone: lead.phone,
+      serviceType: job.serviceType,
+      serviceAddress: job.serviceAddress,
+      jobId: job.id,
+      leadId: job.leadId,
+      amountPaid: amount,
+      jobTotal: job.totalAmount,
+      paymentKind: kind,
+      paymentMethod: method,
+      reference,
+      paidAt: now,
+    });
     await sendNotification(db, {
       channel: "EMAIL",
       recipientContact: lead.email,
@@ -141,6 +158,8 @@ export async function recordPaymentAction(formData: FormData) {
       html: emailContent.html,
       entityType: "PAYMENT",
       entityId: payId,
+      senderProfile: "SALES",
+      attachments,
     });
   }
 

@@ -11,10 +11,14 @@ import { logAudit } from "@/lib/audit";
 import { syncJobCommissions } from "@/lib/commissions";
 import { notifyManagersAndOwners, sendNotification } from "@/lib/notifications";
 import {
+  buildLeadInquiryThankYouEmail,
   buildLeadQuoteInvoiceEmail,
   buildPaymentReceivedEmail,
 } from "@/lib/titan-smtp";
-import { generateLeadQuoteInvoicePdf } from "@/lib/quote-pdf";
+import {
+  buildPaymentInvoiceAttachment,
+  generateLeadQuoteInvoicePdf,
+} from "@/lib/quote-pdf";
 import { fetchStripeInvoiceById } from "@/lib/stripe-invoices";
 import {
   getAllowedShiftOptions,
@@ -128,6 +132,33 @@ export async function createLeadAction(formData: FormData) {
       entityType: "LEAD",
       entityId: leadId,
     });
+  }
+
+  // Automatically email the client from info@squeakykleaners.com.au acknowledging their enquiry
+  if (email && email.includes("@")) {
+    try {
+      const thankYou = buildLeadInquiryThankYouEmail({
+        customerName,
+        leadId,
+        serviceType,
+        serviceAddress: address,
+        serviceArea,
+        preferredDate,
+      });
+      await sendNotification(db, {
+        channel: "EMAIL",
+        recipientContact: email,
+        eventType: "LEAD_INQUIRY_ACKNOWLEDGEMENT",
+        title: thankYou.subject,
+        message: thankYou.text,
+        html: thankYou.html,
+        entityType: "LEAD",
+        entityId: leadId,
+        senderProfile: "INFO",
+      });
+    } catch {
+      // Non-fatal: lead creation still succeeds even if outbound SMTP transiently fails
+    }
   }
 
   revalidatePath("/leads");
@@ -574,6 +605,22 @@ export async function verifyDepositAndBookAction(formData: FormData) {
       paymentMethod: method === "CASH_TO_COMPANY" ? "CASH_TO_COMPANY" : "ONLINE",
       reference: finalRef,
     });
+    const attachments = await buildPaymentInvoiceAttachment({
+      invoiceNumber: `INV-${payId}`,
+      customerName: existing.customerName,
+      customerEmail: existing.email,
+      customerPhone: existing.phone,
+      serviceType: existing.serviceType,
+      serviceAddress: existing.address,
+      jobId,
+      leadId,
+      amountPaid: finalAmount,
+      jobTotal: existing.quotedAmount,
+      paymentKind: "DEPOSIT",
+      paymentMethod: method === "CASH_TO_COMPANY" ? "CASH_TO_COMPANY" : "ONLINE",
+      reference: finalRef,
+      paidAt: now,
+    });
     await sendNotification(db, {
       channel: "EMAIL",
       recipientContact: existing.email,
@@ -583,6 +630,8 @@ export async function verifyDepositAndBookAction(formData: FormData) {
       html: emailContent.html,
       entityType: "JOB",
       entityId: jobId,
+      senderProfile: "SALES",
+      attachments,
     });
   } else {
     await sendNotification(db, {

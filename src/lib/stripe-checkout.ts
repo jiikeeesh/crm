@@ -17,6 +17,7 @@ import {
   buildPaymentReceivedEmail,
   buildPaymentRequestEmail,
 } from "@/lib/titan-smtp";
+import { buildPaymentInvoiceAttachment } from "@/lib/quote-pdf";
 
 export const PAYMENT_LINK_TTL_MS = 30 * 60 * 1000; // 30 minutes
 export const DEPOSIT_BASE_AUD = 100;
@@ -734,6 +735,22 @@ export async function syncStripePaymentLinkStatus(
             paymentMethod: "ONLINE",
             reference: txRef,
           });
+          const attachments = await buildPaymentInvoiceAttachment({
+            invoiceNumber: `INV-${link.id}`,
+            customerName: receiptLead.customerName,
+            customerEmail: receiptLead.email,
+            customerPhone: receiptLead.phone,
+            serviceType: receiptLead.serviceType,
+            serviceAddress: receiptLead.address,
+            jobId: targetJobId,
+            leadId: receiptLeadId,
+            amountPaid: paidAmount,
+            jobTotal: receiptLead.quotedAmount,
+            paymentKind: link.purpose === "DEPOSIT" ? "DEPOSIT" : "BALANCE",
+            paymentMethod: "ONLINE",
+            reference: txRef,
+            paidAt: now,
+          });
           await sendNotification(db, {
             channel: "EMAIL",
             recipientContact: receiptLead.email,
@@ -744,6 +761,7 @@ export async function syncStripePaymentLinkStatus(
             entityType: "PAYMENT",
             entityId: link.id,
             senderProfile: "SALES",
+            attachments,
           });
         }
       }

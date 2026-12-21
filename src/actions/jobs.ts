@@ -21,6 +21,7 @@ import {
   buildCleanerAssignedEmail,
   buildPaymentReceivedEmail,
 } from "@/lib/titan-smtp";
+import { buildPaymentInvoiceAttachment } from "@/lib/quote-pdf";
 
 const VALID_JOB_STATUSES = [
   "BOOKING_CONFIRMED",
@@ -747,6 +748,22 @@ export async function cleanerUpdateJobProgressAction(formData: FormData) {
           paymentMethod: isHandCash ? "HAND_CASH" : "ONLINE",
           reference: paymentReference || (isHandCash ? "HAND-CASH-ON-SITE" : "SQUARE"),
         });
+        const attachments = await buildPaymentInvoiceAttachment({
+          invoiceNumber: `INV-${payId}`,
+          customerName: lead.customerName,
+          customerEmail: lead.email,
+          customerPhone: lead.phone,
+          serviceType: job.serviceType,
+          serviceAddress: job.serviceAddress,
+          jobId: job.id,
+          leadId: job.leadId,
+          amountPaid: collectedAmount,
+          jobTotal: job.totalAmount,
+          paymentKind: "BALANCE",
+          paymentMethod: isHandCash ? "HAND_CASH" : "ONLINE",
+          reference: paymentReference || (isHandCash ? "HAND-CASH-ON-SITE" : "SQUARE"),
+          paidAt: now,
+        });
         await sendNotification(db, {
           channel: "EMAIL",
           recipientContact: lead.email,
@@ -756,6 +773,8 @@ export async function cleanerUpdateJobProgressAction(formData: FormData) {
           html: emailContent.html,
           entityType: "PAYMENT",
           entityId: payId,
+          senderProfile: "SALES",
+          attachments,
         });
       }
     }

@@ -8,6 +8,7 @@ import { logAudit } from "@/lib/audit";
 import { notifyManagersAndOwners, sendNotification } from "@/lib/notifications";
 import { syncStripePaymentLinkStatus } from "@/lib/stripe-checkout";
 import { buildPaymentReceivedEmail } from "@/lib/titan-smtp";
+import { buildPaymentInvoiceAttachment } from "@/lib/quote-pdf";
 
 async function verifySquareSignature(
   notificationUrl: string,
@@ -273,6 +274,22 @@ export async function POST(request: Request) {
           paymentMethod: "ONLINE",
           reference: txId,
         });
+        const attachments = await buildPaymentInvoiceAttachment({
+          invoiceNumber: `INV-${payId}`,
+          customerName: lead.customerName,
+          customerEmail: lead.email,
+          customerPhone: lead.phone,
+          serviceType: lead.serviceType,
+          serviceAddress: lead.address,
+          jobId,
+          leadId: targetLeadId,
+          amountPaid: amount,
+          jobTotal: lead.quotedAmount,
+          paymentKind: link?.purpose === "DEPOSIT" ? "DEPOSIT" : "BALANCE",
+          paymentMethod: "ONLINE",
+          reference: txId,
+          paidAt: now,
+        });
         await sendNotification(db, {
           channel: "EMAIL",
           recipientContact: lead.email,
@@ -283,6 +300,7 @@ export async function POST(request: Request) {
           entityType: "PAYMENT",
           entityId: payId,
           senderProfile: "SALES",
+          attachments,
         });
       }
     }

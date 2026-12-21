@@ -577,7 +577,7 @@ export function buildPaymentReceivedEmail(params: {
   const text = [
     `Hi ${params.customerName},`,
     ``,
-    `Thank you! We have received your payment for your Squeaky Kleaners service.`,
+    `Thank you! We have received your payment for your Squeaky Kleaners service. Your official Paid Tax Invoice PDF is attached.`,
     ``,
     `Reference: ${refCode}`,
     `Amount Received: ${amountFormatted}`,
@@ -598,7 +598,7 @@ export function buildPaymentReceivedEmail(params: {
       Hi <strong>${escapeHtml(params.customerName)}</strong>,
     </p>
     <p style="margin:0 0 18px;font-size:14px;line-height:1.6;color:#334155;">
-      Thank you! We have received your payment. Here are your receipt details:
+      Thank you! We have received your payment. Your <strong>official Paid Tax Invoice PDF is attached</strong>, and your receipt summary is below:
     </p>
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#F0FDF4;border:1px solid #BBF7D0;border-radius:12px;padding:16px;margin-bottom:18px;font-size:13px;">
       <tr><td style="padding:5px 0;color:#166534;">Amount Received</td><td style="padding:5px 0;font-weight:800;font-size:16px;text-align:right;color:#15803D;">${escapeHtml(amountFormatted)}</td></tr>
@@ -1426,5 +1426,80 @@ export function buildStaffBroadcastEmail(params: {
       isNoReply: true,
       fromAdministrative: true,
     }),
+  };
+}
+
+export function buildLeadInquiryThankYouEmail(params: {
+  customerName: string;
+  leadId: string;
+  serviceType: string;
+  serviceAddress: string;
+  serviceArea: string;
+  preferredDate?: string | null;
+}) {
+  const greeting = params.customerName.trim() || "Valued Customer";
+  const subject = `Thank You for Your Enquiry (${params.leadId}) — Squeaky Kleaners`;
+
+  const text = [
+    `Hi ${greeting},`,
+    ``,
+    `Thank you for enquiring with Squeaky Kleaners! We have received your cleaning enquiry and our sales team will contact you shortly to discuss your requirements and prepare your tailored quote.`,
+    ``,
+    `Enquiry Summary:`,
+    `Reference: ${params.leadId}`,
+    `Service: ${params.serviceType}`,
+    `Property: ${params.serviceAddress} (${params.serviceArea})`,
+    ...(params.preferredDate ? [`Preferred Date: ${params.preferredDate}`] : []),
+    ``,
+    `Need to speak with us as soon as possible?`,
+    `Sales Email: sales@squeakykleaners.com.au`,
+    `Phone: 02 9070 3139`,
+    ``,
+    `Warm regards,`,
+    `Squeaky Kleaners Team`,
+    `Greater Sydney, NSW, Australia | squeakykleaners.com.au`,
+  ].join("\n");
+
+  const bodyHtml = `
+    <p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#334155;">
+      Hi <strong>${escapeHtml(greeting)}</strong>,
+    </p>
+    <p style="margin:0 0 18px;font-size:14px;line-height:1.6;color:#334155;">
+      Thank you for reaching out to <strong>Squeaky Kleaners</strong>! We have received your enquiry and our <strong>Sales Team</strong> will contact you very soon to assist you and provide your tailored cleaning quote.
+    </p>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f3f8f8;border:1px solid #cde0e3;border-radius:12px;padding:14px 16px;margin-bottom:18px;font-size:13px;">
+      <tr><td style="padding:6px 0;color:#475569;">Enquiry Reference</td><td style="padding:6px 0;font-family:monospace;font-weight:700;text-align:right;color:#07222b;">${escapeHtml(params.leadId)}</td></tr>
+      <tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;">Service Requested</td><td style="padding:6px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(params.serviceType)}</td></tr>
+      <tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;">Location</td><td style="padding:6px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(params.serviceAddress)} (${escapeHtml(params.serviceArea)})</td></tr>
+      ${params.preferredDate ? `<tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;">Preferred Date</td><td style="padding:6px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(params.preferredDate)}</td></tr>` : ""}
+    </table>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 18px;">
+      <tr>
+        <td style="background:#fffbeb;border:1px solid #fde68a;border-left:4px solid #f5b841;border-radius:10px;padding:14px 16px;font-size:13px;line-height:1.6;color:#78350f;">
+          <div style="font-weight:700;color:#92400e;margin-bottom:6px;">Need to reach us as soon as possible?</div>
+          <div>
+            <strong>Call Us:</strong>
+            <a href="tel:0290703139" style="color:#0a6c7a;font-weight:700;text-decoration:none;">02 9070 3139</a>
+          </div>
+          <div>
+            <strong>Email Sales:</strong>
+            <a href="mailto:sales@squeakykleaners.com.au" style="color:#0a6c7a;font-weight:700;text-decoration:none;">sales@squeakykleaners.com.au</a>
+          </div>
+        </td>
+      </tr>
+    </table>
+    <p style="margin:0;font-size:13px;line-height:1.6;color:#475569;">
+      We look forward to helping make your property spotless!
+    </p>
+  `;
+
+  return {
+    subject,
+    text,
+    html: wrapBrandedHtml(
+      "Thank You for Your Enquiry",
+      "Enquiry Received",
+      bodyHtml
+    ),
   };
 }
