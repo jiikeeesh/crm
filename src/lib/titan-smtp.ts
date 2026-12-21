@@ -1354,7 +1354,7 @@ export function buildLeadQuoteInvoiceEmail(params: {
       <tr><td align="center">
         <table role="presentation" cellspacing="0" cellpadding="0" border="0"><tr>
           <td align="center" bgcolor="#0a6c7a" style="border-radius:10px;background-color:#0a6c7a;">
-            <a href="${escapeHtml(params.approvalUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:14px 28px;font-size:14px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:10px;">I&apos;m Okay &mdash; Proceed Further &rarr;</a>
+            <a href="${escapeHtml(params.approvalUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:14px 28px;font-size:14px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:10px;">Proceed Further &rarr;</a>
           </td>
         </tr></table>
       </td></tr>

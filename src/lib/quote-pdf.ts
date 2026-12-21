@@ -349,7 +349,7 @@ export async function generateLeadQuoteInvoicePdf(params: {
     }
   );
   page.drawText(
-    "This deposit is deducted from your final balance. Click 'I'm Okay - Proceed Further' in your email to proceed.",
+    "This deposit is deducted from your final balance. Click 'Proceed Further' in your email to proceed.",
     {
       x: margin + 14,
       y: nextY + 31,

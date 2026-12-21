@@ -509,7 +509,7 @@ export default async function LeadDetailPage({
                 <p className="text-xs text-slate-600">
                   Email the official Squeaky Kleaners quote PDF from{" "}
                   <strong>sales@squeakykleaners.com.au</strong> with an{" "}
-                  <strong>&ldquo;I&apos;m Okay — Proceed Further&rdquo;</strong>{" "}
+                  <strong>&ldquo;Proceed Further&rdquo;</strong>{" "}
                   button. When the customer clicks it, your team is notified and
                   the Advance Deposit Gate unlocks automatically.
                 </p>
