@@ -127,3 +127,62 @@ export async function deleteCleanerAction(formData: FormData) {
   revalidatePath("/cleaner");
   revalidatePath("/dashboard");
 }
+
+export async function updateCleanerRateAction(formData: FormData) {
+  const actor = await requirePermission("cleaners:edit_rate");
+
+  const db = await getDb();
+  const cleanerId = String(formData.get("cleanerId") || "").trim();
+  const agreedRate = Number(formData.get("agreedRate") ?? 0);
+  const rateType = String(formData.get("rateType") || "FLAT")
+    .trim()
+    .toUpperCase();
+
+  if (!cleanerId) {
+    throw new Error("Cleaner ID is required.");
+  }
+  if (!["FLAT", "HOURLY", "PERCENTAGE"].includes(rateType)) {
+    throw new Error("Rate type must be FLAT, HOURLY, or PERCENTAGE.");
+  }
+  if (!Number.isFinite(agreedRate) || agreedRate < 0) {
+    throw new Error("Agreed rate must be a valid non-negative number.");
+  }
+  if (rateType === "PERCENTAGE" && agreedRate > 100) {
+    throw new Error("Percentage split cannot exceed 100%.");
+  }
+
+  const existing = (
+    await db
+      .select()
+      .from(cleaners)
+      .where(eq(cleaners.id, cleanerId))
+      .limit(1)
+  )[0];
+  if (!existing) throw new Error("Cleaner not found.");
+
+  await db
+    .update(cleaners)
+    .set({
+      agreedRate: Number(agreedRate.toFixed(2)),
+      rateType,
+    })
+    .where(eq(cleaners.id, cleanerId));
+
+  await logAudit(db, {
+    actorId: actor.id,
+    action: "CLEANER_RATE_UPDATED",
+    entityType: "CLEANER",
+    entityId: cleanerId,
+    details: {
+      name: existing.name,
+      previousRate: existing.agreedRate,
+      previousRateType: existing.rateType,
+      agreedRate: Number(agreedRate.toFixed(2)),
+      rateType,
+    },
+  });
+
+  revalidatePath("/cleaners");
+  revalidatePath("/jobs");
+  revalidatePath("/cleaner");
+}

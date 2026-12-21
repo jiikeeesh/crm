@@ -10,6 +10,7 @@ import {
   createCleanerAction,
   deleteCleanerAction,
   toggleCleanerActiveAction,
+  updateCleanerRateAction,
 } from "@/actions/cleaners";
 import { formatCurrency } from "@/lib/format";
 import {
@@ -26,6 +27,7 @@ export default async function CleanersPage() {
   const user = await requirePagePermission("cleaners:read");
   const canManage = hasPermission(user, "cleaners:manage");
   const canDelete = hasPermission(user, "records:delete");
+  const canEditRate = hasPermission(user, "cleaners:edit_rate");
   const db = await getDb();
   await ensureSeeded(db);
 
@@ -250,39 +252,94 @@ export default async function CleanersPage() {
                 )}
               </div>
 
-              <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between">
-                <div className="text-sm font-bold text-slate-900">
-                  {cln.rateType === "PERCENTAGE"
-                    ? `${cln.agreedRate}% split`
-                    : cln.rateType === "HOURLY"
-                      ? `${formatCurrency(cln.agreedRate)}/hr`
-                      : `${formatCurrency(cln.agreedRate)} flat`}
+              <div className="mt-4 pt-3 border-t border-slate-100 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-sm font-bold text-slate-900">
+                    {cln.rateType === "PERCENTAGE"
+                      ? `${cln.agreedRate}% split`
+                      : cln.rateType === "HOURLY"
+                        ? `${formatCurrency(cln.agreedRate)}/hr`
+                        : `${formatCurrency(cln.agreedRate)} flat`}
+                  </div>
+                  <div className="flex items-center gap-3">
+                    {canManage && (
+                      <form action={toggleCleanerActiveAction}>
+                        <input type="hidden" name="cleanerId" value={cln.id} />
+                        <button
+                          type="submit"
+                          className="text-xs font-medium text-slate-600 hover:text-slate-900 underline cursor-pointer"
+                        >
+                          {cln.isActive ? "Deactivate" : "Reactivate"}
+                        </button>
+                      </form>
+                    )}
+                    {canDelete && (
+                      <form action={deleteCleanerAction}>
+                        <input type="hidden" name="cleanerId" value={cln.id} />
+                        <button
+                          type="submit"
+                          className="inline-flex items-center gap-1 text-xs font-semibold text-rose-600 hover:underline cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          Delete
+                        </button>
+                      </form>
+                    )}
+                  </div>
                 </div>
-                <div className="flex items-center gap-3">
-                  {canManage && (
-                    <form action={toggleCleanerActiveAction}>
+
+                {canEditRate && (
+                  <details
+                    key={`rate-${cln.id}-${cln.agreedRate}-${cln.rateType}`}
+                    className="group"
+                  >
+                    <summary className="text-xs font-semibold text-[#0a6c7a] hover:underline cursor-pointer select-none">
+                      Edit Rate &amp; Split
+                    </summary>
+                    <form
+                      action={updateCleanerRateAction}
+                      className="mt-2 p-3 rounded-xl bg-[#f3f8f8] border border-[#cde0e3] space-y-2"
+                    >
                       <input type="hidden" name="cleanerId" value={cln.id} />
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <label className="block text-[10px] font-semibold text-slate-600 mb-0.5">
+                            Rate / %
+                          </label>
+                          <input
+                            name="agreedRate"
+                            type="number"
+                            step="0.01"
+                            min="0"
+                            required
+                            defaultValue={cln.agreedRate}
+                            className="w-full h-9 px-2.5 text-xs font-semibold border border-slate-300 rounded-lg bg-white"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-semibold text-slate-600 mb-0.5">
+                            Rate Type
+                          </label>
+                          <select
+                            name="rateType"
+                            defaultValue={cln.rateType}
+                            className="w-full h-9 px-2 text-xs border border-slate-300 rounded-lg bg-white"
+                          >
+                            <option value="FLAT">Flat ($)</option>
+                            <option value="HOURLY">Hourly ($/hr)</option>
+                            <option value="PERCENTAGE">Split (%)</option>
+                          </select>
+                        </div>
+                      </div>
                       <button
                         type="submit"
-                        className="text-xs font-medium text-slate-600 hover:text-slate-900 underline cursor-pointer"
+                        className="w-full py-1.5 bg-[#0a6c7a] hover:bg-[#085864] text-white text-xs font-bold rounded-lg cursor-pointer"
                       >
-                        {cln.isActive ? "Deactivate" : "Reactivate"}
+                        Save Rate
                       </button>
                     </form>
-                  )}
-                  {canDelete && (
-                    <form action={deleteCleanerAction}>
-                      <input type="hidden" name="cleanerId" value={cln.id} />
-                      <button
-                        type="submit"
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-rose-600 hover:underline cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                        Delete
-                      </button>
-                    </form>
-                  )}
-                </div>
+                  </details>
+                )}
               </div>
             </div>
             );

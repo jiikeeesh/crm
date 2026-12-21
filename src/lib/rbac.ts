@@ -18,6 +18,7 @@ export const ALL_PERMISSIONS = [
   "jobs:dispatch",
   "cleaners:read",
   "cleaners:manage",
+  "cleaners:edit_rate",
   "cleaner:portal",
   "finance:view",
   "finance:record",
