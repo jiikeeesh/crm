@@ -4,15 +4,8 @@ import { inArray } from "drizzle-orm";
 import { getDb } from "@/db";
 import { jobPhotos } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
+import { hasPermission } from "@/lib/rbac";
 import { logAudit } from "@/lib/audit";
-
-function isPhotoAdmin(groups: string[]): boolean {
-  return (
-    groups.includes("OWNER") ||
-    groups.includes("DEVELOPER") ||
-    groups.includes("MANAGER")
-  );
-}
 
 export async function POST(request: Request) {
   const user = await getCurrentUser();
@@ -20,11 +13,11 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  if (!isPhotoAdmin(user.groups)) {
+  if (!hasPermission(user, "photos:manage")) {
     return NextResponse.json(
       {
         error:
-          "Forbidden: only Admin, Developer, and Manager can bulk-delete photos from R2.",
+          "Forbidden: missing photos:manage permission to bulk-delete photos from R2.",
       },
       { status: 403 }
     );

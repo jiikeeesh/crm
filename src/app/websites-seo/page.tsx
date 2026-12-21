@@ -79,8 +79,7 @@ export default async function WebsitesSeoPage({
   const user = await requirePagePermission("websites_seo:manage");
   const canDelete = hasPermission(user, "records:delete");
   const canManageJobs = hasPermission(user, "jobs:manage");
-  const canUseStaffMail =
-    user.groups.includes("OWNER") || user.groups.includes("DEVELOPER");
+  const canUseStaffMail = hasPermission(user, "staff_mail:send");
   const sp = await searchParams;
   const statusFilter = sp.status || "ALL";
   const categoryFilter = sp.category || "ALL";

@@ -7,14 +7,6 @@ import { getCurrentUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/rbac";
 import { logAudit } from "@/lib/audit";
 
-function isPhotoAdmin(groups: string[]): boolean {
-  return (
-    groups.includes("OWNER") ||
-    groups.includes("DEVELOPER") ||
-    groups.includes("MANAGER")
-  );
-}
-
 export async function GET(
   request: Request,
   context: { params: Promise<{ photoId: string }> }
@@ -40,10 +32,10 @@ export async function GET(
     return NextResponse.json({ error: "Photo not found" }, { status: 404 });
   }
 
-  // Only Admin (Owner), Developer, and Manager can download cleaner photos
-  if (isDownload && !isPhotoAdmin(user.groups)) {
+  // Only roles with photos:manage can download cleaner photos
+  if (isDownload && !hasPermission(user, "photos:manage")) {
     return NextResponse.json(
-      { error: "Forbidden: only Admin, Developer, and Manager can download photos." },
+      { error: "Forbidden: missing photos:manage permission to download photos." },
       { status: 403 }
     );
   }
@@ -107,11 +99,11 @@ export async function DELETE(
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  if (!isPhotoAdmin(user.groups)) {
+  if (!hasPermission(user, "photos:manage")) {
     return NextResponse.json(
       {
         error:
-          "Forbidden: only Admin, Developer, and Manager can delete photos from R2 storage.",
+          "Forbidden: missing photos:manage permission to delete photos from R2 storage.",
       },
       { status: 403 }
     );

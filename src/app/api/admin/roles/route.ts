@@ -31,6 +31,7 @@ export async function POST(request: Request) {
   try {
     const body = (await request.json()) as {
       action?:
+        | "SET_PERMISSIONS"
         | "ADD_PERMISSION"
         | "REMOVE_PERMISSION"
         | "ADD_ALL_PERMISSIONS"
@@ -46,6 +47,38 @@ export async function POST(request: Request) {
 
     const action = body.action;
     const db = await getDb();
+
+    if (action === "SET_PERMISSIONS") {
+      const groupId = String(body.groupId || "").trim().toUpperCase();
+      if (!groupId) {
+        return NextResponse.json(
+          { error: "Role ID is required." },
+          { status: 400 }
+        );
+      }
+      const nextPerms = Array.from(
+        new Set(
+          (Array.isArray(body.permissions) ? body.permissions : [])
+            .map((p) => String(p || "").trim())
+            .filter((p) => VALID_PERMS.has(p))
+        )
+      );
+      if (groupId === "DEVELOPER" && !nextPerms.includes("admin:manage")) {
+        nextPerms.push("admin:manage");
+      }
+
+      await db
+        .delete(groupPermissions)
+        .where(eq(groupPermissions.groupId, groupId));
+
+      for (const perm of nextPerms) {
+        await db
+          .insert(groupPermissions)
+          .values({ groupId, permission: perm })
+          .onConflictDoNothing();
+      }
+      return NextResponse.json({ ok: true, count: nextPerms.length });
+    }
 
     if (action === "ADD_PERMISSION") {
       const groupId = String(body.groupId || "").trim().toUpperCase();

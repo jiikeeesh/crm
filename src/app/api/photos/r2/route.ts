@@ -4,15 +4,8 @@ import { inArray } from "drizzle-orm";
 import { getDb } from "@/db";
 import { jobPhotos } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
+import { hasPermission } from "@/lib/rbac";
 import { logAudit } from "@/lib/audit";
-
-function isPhotoAdmin(groups: string[]): boolean {
-  return (
-    groups.includes("OWNER") ||
-    groups.includes("DEVELOPER") ||
-    groups.includes("MANAGER")
-  );
-}
 
 /**
  * Streams or downloads any object directly from Cloudflare R2 by its key.
@@ -23,7 +16,7 @@ export async function GET(request: Request) {
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  if (!isPhotoAdmin(user.groups)) {
+  if (!hasPermission(user, "photos:manage")) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
@@ -70,11 +63,11 @@ export async function DELETE(request: Request) {
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  if (!isPhotoAdmin(user.groups)) {
+  if (!hasPermission(user, "photos:manage")) {
     return NextResponse.json(
       {
         error:
-          "Forbidden: only Admin, Developer, and Manager can delete files from R2.",
+          "Forbidden: missing photos:manage permission to delete files from R2.",
       },
       { status: 403 }
     );

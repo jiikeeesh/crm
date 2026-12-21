@@ -1,6 +1,7 @@
 import Link from "next/link";
 import {
   LayoutDashboard,
+  BarChart3,
   Users,
   Briefcase,
   Sparkles,
@@ -31,6 +32,7 @@ interface NavItem {
   cleanerOnly?: boolean;
   designOnly?: boolean;
   salesOnly?: boolean;
+  ownerOrDevOnly?: boolean;
   hideForManagement?: boolean;
   mobileSecondary?: boolean;
 }
@@ -43,6 +45,15 @@ const NAV_ITEMS: NavItem[] = [
     icon: LayoutDashboard,
     iconName: "LayoutDashboard",
     permission: "dashboard:management",
+  },
+  {
+    href: "/analytics",
+    label: "Analytics",
+    shortLabel: "Analytics",
+    icon: BarChart3,
+    iconName: "BarChart3",
+    permission: "analytics:view",
+    mobileSecondary: true,
   },
   {
     href: "/sales",
@@ -157,11 +168,14 @@ export function AppShell({
     user.groups.includes("CLEANER") && !canManageCleaners;
   const isDesigner = user.groups.includes("DESIGN");
   const isSales = user.groups.includes("SALES_REP");
+  const isOwnerOrDev =
+    user.groups.includes("OWNER") || user.groups.includes("DEVELOPER");
 
   const visibleNav = NAV_ITEMS.filter((item) => {
     if (item.cleanerOnly && !isCleanerOnlyNav) return false;
     if (item.designOnly && !isDesigner) return false;
     if (item.salesOnly && !isSales) return false;
+    if (item.ownerOrDevOnly && !isOwnerOrDev) return false;
     if (item.hideForManagement && isManagement) return false;
     return !item.permission || hasPermission(user, item.permission);
   });
@@ -263,7 +277,7 @@ export function AppShell({
 
       {/* Main Content Area (padded at bottom on mobile so bottom nav never overlaps) */}
       <main className="flex-1 min-w-0 overflow-x-hidden">
-        <div className="max-w-6xl mx-auto px-4 py-5 sm:px-6 sm:py-7 lg:px-8 lg:py-8 pb-24 md:pb-10">
+        <div className="w-full px-4 py-5 sm:px-6 sm:py-6 lg:px-8 lg:py-7 pb-24 md:pb-10">
           {children}
         </div>
       </main>

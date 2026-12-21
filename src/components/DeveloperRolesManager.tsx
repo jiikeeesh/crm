@@ -4,7 +4,16 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ALL_PERMISSIONS } from "@/lib/rbac";
 import { ConfirmModal } from "@/components/ConfirmModal";
-import { Plus, Shield, Trash2, X } from "lucide-react";
+import {
+  ArrowLeft,
+  Check,
+  CheckCircle2,
+  Pencil,
+  Plus,
+  Save,
+  Shield,
+  Trash2,
+} from "lucide-react";
 
 export interface RoleWithPermissions {
   id: string;
@@ -28,17 +37,18 @@ export function DeveloperRolesManager({
   roles: RoleWithPermissions[];
 }) {
   const router = useRouter();
-  const [selectedAddByRole, setSelectedAddByRole] = useState<
-    Record<string, string>
-  >({});
-  const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [editingRoleId, setEditingRoleId] = useState<string | null>(null);
+  const [draftPerms, setDraftPerms] = useState<string[]>([]);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  // Create custom role state
+  // Create custom role modal/panel state
+  const [showCreate, setShowCreate] = useState(false);
   const [newRoleId, setNewRoleId] = useState("");
   const [newRoleName, setNewRoleName] = useState("");
   const [newRoleDesc, setNewRoleDesc] = useState("");
+  const [newRolePerms, setNewRolePerms] = useState<string[]>([]);
   const [creatingRole, setCreatingRole] = useState(false);
 
   // Delete role confirm modal
@@ -46,34 +56,55 @@ export function DeveloperRolesManager({
     null
   );
 
-  const callRoleApi = async (
-    payload: Record<string, unknown>,
-    key: string,
-    successText: string
-  ) => {
-    setBusyKey(key);
+  const editingRole = roles.find((r) => r.id === editingRoleId) || null;
+
+  const enterRole = (role: RoleWithPermissions) => {
+    setEditingRoleId(role.id);
+    setDraftPerms([...role.permissions]);
+    setShowCreate(false);
+    setError(null);
+    setNotice(null);
+  };
+
+  const toggleDraftPerm = (perm: string) => {
+    if (editingRole?.id === "DEVELOPER" && perm === "admin:manage") return;
+    setDraftPerms((prev) =>
+      prev.includes(perm) ? prev.filter((p) => p !== perm) : [...prev, perm]
+    );
+  };
+
+  const handleSaveRole = async () => {
+    if (!editingRole) return;
+    setSaving(true);
     setError(null);
     setNotice(null);
     try {
       const res = await fetch("/api/admin/roles", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({
+          action: "SET_PERMISSIONS",
+          groupId: editingRole.id,
+          permissions: draftPerms,
+        }),
       });
       const data = (await res.json().catch(() => ({}))) as {
         ok?: boolean;
         error?: string;
       };
       if (!res.ok || !data.ok) {
-        setError(data.error || "Failed to update role permissions.");
+        setError(data.error || "Could not save role permissions.");
       } else {
-        setNotice(successText);
+        setNotice(
+          `Saved ${draftPerms.length} permission(s) for ${editingRole.name} (${editingRole.id}).`
+        );
+        setEditingRoleId(null);
         router.refresh();
       }
     } catch {
-      setError("Network error while updating role permissions.");
+      setError("Network error while saving role permissions.");
     } finally {
-      setBusyKey(null);
+      setSaving(false);
     }
   };
 
@@ -91,6 +122,7 @@ export function DeveloperRolesManager({
           groupId: newRoleId.trim(),
           name: newRoleName.trim(),
           description: newRoleDesc.trim(),
+          permissions: newRolePerms,
         }),
       });
       const data = (await res.json().catch(() => ({}))) as {
@@ -104,7 +136,9 @@ export function DeveloperRolesManager({
         setNewRoleId("");
         setNewRoleName("");
         setNewRoleDesc("");
-        setNotice(`Created new role "${data.id}". You can now add permissions to it.`);
+        setNewRolePerms([]);
+        setShowCreate(false);
+        setNotice(`Created role "${data.id}" and saved its permissions.`);
         router.refresh();
       }
     } catch {
@@ -116,14 +150,174 @@ export function DeveloperRolesManager({
 
   const handleConfirmDeleteRole = async () => {
     if (!deletingRole) return;
-    await callRoleApi(
-      { action: "DELETE_ROLE", groupId: deletingRole.id },
-      `del-role-${deletingRole.id}`,
-      `Deleted custom role "${deletingRole.name}" (${deletingRole.id}).`
-    );
-    setDeletingRole(null);
+    setSaving(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await fetch("/api/admin/roles", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "DELETE_ROLE",
+          groupId: deletingRole.id,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        error?: string;
+      };
+      if (!res.ok || !data.ok) {
+        setError(data.error || "Could not delete custom role.");
+      } else {
+        setNotice(
+          `Deleted custom role "${deletingRole.name}" (${deletingRole.id}).`
+        );
+        if (editingRoleId === deletingRole.id) setEditingRoleId(null);
+        router.refresh();
+      }
+    } catch {
+      setError("Network error while deleting role.");
+    } finally {
+      setSaving(false);
+      setDeletingRole(null);
+    }
   };
 
+  // Focused Role Editor View (after clicking into a role)
+  if (editingRole) {
+    const isProtected = PROTECTED_ROLES.has(editingRole.id);
+    return (
+      <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-200">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setEditingRoleId(null)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold cursor-pointer"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              Back to Roles
+            </button>
+            <div>
+              <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                <Shield className="w-4 h-4 text-[#0a6c7a]" />
+                Edit Role: {editingRole.name} ({editingRole.id})
+              </h2>
+              <p className="text-xs text-slate-500">{editingRole.description}</p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setDraftPerms([...ALL_PERMISSIONS])}
+              className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold cursor-pointer"
+            >
+              Select All ({ALL_PERMISSIONS.length})
+            </button>
+            {editingRole.id !== "DEVELOPER" && (
+              <button
+                type="button"
+                onClick={() => setDraftPerms([])}
+                className="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold cursor-pointer"
+              >
+                Clear All
+              </button>
+            )}
+            {!isProtected && (
+              <button
+                type="button"
+                onClick={() => setDeletingRole(editingRole)}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-200 text-xs font-semibold cursor-pointer transition"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                Delete Role
+              </button>
+            )}
+          </div>
+        </div>
+
+        {error && (
+          <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+            {error}
+          </div>
+        )}
+
+        <div>
+          <div className="text-xs font-bold text-slate-700 mb-3">
+            Tick permissions to assign ({draftPerms.length} of{" "}
+            {ALL_PERMISSIONS.length} selected):
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            {ALL_PERMISSIONS.map((perm) => {
+              const checked = draftPerms.includes(perm);
+              const locked =
+                editingRole.id === "DEVELOPER" && perm === "admin:manage";
+              return (
+                <button
+                  key={perm}
+                  type="button"
+                  disabled={locked}
+                  onClick={() => toggleDraftPerm(perm)}
+                  className={`flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl border text-left transition cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
+                    checked
+                      ? "bg-[#e9f6f8] border-[#0a6c7a] text-[#07222b]"
+                      : "bg-white border-slate-200 text-slate-600 hover:border-slate-300"
+                  }`}
+                >
+                  <span className="font-mono text-xs font-semibold truncate">
+                    {perm}
+                  </span>
+                  <span
+                    className={`w-4 h-4 rounded flex items-center justify-center shrink-0 border ${
+                      checked
+                        ? "bg-[#0a6c7a] border-[#0a6c7a] text-white"
+                        : "bg-white border-slate-300"
+                    }`}
+                  >
+                    {checked && <Check className="w-3 h-3" />}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="pt-4 border-t border-slate-200 flex items-center justify-between gap-3">
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => setEditingRoleId(null)}
+            className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold cursor-pointer"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => void handleSaveRole()}
+            className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#0a6c7a] hover:bg-[#085864] disabled:opacity-50 text-white text-xs font-bold cursor-pointer shadow-xs"
+          >
+            <Save className="w-4 h-4" />
+            {saving ? "Saving Changes..." : "Save Permissions"}
+          </button>
+        </div>
+
+        <ConfirmModal
+          open={Boolean(deletingRole)}
+          title={`Delete Role "${deletingRole?.name || ""}"?`}
+          description={`This will permanently remove the custom role (${deletingRole?.id || ""}) and unassign it from any users.`}
+          confirmLabel="Delete Role"
+          variant="danger"
+          loading={saving}
+          onConfirm={() => void handleConfirmDeleteRole()}
+          onCancel={() => !saving && setDeletingRole(null)}
+        />
+      </div>
+    );
+  }
+
+  // Overview Mode: Clean closed cards — click "Manage Role" to enter & save
   return (
     <div className="space-y-4">
       <div className="bg-[#f3f8f8] border border-[#cde0e3] rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
@@ -133,52 +327,118 @@ export function DeveloperRolesManager({
             Developer Role &amp; Permission Controls
           </div>
           <p className="text-[11px] text-slate-600 mt-0.5">
-            Click <strong>×</strong> on any permission to remove it, or add
-            permissions to any role below. Changes take effect immediately.
+            Select a role below and click <strong>Manage Role</strong> to add or
+            remove permissions and save.
           </p>
         </div>
 
-        <details className="w-full sm:w-auto">
-          <summary className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#0a6c7a] hover:bg-[#085864] text-white text-xs font-bold cursor-pointer select-none">
-            <Plus className="w-3.5 h-3.5" />
-            Add New Role
-          </summary>
-          <form
-            onSubmit={handleCreateRole}
-            className="mt-3 p-4 bg-white border border-slate-200 rounded-xl shadow-xs grid grid-cols-1 sm:grid-cols-3 gap-2.5"
-          >
-            <input
-              required
-              value={newRoleId}
-              onChange={(e) => setNewRoleId(e.target.value)}
-              placeholder="Role ID (e.g. SUPERVISOR)"
-              className="px-2.5 py-1.5 text-xs font-mono border border-slate-300 rounded-lg"
-            />
-            <input
-              required
-              value={newRoleName}
-              onChange={(e) => setNewRoleName(e.target.value)}
-              placeholder="Display Name (e.g. Supervisor)"
-              className="px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg"
-            />
-            <input
-              value={newRoleDesc}
-              onChange={(e) => setNewRoleDesc(e.target.value)}
-              placeholder="Short description"
-              className="px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg"
-            />
-            <div className="sm:col-span-3 flex justify-end">
-              <button
-                type="submit"
-                disabled={creatingRole}
-                className="px-3.5 py-1.5 bg-[#0a6c7a] hover:bg-[#085864] disabled:opacity-50 text-white text-xs font-bold rounded-lg cursor-pointer"
-              >
-                {creatingRole ? "Creating..." : "Create Role"}
-              </button>
-            </div>
-          </form>
-        </details>
+        <button
+          type="button"
+          onClick={() => setShowCreate((v) => !v)}
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0a6c7a] hover:bg-[#085864] text-white text-xs font-bold cursor-pointer"
+        >
+          <Plus className="w-3.5 h-3.5" />
+          {showCreate ? "Close New Role" : "Add New Role"}
+        </button>
       </div>
+
+      {showCreate && (
+        <form
+          onSubmit={handleCreateRole}
+          className="bg-white border border-[#9ed6e0] rounded-2xl p-5 shadow-xs space-y-4"
+        >
+          <div className="text-sm font-bold text-slate-900">
+            Create New Custom Role
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Role ID *
+              </label>
+              <input
+                required
+                value={newRoleId}
+                onChange={(e) => setNewRoleId(e.target.value)}
+                placeholder="e.g. SUPERVISOR"
+                className="w-full h-10 px-3 text-xs font-mono border border-slate-300 rounded-xl"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Display Name *
+              </label>
+              <input
+                required
+                value={newRoleName}
+                onChange={(e) => setNewRoleName(e.target.value)}
+                placeholder="e.g. Operations Supervisor"
+                className="w-full h-10 px-3 text-xs border border-slate-300 rounded-xl"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Description
+              </label>
+              <input
+                value={newRoleDesc}
+                onChange={(e) => setNewRoleDesc(e.target.value)}
+                placeholder="Short summary of access"
+                className="w-full h-10 px-3 text-xs border border-slate-300 rounded-xl"
+              />
+            </div>
+          </div>
+
+          <div>
+            <div className="text-xs font-semibold text-slate-700 mb-2">
+              Initial Permissions ({newRolePerms.length} selected):
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
+              {ALL_PERMISSIONS.map((perm) => {
+                const checked = newRolePerms.includes(perm);
+                return (
+                  <button
+                    key={perm}
+                    type="button"
+                    onClick={() =>
+                      setNewRolePerms((prev) =>
+                        prev.includes(perm)
+                          ? prev.filter((p) => p !== perm)
+                          : [...prev, perm]
+                      )
+                    }
+                    className={`flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-lg border text-left text-[11px] font-mono cursor-pointer ${
+                      checked
+                        ? "bg-[#e9f6f8] border-[#0a6c7a] text-[#07222b] font-semibold"
+                        : "bg-white border-slate-200 text-slate-600"
+                    }`}
+                  >
+                    <span className="truncate">{perm}</span>
+                    {checked && <Check className="w-3 h-3 text-[#0a6c7a] shrink-0" />}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+            <button
+              type="button"
+              onClick={() => setShowCreate(false)}
+              className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={creatingRole}
+              className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#0a6c7a] hover:bg-[#085864] disabled:opacity-50 text-white text-xs font-bold rounded-xl cursor-pointer"
+            >
+              <Save className="w-3.5 h-3.5" />
+              {creatingRole ? "Creating..." : "Create & Save Role"}
+            </button>
+          </div>
+        </form>
+      )}
 
       {error && (
         <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
@@ -187,185 +447,64 @@ export function DeveloperRolesManager({
       )}
 
       {notice && (
-        <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold">
+        <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
           {notice}
         </div>
       )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {roles.map((g) => {
-          const assignedSet = new Set(g.permissions);
-          const availableToAdd = ALL_PERMISSIONS.filter(
-            (p) => !assignedSet.has(p)
-          );
-          const nextPerm = selectedAddByRole[g.id] || availableToAdd[0] || "";
-          const isProtected = PROTECTED_ROLES.has(g.id);
-
-          return (
-            <div
-              key={g.id}
-              className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs flex flex-col justify-between space-y-4"
-            >
-              <div>
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
-                      <Shield className="w-4 h-4 text-[#0a6c7a]" />
-                      {g.name} ({g.id})
-                    </div>
-                    <p className="text-xs text-slate-500 mt-1">
-                      {g.description}
-                    </p>
+        {roles.map((g) => (
+          <div
+            key={g.id}
+            className="bg-white border border-slate-200 hover:border-[#0a6c7a]/60 rounded-2xl p-5 shadow-xs flex flex-col justify-between gap-4 transition"
+          >
+            <div>
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
+                    <Shield className="w-4 h-4 text-[#0a6c7a]" />
+                    {g.name} ({g.id})
                   </div>
-                  {!isProtected && (
-                    <button
-                      type="button"
-                      onClick={() => setDeletingRole(g)}
-                      title="Delete custom role"
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-200 text-[11px] font-semibold cursor-pointer transition"
-                    >
-                      <Trash2 className="w-3 h-3" />
-                      Delete
-                    </button>
-                  )}
+                  <p className="text-xs text-slate-500 mt-1">{g.description}</p>
                 </div>
-
-                {/* Assigned Permission Pills with Delete (×) */}
-                <div className="mt-3 flex flex-wrap gap-1.5">
-                  {g.permissions.length === 0 ? (
-                    <span className="text-xs text-slate-400 italic">
-                      No permissions assigned.
-                    </span>
-                  ) : (
-                    g.permissions.map((p) => {
-                      const isLockedDevAdmin =
-                        g.id === "DEVELOPER" && p === "admin:manage";
-                      const removeKey = `rm-${g.id}-${p}`;
-                      return (
-                        <span
-                          key={p}
-                          className="inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-slate-800 font-mono text-[11px]"
-                        >
-                          <span>{p}</span>
-                          {!isLockedDevAdmin && (
-                            <button
-                              type="button"
-                              disabled={busyKey !== null}
-                              onClick={() =>
-                                void callRoleApi(
-                                  {
-                                    action: "REMOVE_PERMISSION",
-                                    groupId: g.id,
-                                    permission: p,
-                                  },
-                                  removeKey,
-                                  `Removed "${p}" from ${g.name}.`
-                                )
-                              }
-                              title={`Remove ${p}`}
-                              className="p-0.5 rounded hover:bg-rose-100 text-slate-400 hover:text-rose-600 cursor-pointer disabled:opacity-40"
-                            >
-                              <X className="w-3 h-3" />
-                            </button>
-                          )}
-                        </span>
-                      );
-                    })
-                  )}
-                </div>
+                <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[11px] font-semibold whitespace-nowrap">
+                  {g.permissions.length} perm
+                  {g.permissions.length === 1 ? "" : "s"}
+                </span>
               </div>
 
-              {/* Add Permission Row */}
-              <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center gap-2">
-                {availableToAdd.length > 0 ? (
-                  <>
-                    <select
-                      value={nextPerm}
-                      onChange={(e) =>
-                        setSelectedAddByRole((prev) => ({
-                          ...prev,
-                          [g.id]: e.target.value,
-                        }))
-                      }
-                      className="flex-1 min-w-[160px] px-2.5 py-1.5 text-xs font-mono border border-slate-300 rounded-lg bg-white"
-                    >
-                      {availableToAdd.map((perm) => (
-                        <option key={perm} value={perm}>
-                          {perm}
-                        </option>
-                      ))}
-                    </select>
-                    <button
-                      type="button"
-                      disabled={busyKey !== null || !nextPerm}
-                      onClick={() =>
-                        void callRoleApi(
-                          {
-                            action: "ADD_PERMISSION",
-                            groupId: g.id,
-                            permission: nextPerm,
-                          },
-                          `add-${g.id}-${nextPerm}`,
-                          `Added "${nextPerm}" to ${g.name}.`
-                        )
-                      }
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#0a6c7a] hover:bg-[#085864] disabled:opacity-40 text-white text-xs font-semibold cursor-pointer"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      Add
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busyKey !== null}
-                      onClick={() =>
-                        void callRoleApi(
-                          { action: "ADD_ALL_PERMISSIONS", groupId: g.id },
-                          `add-all-${g.id}`,
-                          `Granted all permissions to ${g.name}.`
-                        )
-                      }
-                      className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold cursor-pointer"
-                    >
-                      Add All
-                    </button>
-                  </>
-                ) : (
-                  <span className="text-[11px] font-semibold text-emerald-700">
-                    Has all permissions
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                {g.permissions.length === 0 ? (
+                  <span className="text-xs text-slate-400 italic">
+                    No permissions assigned.
                   </span>
-                )}
-                {g.id !== "DEVELOPER" && g.permissions.length > 0 && (
-                  <button
-                    type="button"
-                    disabled={busyKey !== null}
-                    onClick={() =>
-                      void callRoleApi(
-                        { action: "CLEAR_PERMISSIONS", groupId: g.id },
-                        `clear-${g.id}`,
-                        `Cleared all permissions from ${g.name}.`
-                      )
-                    }
-                    className="ml-auto px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11px] font-semibold cursor-pointer"
-                  >
-                    Clear All
-                  </button>
+                ) : (
+                  g.permissions.map((p) => (
+                    <span
+                      key={p}
+                      className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-mono text-[11px]"
+                    >
+                      {p}
+                    </span>
+                  ))
                 )}
               </div>
             </div>
-          );
-        })}
-      </div>
 
-      <ConfirmModal
-        open={Boolean(deletingRole)}
-        title={`Delete Role "${deletingRole?.name || ""}"?`}
-        description={`This will permanently remove the custom role (${deletingRole?.id || ""}) and unassign it from any users.`}
-        confirmLabel="Delete Role"
-        variant="danger"
-        loading={busyKey !== null}
-        onConfirm={() => void handleConfirmDeleteRole()}
-        onCancel={() => busyKey === null && setDeletingRole(null)}
-      />
+            <div className="pt-3 border-t border-slate-100 flex items-center justify-end">
+              <button
+                type="button"
+                onClick={() => enterRole(g)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#0a6c7a] hover:bg-[#085864] text-white text-xs font-bold cursor-pointer transition"
+              >
+                <Pencil className="w-3.5 h-3.5" />
+                Manage Role
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

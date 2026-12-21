@@ -9,13 +9,12 @@ import {
   jobs,
   leads,
   payments,
-  userGroups,
   users,
 } from "@/db/schema";
 import { requirePagePermission } from "@/lib/auth";
 import { hasPermission } from "@/lib/rbac";
 import { AppShell } from "@/components/AppShell";
-import { ResetPasswordButton } from "@/components/ResetPasswordButton";
+import { SydneyClockPill } from "@/components/SydneyClockPill";
 import {
   markCommissionEntryPaidAction,
   markCommissionPaidAction,
@@ -37,7 +36,6 @@ import {
   Award,
   Database as DatabaseIcon,
   HardDrive,
-  KeyRound,
   Bell,
 } from "lucide-react";
 
@@ -46,9 +44,7 @@ export default async function DashboardPage() {
   const canManageCommissions = hasPermission(user, "commissions:manage");
   const canDirectDelete = hasPermission(user, "records:delete");
   const canRequestDeleteAll = hasPermission(user, "delete:request_all");
-  const canResetPasswords = hasPermission(user, "users:reset_password");
   const isDeveloper = user.groups.includes("DEVELOPER");
-  const isOwner = user.groups.includes("OWNER") || isDeveloper;
   const db = await getDb();
   await ensureSeeded(db);
   const formatDateTime = await getDateTimeFormatter();
@@ -58,7 +54,6 @@ export default async function DashboardPage() {
     allJobs,
     allPayments,
     allUsers,
-    allUserGroups,
     pendingDispatchReqs,
     allCommissionEntries,
     pendingDeleteReqs,
@@ -68,7 +63,6 @@ export default async function DashboardPage() {
     db.select().from(jobs).orderBy(desc(jobs.updatedAt)),
     db.select().from(payments),
     db.select().from(users),
-    db.select().from(userGroups),
     db
       .select()
       .from(jobDispatchRequests)
@@ -83,35 +77,27 @@ export default async function DashboardPage() {
       .from(deletionRequests)
       .where(eq(deletionRequests.status, "PENDING"))
       .orderBy(desc(deletionRequests.createdAt)),
-    getStorageUsage(db),
+    isDeveloper ? getStorageUsage(db) : Promise.resolve(null),
   ]);
 
-  const d1Pct = Math.min(
-    100,
-    (storageUsage.d1.sizeBytes / storageUsage.d1.quotaBytes) * 100
-  );
-  const r2Pct = Math.min(
-    100,
-    (storageUsage.r2.totalBytes / storageUsage.r2.quotaBytes) * 100
-  );
+  const d1Pct = storageUsage
+    ? Math.min(
+        100,
+        (storageUsage.d1.sizeBytes / storageUsage.d1.quotaBytes) * 100
+      )
+    : 0;
+  const r2Pct = storageUsage
+    ? Math.min(
+        100,
+        (storageUsage.r2.totalBytes / storageUsage.r2.quotaBytes) * 100
+      )
+    : 0;
 
   const visibleDeleteReqs = canDirectDelete
     ? pendingDeleteReqs
     : pendingDeleteReqs.filter((r) => r.entityType === "LEAD");
 
   const userMap = new Map(allUsers.map((u) => [u.id, u.name]));
-  const userRolesMap = new Map<string, string[]>();
-  for (const ug of allUserGroups) {
-    const list = userRolesMap.get(ug.userId) || [];
-    list.push(ug.groupId);
-    userRolesMap.set(ug.userId, list);
-  }
-  const resettableUsers = allUsers.filter((u) => {
-    const roles = userRolesMap.get(u.id) || [];
-    if (!isDeveloper && roles.includes("DEVELOPER")) return false;
-    if (!isOwner && roles.includes("OWNER")) return false;
-    return true;
-  });
   const leadMap = new Map(allLeads.map((l) => [l.id, l]));
 
   // Live KPIs
@@ -178,16 +164,21 @@ export default async function DashboardPage() {
                 className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl object-contain shrink-0 bg-[#07222b]/40 p-1"
               />
               <div className="min-w-0">
-                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#f5b841]/15 border border-[#f5b841]/40 text-[#f5b841] text-[11px] font-bold uppercase tracking-wide mb-1">
-                  Squeaky Kleaners Operations
+                <div className="flex flex-wrap items-center gap-2 mb-1">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#f5b841]/15 border border-[#f5b841]/40 text-[#f5b841] text-[11px] font-bold uppercase tracking-wide">
+                    Squeaky Kleaners Operations
+                  </span>
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-white/10 border border-white/20 text-[#f5b841] text-[10px] font-bold uppercase tracking-wider">
+                    AUD
+                  </span>
+                  <SydneyClockPill variant="dark" />
                 </div>
                 <h1 className="text-xl sm:text-2xl font-extrabold text-white tracking-tight">
                   Management Dashboard
                 </h1>
                 <p className="text-xs sm:text-sm text-[#cdeaf0]/85 mt-0.5">
-                  Live D1 operational metrics: sales conversions, overdue
-                  follow-ups, unassigned jobs, pending deposits, cleaner-held
-                  cash, and commissions.
+                  Real-time bookings, follow-ups, dispatch, and finance
+                  overview.
                 </p>
               </div>
             </div>
@@ -323,9 +314,12 @@ export default async function DashboardPage() {
           </Link>
         )}
 
-        {/* 6 Live KPI Cards */}
+        {/* 6 Live Clickable KPI Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
-          <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs">
+          <Link
+            href="/leads?status=BOOKED"
+            className="block bg-white border border-slate-200/90 hover:border-[#0a6c7a] hover:shadow-sm rounded-2xl p-5 shadow-xs transition"
+          >
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
                 Sales Conversions
@@ -341,11 +335,14 @@ export default async function DashboardPage() {
               </span>
             </div>
             <div className="text-xs text-slate-500 mt-1.5">
-              Confirmed bookings with verified deposit or exception
+              Confirmed bookings with verified deposit or exception &rarr;
             </div>
-          </div>
+          </Link>
 
-          <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs">
+          <Link
+            href="/leads?status=FOLLOW_UP"
+            className="block bg-white border border-slate-200/90 hover:border-amber-400 hover:shadow-sm rounded-2xl p-5 shadow-xs transition"
+          >
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
                 Overdue Follow-Ups
@@ -358,11 +355,14 @@ export default async function DashboardPage() {
               {overdueFollowUps.length}
             </div>
             <div className="text-xs text-slate-500 mt-1.5">
-              Open leads past their scheduled follow-up time
+              Open leads past scheduled follow-up (Sydney time) &rarr;
             </div>
-          </div>
+          </Link>
 
-          <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs">
+          <Link
+            href="/jobs?filter=unassigned"
+            className="block bg-white border border-slate-200/90 hover:border-rose-400 hover:shadow-sm rounded-2xl p-5 shadow-xs transition"
+          >
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
                 Unassigned Jobs
@@ -375,11 +375,14 @@ export default async function DashboardPage() {
               {unassignedJobs.length}
             </div>
             <div className="text-xs text-slate-500 mt-1.5">
-              Confirmed jobs needing cleaner dispatch
+              Confirmed jobs needing cleaner dispatch &rarr;
             </div>
-          </div>
+          </Link>
 
-          <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs">
+          <Link
+            href="/leads?status=DEPOSIT_PENDING"
+            className="block bg-white border border-slate-200/90 hover:border-orange-400 hover:shadow-sm rounded-2xl p-5 shadow-xs transition"
+          >
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
                 Pending $100 Deposits
@@ -392,11 +395,14 @@ export default async function DashboardPage() {
               {pendingDeposits.length}
             </div>
             <div className="text-xs text-slate-500 mt-1.5">
-              Awaiting manager verification to book
+              Awaiting manager verification to book &rarr;
             </div>
-          </div>
+          </Link>
 
-          <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs">
+          <Link
+            href="/finance"
+            className="block bg-white border border-slate-200/90 hover:border-rose-400 hover:shadow-sm rounded-2xl p-5 shadow-xs transition"
+          >
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
                 Cash Held by Cleaners
@@ -406,14 +412,20 @@ export default async function DashboardPage() {
               </span>
             </div>
             <div className="text-2xl sm:text-3xl font-bold text-rose-700 mt-3">
-              {formatCurrency(cashHeldAmount)}
+              {formatCurrency(cashHeldAmount)}{" "}
+              <span className="text-xs font-bold uppercase tracking-wide text-rose-500">
+                AUD
+              </span>
             </div>
             <div className="text-xs text-slate-500 mt-1.5">
-              {cashHeldPayments.length} unremitted cash collection(s)
+              {cashHeldPayments.length} unremitted cash collection(s) &rarr;
             </div>
-          </div>
+          </Link>
 
-          <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs">
+          <Link
+            href="/finance"
+            className="block bg-white border border-slate-200/90 hover:border-indigo-400 hover:shadow-sm rounded-2xl p-5 shadow-xs transition"
+          >
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
                 Pending Commissions
@@ -423,12 +435,15 @@ export default async function DashboardPage() {
               </span>
             </div>
             <div className="text-2xl sm:text-3xl font-bold text-indigo-700 mt-3">
-              {formatCurrency(pendingCommissionsTotal)}
+              {formatCurrency(pendingCommissionsTotal)}{" "}
+              <span className="text-xs font-bold uppercase tracking-wide text-indigo-500">
+                AUD
+              </span>
             </div>
             <div className="text-xs text-slate-500 mt-1.5">
-              Across {pendingCommissionJobs.length} booked job(s)
+              Across {pendingCommissionJobs.length} booked job(s) &rarr;
             </div>
-          </div>
+          </Link>
         </div>
 
         {/* Leads by Source Breakdown */}
@@ -474,7 +489,8 @@ export default async function DashboardPage() {
           </div>
         )}
 
-        {/* Cloudflare D1 & R2 Live Storage Usage (Owner & Manager) */}
+        {/* Cloudflare D1 & R2 Live Storage Usage (Developer Only) */}
+        {isDeveloper && storageUsage && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5">
           {/* D1 Database Storage */}
           <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs space-y-3">
@@ -612,6 +628,7 @@ export default async function DashboardPage() {
             </div>
           </div>
         </div>
+        )}
 
         {/* Actionable Queues */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -973,62 +990,6 @@ export default async function DashboardPage() {
           </table>
           </div>
         </div>
-
-        {/* Staff Password Reset (Manager & Admin Only) */}
-        {canResetPasswords && (
-          <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                  <KeyRound className="w-4 h-4 text-amber-600" />
-                  Staff Password Resets (Manager &amp; Admin Only)
-                </h2>
-                <p className="text-xs text-slate-500">
-                  Resetting a password generates a random temporary password,
-                  emails it via Titan SMTP, and forces the staff member to set a
-                  new password on next login.
-                </p>
-              </div>
-            </div>
-            <div className="divide-y divide-slate-100">
-              {resettableUsers.map((u) => {
-                const roles = userRolesMap.get(u.id) || [];
-                return (
-                  <div
-                    key={u.id}
-                    className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                  >
-                    <div className="space-y-0.5">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono text-xs font-bold text-[#0a6c7a]">
-                          {u.staffCode || u.id}
-                        </span>
-                        <span className="text-sm font-semibold text-slate-900">
-                          {u.name}
-                        </span>
-                        {roles.map((r) => (
-                          <span
-                            key={r}
-                            className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-semibold"
-                          >
-                            {r}
-                          </span>
-                        ))}
-                        {u.mustChangePassword && (
-                          <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-semibold">
-                            Must Change Password
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-xs text-slate-500">{u.email}</div>
-                    </div>
-                    <ResetPasswordButton userId={u.id} userName={u.name} />
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
       </div>
     </AppShell>
   );

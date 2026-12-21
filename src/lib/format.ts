@@ -30,9 +30,37 @@ export function formatDateTime(
   return new Intl.DateTimeFormat("en-AU", opts).format(d);
 }
 
+export const SYDNEY_TIMEZONE = "Australia/Sydney";
+
+/**
+ * Returns today's calendar date (YYYY-MM-DD) in Sydney, Australia (AEST/AEDT).
+ */
+export function getSydneyTodayIso(date: Date = new Date()): string {
+  try {
+    const parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: SYDNEY_TIMEZONE,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).formatToParts(date);
+    const y = parts.find((p) => p.type === "year")?.value;
+    const m = parts.find((p) => p.type === "month")?.value;
+    const d = parts.find((p) => p.type === "day")?.value;
+    if (y && m && d) return `${y}-${m}-${d}`;
+  } catch {
+    // Fallback below
+  }
+  return date.toISOString().slice(0, 10);
+}
+
 export function isOverdue(iso: string | null | undefined): boolean {
   if (!iso) return false;
-  const d = new Date(iso);
+  const trimmed = iso.trim();
+  // Date-only values (YYYY-MM-DD) compare against Sydney calendar date (AEST/AEDT)
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    return trimmed < getSydneyTodayIso();
+  }
+  const d = new Date(trimmed);
   if (Number.isNaN(d.getTime())) return false;
   return d.getTime() < Date.now();
 }

@@ -17,8 +17,8 @@ export async function POST(request: Request) {
   }
 
   if (
-    !hasPermission(user, "finance:view") &&
-    !hasPermission(user, "jobs:read")
+    !hasPermission(user, "invoices:manage") &&
+    !hasPermission(user, "finance:view")
   ) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }

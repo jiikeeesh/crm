@@ -14,6 +14,7 @@ import {
   Bell,
   Globe,
   FileSignature,
+  BarChart3,
   PanelLeftClose,
   PanelLeftOpen,
 } from "lucide-react";
@@ -21,6 +22,7 @@ import { logoutAction } from "@/actions/auth";
 
 export type SidebarIconName =
   | "LayoutDashboard"
+  | "BarChart3"
   | "Users"
   | "Briefcase"
   | "Sparkles"
@@ -36,6 +38,7 @@ const ICON_MAP: Record<
   React.ComponentType<{ className?: string }>
 > = {
   LayoutDashboard,
+  BarChart3,
   Users,
   Briefcase,
   Sparkles,

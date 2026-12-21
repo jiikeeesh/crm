@@ -433,11 +433,7 @@ export default async function CleanerPortalPage() {
                       jobId={job.id}
                       photos={photosForJob}
                       canUpload={stage === "CLEANING_IN_PROGRESS"}
-                      canManagePhotos={
-                        user.groups.includes("OWNER") ||
-                        user.groups.includes("DEVELOPER") ||
-                        user.groups.includes("MANAGER")
-                      }
+                      canManagePhotos={hasPermission(user, "photos:manage")}
                     />
                   )}
 
@@ -565,11 +561,7 @@ export default async function CleanerPortalPage() {
                                 jobId={job.id}
                                 photos={photosForJob}
                                 canUpload={true}
-                                canManagePhotos={
-                                  user.groups.includes("OWNER") ||
-                                  user.groups.includes("DEVELOPER") ||
-                                  user.groups.includes("MANAGER")
-                                }
+                                canManagePhotos={hasPermission(user, "photos:manage")}
                               />
                               <CleanerFinishJobPanel
                                 jobId={job.id}
@@ -596,11 +588,7 @@ export default async function CleanerPortalPage() {
                                   jobId={job.id}
                                   photos={photosForJob}
                                   canUpload={false}
-                                  canManagePhotos={
-                                    user.groups.includes("OWNER") ||
-                                    user.groups.includes("DEVELOPER") ||
-                                    user.groups.includes("MANAGER")
-                                  }
+                                  canManagePhotos={hasPermission(user, "photos:manage")}
                                 />
                               )}
                             </div>

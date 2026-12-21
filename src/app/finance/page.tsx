@@ -15,6 +15,7 @@ import { requirePagePermission } from "@/lib/auth";
 import { hasPermission } from "@/lib/rbac";
 import { AppShell } from "@/components/AppShell";
 import { StripeInvoicesPanel } from "@/components/StripeInvoicesPanel";
+import { SydneyClockPill } from "@/components/SydneyClockPill";
 import {
   clearAllAuditLogsAction,
   deleteAuditLogAction,
@@ -88,33 +89,43 @@ export default async function FinancePage() {
   return (
     <AppShell user={user} activePath="/finance">
       <div className="space-y-6">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">
-            Finance, Cash Reconciliation & Audit Trail
-          </h1>
-          <p className="text-sm text-slate-500">
-            All payment entries are locked from silent edits. Cash collected by
-            cleaners stays marked as <strong>Cash Held by Cleaner</strong> until
-            daily handover is verified.
-          </p>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h1 className="text-2xl font-bold text-slate-900">
+              Finance, Cash Reconciliation &amp; Audit Trail
+            </h1>
+            <p className="text-sm text-slate-500">
+              All payment entries are locked from silent edits. Cash collected
+              by cleaners stays marked as <strong>Cash Held by Cleaner</strong>{" "}
+              until daily handover is verified.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <span className="inline-flex items-center px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-900 text-xs font-bold">
+              Currency: AUD
+            </span>
+            <SydneyClockPill variant="light" />
+          </div>
         </div>
 
         {/* Summary Strip */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
             <div className="text-xs font-medium text-slate-500">
-              Verified / Remitted Revenue
+              Verified / Remitted Revenue (AUD)
             </div>
             <div className="text-2xl font-bold text-emerald-700 mt-1">
-              {formatCurrency(verifiedTotal)}
+              {formatCurrency(verifiedTotal)}{" "}
+              <span className="text-xs font-bold text-emerald-600">AUD</span>
             </div>
           </div>
           <div className="bg-white border border-rose-200 rounded-xl p-4 shadow-sm">
             <div className="text-xs font-medium text-rose-700">
-              Cash Held by Cleaners (Remittance Pending)
+              Cash Held by Cleaners (AUD — Remittance Pending)
             </div>
             <div className="text-2xl font-bold text-rose-700 mt-1">
-              {formatCurrency(cashHeldTotal)}
+              {formatCurrency(cashHeldTotal)}{" "}
+              <span className="text-xs font-bold text-rose-500">AUD</span>
             </div>
             <div className="text-xs text-slate-500 mt-0.5">
               {pendingHandovers.length} handover(s) awaiting verification
@@ -192,168 +203,198 @@ export default async function FinancePage() {
         )}
 
         {/* Record Payment & Append-Only Adjustment Forms */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
           {canRecord && (
             <form
               action={recordPaymentAction}
-              className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4"
+              className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs flex flex-col justify-between gap-4"
             >
-              <h2 className="text-sm font-bold text-slate-900">
-                Record New Payment (Immutable)
-              </h2>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div className="space-y-4">
                 <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1">
-                    Job *
-                  </label>
-                  <select
-                    name="jobId"
-                    required
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
-                  >
-                    {allJobs.map((j) => (
-                      <option key={j.id} value={j.id}>
-                        {j.id} — {leadMap.get(j.leadId)?.customerName} (
-                        {formatCurrency(j.totalAmount)})
+                  <h2 className="text-sm font-bold text-slate-900">
+                    Record New Payment
+                  </h2>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Log a verified Stripe or cash payment directly into the
+                    locked payment ledger.
+                  </p>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      Job *
+                    </label>
+                    <select
+                      name="jobId"
+                      required
+                      defaultValue=""
+                      className="w-full h-10 px-3 text-sm border border-slate-300 rounded-xl bg-white text-slate-900"
+                    >
+                      <option value="" disabled>
+                        {allJobs.length === 0
+                          ? "No jobs available yet"
+                          : "Select a job..."}
                       </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1">
-                    Payment Type
-                  </label>
-                  <select
-                    name="kind"
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
-                  >
-                    <option value="BALANCE">Job Balance</option>
-                    <option value="DEPOSIT">Advance Deposit</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1">
-                    Payment Method
-                  </label>
-                  <select
-                    name="method"
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
-                  >
-                    <option value="ONLINE">Stripe (Online / Card)</option>
-                    <option value="CASH_TO_COMPANY">
-                      Cash Paid to Company
-                    </option>
-                    <option value="CASH_TO_CLEANER">
-                      Cash Paid to Cleaner (Remittance Pending)
-                    </option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1">
-                    Amount ($) *
-                  </label>
-                  <input
-                    name="amount"
-                    type="number"
-                    step="0.01"
-                    min="0.01"
-                    required
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1">
-                    Reference
-                  </label>
-                  <input
-                    name="reference"
-                    placeholder="STRIPE-ID / RECEIPT #"
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1">
-                    Notes
-                  </label>
-                  <input
-                    name="notes"
-                    placeholder="Optional notes"
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
-                  />
+                      {allJobs.map((j) => (
+                        <option key={j.id} value={j.id}>
+                          {j.id} — {leadMap.get(j.leadId)?.customerName} (
+                          {formatCurrency(j.totalAmount)})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      Payment Type
+                    </label>
+                    <select
+                      name="kind"
+                      className="w-full h-10 px-3 text-sm border border-slate-300 rounded-xl bg-white text-slate-900"
+                    >
+                      <option value="BALANCE">Job Balance</option>
+                      <option value="DEPOSIT">Advance Deposit</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      Payment Method
+                    </label>
+                    <select
+                      name="method"
+                      className="w-full h-10 px-3 text-sm border border-slate-300 rounded-xl bg-white text-slate-900"
+                    >
+                      <option value="ONLINE">Stripe (Online / Card)</option>
+                      <option value="CASH_TO_COMPANY">
+                        Cash Paid to Company
+                      </option>
+                      <option value="CASH_TO_CLEANER">
+                        Cash Paid to Cleaner (Remittance Pending)
+                      </option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      Amount (AUD) *
+                    </label>
+                    <input
+                      name="amount"
+                      type="number"
+                      step="0.01"
+                      min="0.01"
+                      required
+                      placeholder="0.00"
+                      className="w-full h-10 px-3 text-sm border border-slate-300 rounded-xl bg-white text-slate-900"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      Reference
+                    </label>
+                    <input
+                      name="reference"
+                      placeholder="STRIPE-ID / RECEIPT #"
+                      className="w-full h-10 px-3 text-sm border border-slate-300 rounded-xl bg-white text-slate-900"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      Notes
+                    </label>
+                    <input
+                      name="notes"
+                      placeholder="Optional notes"
+                      className="w-full h-10 px-3 text-sm border border-slate-300 rounded-xl bg-white text-slate-900"
+                    />
+                  </div>
                 </div>
               </div>
-              <button
-                type="submit"
-                className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold rounded-lg cursor-pointer"
-              >
-                Record Locked Payment
-              </button>
+              <div className="pt-2 border-t border-slate-100 flex justify-end">
+                <button
+                  type="submit"
+                  disabled={allJobs.length === 0}
+                  className="px-4 py-2.5 bg-[#0a6c7a] hover:bg-[#085864] disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-bold rounded-xl cursor-pointer transition"
+                >
+                  Record Locked Payment
+                </button>
+              </div>
             </form>
           )}
 
           {canAdjust && (
             <form
               action={recordPaymentAdjustmentAction}
-              className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4"
+              className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs flex flex-col justify-between gap-4"
             >
-              <div>
-                <h2 className="text-sm font-bold text-slate-900">
-                  Log Payment Adjustment (Append-Only)
-                </h2>
-                <p className="text-xs text-slate-500">
-                  Original payment records cannot be edited. Log a signed
-                  positive or negative adjustment entry instead.
-                </p>
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div className="space-y-4">
                 <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1">
-                    Original Payment *
-                  </label>
-                  <select
-                    name="adjustsPaymentId"
-                    required
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
-                  >
-                    {allPayments.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.id} ({p.jobId || p.leadId} —{" "}
-                        {formatCurrency(p.amount)})
+                  <h2 className="text-sm font-bold text-slate-900">
+                    Log Payment Adjustment
+                  </h2>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Original payment records stay locked. Log a signed positive
+                    or negative adjustment entry instead.
+                  </p>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      Original Payment *
+                    </label>
+                    <select
+                      name="adjustsPaymentId"
+                      required
+                      defaultValue=""
+                      className="w-full h-10 px-3 text-sm border border-slate-300 rounded-xl bg-white text-slate-900"
+                    >
+                      <option value="" disabled>
+                        {allPayments.length === 0
+                          ? "No payments recorded yet"
+                          : "Select an original payment..."}
                       </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1">
-                    Adjustment Amount ($) (e.g. -20 or +20) *
-                  </label>
-                  <input
-                    name="amount"
-                    type="number"
-                    step="0.01"
-                    required
-                    placeholder="-20.00"
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
-                  />
-                </div>
-                <div className="md:col-span-2">
-                  <label className="block text-xs font-medium text-slate-600 mb-1">
-                    Audit Reason *
-                  </label>
-                  <input
-                    name="reason"
-                    required
-                    placeholder="Discount applied / duplicate fee correction..."
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
-                  />
+                      {allPayments.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.id} ({p.jobId || p.leadId} —{" "}
+                          {formatCurrency(p.amount)})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      Adjustment Amount (AUD) *
+                    </label>
+                    <input
+                      name="amount"
+                      type="number"
+                      step="0.01"
+                      required
+                      placeholder="-20.00 or +20.00"
+                      className="w-full h-10 px-3 text-sm border border-slate-300 rounded-xl bg-white text-slate-900"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      Audit Reason *
+                    </label>
+                    <textarea
+                      name="reason"
+                      rows={3}
+                      required
+                      placeholder="Discount applied, refund issued, or duplicate fee correction..."
+                      className="w-full px-3 py-2.5 text-sm border border-slate-300 rounded-xl bg-white text-slate-900 resize-y"
+                    />
+                  </div>
                 </div>
               </div>
-              <button
-                type="submit"
-                className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg cursor-pointer"
-              >
-                Post Audited Adjustment
-              </button>
+              <div className="pt-2 border-t border-slate-100 flex justify-end">
+                <button
+                  type="submit"
+                  disabled={allPayments.length === 0}
+                  className="px-4 py-2.5 bg-[#07222b] hover:bg-[#0e3642] disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-bold rounded-xl cursor-pointer transition"
+                >
+                  Post Audited Adjustment
+                </button>
+              </div>
             </form>
           )}
         </div>

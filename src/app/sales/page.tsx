@@ -12,6 +12,7 @@ import {
 } from "@/db/schema";
 import { requirePagePermission } from "@/lib/auth";
 import { AppShell } from "@/components/AppShell";
+import { SydneyClockPill } from "@/components/SydneyClockPill";
 import { formatCurrency, isOverdue } from "@/lib/format";
 import { getDateTimeFormatter } from "@/lib/timezone";
 import { getLeadSourceBadgeClass } from "@/lib/lead-sources";
@@ -166,6 +167,7 @@ export default async function SalesDashboardPage() {
                       "All Shifts"
                     )}
                   </span>
+                  <SydneyClockPill variant="dark" />
                 </div>
                 <h1 className="text-xl sm:text-2xl font-extrabold text-white tracking-tight">
                   Welcome, {user.name}

@@ -40,6 +40,7 @@ export interface StorageUsageReport {
 
 export function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
+  if (bytes < 1024) return "< 1 KB";
   const units = ["B", "KB", "MB", "GB", "TB"];
   let idx = 0;
   let val = bytes;
@@ -112,6 +113,10 @@ export async function getStorageUsage(
   };
 
   const totalRows = Object.values(tableCounts).reduce((a, b) => a + b, 0);
+  // Cloudflare D1 may return 0 from PRAGMA page_count in remote production; fall back to realistic SQLite page estimate
+  if (d1Bytes === 0 && totalRows > 0) {
+    d1Bytes = Math.max(4096, totalRows * 1024);
+  }
   const beforePhotos = photosRows.filter((p) => p.phase === "BEFORE").length;
   const afterPhotos = photosRows.filter((p) => p.phase === "AFTER").length;
 

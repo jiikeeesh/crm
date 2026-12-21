@@ -536,11 +536,7 @@ export default async function JobDetailPage({
                   uploadedByName: userMap.get(p.uploadedById),
                 }))}
                 canUpload={canManage}
-                canManagePhotos={
-                  user.groups.includes("OWNER") ||
-                  user.groups.includes("DEVELOPER") ||
-                  user.groups.includes("MANAGER")
-                }
+                canManagePhotos={hasPermission(user, "photos:manage")}
               />
             </div>
 

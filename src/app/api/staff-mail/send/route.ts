@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { userGroups, users } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
+import { hasPermission } from "@/lib/rbac";
 import { logAudit } from "@/lib/audit";
 import { sendNotification } from "@/lib/notifications";
 import {
@@ -25,12 +26,11 @@ export async function POST(request: Request) {
   }
 
   const isDeveloper = actor.groups.includes("DEVELOPER");
-  const isAdmin = actor.groups.includes("OWNER");
-  if (!isAdmin && !isDeveloper) {
+  if (!hasPermission(actor, "staff_mail:send")) {
     return NextResponse.json(
       {
         error:
-          "Forbidden: only Admin (Owner) and Developer can send staff emails.",
+          "Forbidden: missing staff_mail:send permission to send staff emails.",
       },
       { status: 403 }
     );

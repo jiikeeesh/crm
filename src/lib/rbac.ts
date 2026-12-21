@@ -24,6 +24,7 @@ export const ALL_PERMISSIONS = [
   "finance:reconcile",
   "finance:adjust",
   "dashboard:management",
+  "analytics:view",
   "commissions:manage",
   "admin:manage",
   "audit:read",
@@ -33,6 +34,10 @@ export const ALL_PERMISSIONS = [
   "users:reset_password",
   "websites_seo:manage",
   "contracts:manage",
+  "staff_mail:send",
+  "photos:manage",
+  "invoices:manage",
+  "quotes:send",
 ] as const;
 
 export type Permission = (typeof ALL_PERMISSIONS)[number];
@@ -64,6 +69,9 @@ export const DEFAULT_GROUP_PERMISSIONS: Record<GroupId, Permission[]> = {
     "users:reset_password",
     "websites_seo:manage",
     "contracts:manage",
+    "photos:manage",
+    "invoices:manage",
+    "quotes:send",
   ],
   SALES_REP: [
     "leads:read",
@@ -74,6 +82,8 @@ export const DEFAULT_GROUP_PERMISSIONS: Record<GroupId, Permission[]> = {
     "cleaners:read",
     "delete:request_lead",
     "contracts:manage",
+    "invoices:manage",
+    "quotes:send",
   ],
   CLEANER: ["cleaner:portal"],
   DESIGN: ["websites_seo:manage"],

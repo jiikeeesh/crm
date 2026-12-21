@@ -39,21 +39,22 @@ import {
 export default async function JobsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string }>;
+  searchParams: Promise<{ tab?: string; filter?: string }>;
 }) {
   const user = await requirePagePermission("jobs:read");
   const sp = await searchParams;
+  const filterUnassigned = sp.filter === "unassigned";
   const canDispatch = hasPermission(user, "jobs:dispatch");
   const canManageWebSeo = hasPermission(user, "websites_seo:manage");
   const isDeveloper = user.groups.includes("DEVELOPER");
-  const canUseStaffMail = user.groups.includes("OWNER") || isDeveloper;
+  const canUseStaffMail = hasPermission(user, "staff_mail:send");
   const isStaffMailTab = canUseStaffMail && sp.tab === "staff-mail";
   const db = await getDb();
   await ensureSeeded(db);
   const formatDateTime = await getDateTimeFormatter();
 
   const [
-    allJobs,
+    rawJobs,
     allLeads,
     allCleaners,
     pendingRequests,
@@ -71,6 +72,10 @@ export default async function JobsPage({
     db.select().from(users),
     db.select().from(userGroups),
   ]);
+
+  const allJobs = filterUnassigned
+    ? rawJobs.filter((j) => !j.cleanerId && j.status !== "JOB_CLOSED")
+    : rawJobs;
 
   const rolesByUser = new Map<string, string[]>();
   for (const ug of allUserGroups) {
@@ -186,6 +191,19 @@ export default async function JobsPage({
           />
         ) : (
           <>
+            {filterUnassigned && (
+              <div className="flex items-center justify-between gap-2 px-4 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800">
+                <span className="font-semibold">
+                  Showing Unassigned Jobs Only ({allJobs.length})
+                </span>
+                <Link
+                  href="/jobs"
+                  className="font-bold text-rose-700 hover:underline"
+                >
+                  Show All Jobs &times;
+                </Link>
+              </div>
+            )}
 
         {/* Pending Sales Rep Dispatch Requests (visible to Owner/Manager) */}
         {canDispatch && pendingRequests.length > 0 && (

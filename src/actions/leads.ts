@@ -726,7 +726,7 @@ function generateQuoteToken(): string {
  * Clicking that link notifies the team and unlocks the Advance Deposit Gate.
  */
 export async function sendLeadQuoteInvoiceAction(formData: FormData) {
-  const actor = await requirePermission("leads:write");
+  const actor = await requirePermission("quotes:send");
   const db = await getDb();
 
   const leadId = String(formData.get("leadId") || "").trim();

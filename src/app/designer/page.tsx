@@ -11,6 +11,7 @@ import {
 } from "@/db/schema";
 import { requirePagePermission } from "@/lib/auth";
 import { AppShell } from "@/components/AppShell";
+import { SydneyClockPill } from "@/components/SydneyClockPill";
 import { getDateTimeFormatter } from "@/lib/timezone";
 import {
   Calendar,
@@ -118,9 +119,12 @@ export default async function DesignerDashboardPage() {
                 className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl object-contain shrink-0 bg-[#07222b]/40 p-1"
               />
               <div className="min-w-0">
-                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#f5b841]/15 border border-[#f5b841]/40 text-[#f5b841] text-[11px] font-bold uppercase tracking-wide mb-1">
-                  <Sparkles className="w-3 h-3" />
-                  Design &amp; Website Workspace
+                <div className="flex flex-wrap items-center gap-2 mb-1">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#f5b841]/15 border border-[#f5b841]/40 text-[#f5b841] text-[11px] font-bold uppercase tracking-wide">
+                    <Sparkles className="w-3 h-3" />
+                    Design &amp; Website Workspace
+                  </span>
+                  <SydneyClockPill variant="dark" />
                 </div>
                 <h1 className="text-xl sm:text-2xl font-extrabold text-white tracking-tight">
                   Welcome, {user.name}
