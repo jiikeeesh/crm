@@ -20,7 +20,7 @@ import {
   LEAD_STATUS_COLORS,
 } from "@/lib/format";
 import { getDateTimeFormatter } from "@/lib/timezone";
-import { AlertTriangle, Plus, Clock, ArrowLeftRight, Layers, Tag } from "lucide-react";
+import { AlertTriangle, Plus, Clock, ArrowLeftRight, Layers, Lock, Tag } from "lucide-react";
 import { SERVICE_CATEGORIES } from "@/lib/services";
 import {
   DEFAULT_LEAD_SOURCES,
@@ -28,7 +28,10 @@ import {
 } from "@/lib/lead-sources";
 import {
   getAllowedShiftOptions,
+  getDefaultShiftOption,
   getShiftRoutingHint,
+  isDeveloperUser,
+  isManagerOrOwner,
 } from "@/lib/shift-handoff";
 
 export default async function LeadsPage({
@@ -215,48 +218,83 @@ export default async function LeadsPage({
             </div>
           </div>
 
-          {allLeads.length > 0 && (
-            <form
-              action={addLeadActivityAction}
-              className="grid grid-cols-1 md:grid-cols-12 gap-2.5 bg-slate-50 border border-slate-200 rounded-lg p-3"
-            >
-              <input type="hidden" name="type" value="FOLLOW_UP" />
-              <select
-                name="leadId"
-                required
-                className="md:col-span-3 px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+          {(() => {
+            const transferableLeads = isManagerOrOwner(user)
+              ? allLeads
+              : allLeads.filter(
+                  (l) =>
+                    l.leadOwnerId === user.id ||
+                    l.assistedById === user.id ||
+                    l.convertedById === user.id
+                );
+            const defaultShift = getDefaultShiftOption(user);
+            if (transferableLeads.length === 0) {
+              return (
+                <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-500">
+                  No leads assigned to you are available to transfer right now.
+                </div>
+              );
+            }
+            return (
+              <form
+                action={addLeadActivityAction}
+                className="grid grid-cols-1 md:grid-cols-12 gap-2.5 bg-slate-50 border border-slate-200 rounded-lg p-3"
               >
-                {allLeads.map((l) => (
-                  <option key={l.id} value={l.id}>
-                    {l.id} — {l.customerName}
-                  </option>
-                ))}
-              </select>
-              <select
-                name="shiftLabel"
-                required
-                className="md:col-span-3 px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
-              >
-                {allowedShiftOptions.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-              <input
-                name="summary"
-                required
-                placeholder="Share update for target shift / manager (e.g. client asked for callback at 5pm)..."
-                className="md:col-span-4 px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
-              />
-              <button
-                type="submit"
-                className="md:col-span-2 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold rounded-lg cursor-pointer"
-              >
-                Post Handoff
-              </button>
-            </form>
-          )}
+                <input type="hidden" name="type" value="FOLLOW_UP" />
+                <select
+                  name="leadId"
+                  required
+                  className="md:col-span-3 px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                >
+                  {transferableLeads.map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {l.id} — {l.customerName}
+                    </option>
+                  ))}
+                </select>
+                {isDeveloperUser(user) ? (
+                  <select
+                    name="shiftLabel"
+                    required
+                    className="md:col-span-3 px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                  >
+                    {allowedShiftOptions.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <>
+                    <input
+                      type="hidden"
+                      name="shiftLabel"
+                      value={defaultShift.value}
+                    />
+                    <div
+                      title="Automatically set from your logged-in account"
+                      className="md:col-span-3 px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg bg-slate-100 text-slate-700 font-medium flex items-center justify-between gap-1.5 select-none"
+                    >
+                      <span className="truncate">{defaultShift.label}</span>
+                      <Lock className="w-3 h-3 text-slate-400 shrink-0" />
+                    </div>
+                  </>
+                )}
+                <input
+                  name="summary"
+                  required
+                  placeholder="Share update for target shift / manager (e.g. client asked for callback at 5pm)..."
+                  className="md:col-span-4 px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                />
+                <button
+                  type="submit"
+                  className="md:col-span-2 px-3 py-1.5 bg-[#0a6c7a] hover:bg-[#085864] text-white text-xs font-semibold rounded-lg cursor-pointer"
+                >
+                  Post Handoff
+                </button>
+              </form>
+            );
+          })()}
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
             {recentActivities.slice(0, 6).map((act) => {

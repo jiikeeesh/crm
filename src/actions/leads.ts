@@ -25,6 +25,7 @@ import {
   getAllowedShiftOptions,
   getDefaultShiftOption,
   isDeveloperUser,
+  isManagerOrOwner,
   resolveUserShift,
 } from "@/lib/shift-handoff";
 
@@ -285,6 +286,23 @@ export async function addLeadActivityAction(formData: FormData) {
     throw new Error("Activity summary is required.");
   }
 
+  const existing = (await db.select().from(leads).where(eq(leads.id, leadId)).limit(1))[0];
+  if (!existing) {
+    throw new Error("Lead not found.");
+  }
+
+  // Sales Reps can only transfer/handoff leads they own or are assigned/assisting on
+  if (
+    !isManagerOrOwner(actor) &&
+    existing.leadOwnerId !== actor.id &&
+    existing.assistedById !== actor.id &&
+    existing.convertedById !== actor.id
+  ) {
+    throw new Error(
+      "You can only transfer or log handoffs for leads assigned to you."
+    );
+  }
+
   // Enforce shift handoff lock:
   // - Only DEVELOPER can choose a custom shift handoff target.
   // - Everyone else (Admin, Manager, Sales) is automatically locked to their login's default.
@@ -313,20 +331,17 @@ export async function addLeadActivityAction(formData: FormData) {
   });
 
   // Update lead's follow-up timestamp and record assistedBy if another rep touched it
-  const existing = (await db.select().from(leads).where(eq(leads.id, leadId)).limit(1))[0];
-  if (existing) {
-    await db
-      .update(leads)
-      .set({
-        nextFollowUpAt: nextFollowUpIso ?? existing.nextFollowUpAt,
-        assistedById:
-          existing.leadOwnerId !== actor.id && !existing.assistedById
-            ? actor.id
-            : existing.assistedById,
-        updatedAt: now,
-      })
-      .where(eq(leads.id, leadId));
-  }
+  await db
+    .update(leads)
+    .set({
+      nextFollowUpAt: nextFollowUpIso ?? existing.nextFollowUpAt,
+      assistedById:
+        existing.leadOwnerId !== actor.id && !existing.assistedById
+          ? actor.id
+          : existing.assistedById,
+      updatedAt: now,
+    })
+    .where(eq(leads.id, leadId));
 
   // Notify target recipients in-app
   const leadLabel = existing ? `${leadId} (${existing.customerName})` : leadId;
