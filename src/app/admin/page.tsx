@@ -163,7 +163,7 @@ export default async function AdminPage({
     messagingWebhookUrl: "",
     notifyCustomerBooking: true,
     notifyCleanerDispatch: true,
-    paymentProvider: "STRIPE",
+    paymentProvider: "SQUARE",
     paymentProviderApproved: true,
     paymentLinkBaseUrl: "",
     payIdIdentifier: "",
@@ -1111,7 +1111,7 @@ export default async function AdminPage({
                       Payment Provider &amp; Payment Links
                     </h2>
                     <p className="text-xs text-slate-500 mt-0.5">
-                      Enables generating 30-minute Stripe QR codes &amp; payment
+                      Enables generating 30-minute Square QR codes &amp; payment
                       links on Leads, Jobs, and Cleaner Portal with automatic
                       verification.
                     </p>
@@ -1120,7 +1120,9 @@ export default async function AdminPage({
                     <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
                       <Check className="w-3.5 h-3.5" />
                       Integration Done
-                      {stripeHealth?.mode === "TEST" ? " (Test Mode)" : ""}
+                      {stripeHealth?.mode === "TEST"
+                        ? " (Sandbox)"
+                        : " (Production)"}
                     </span>
                   ) : integrationCfg.paymentProvider === "NONE" ? (
                     <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-200">
@@ -1143,24 +1145,24 @@ export default async function AdminPage({
                       defaultValue={
                         integrationCfg.paymentProvider === "NONE"
                           ? "NONE"
-                          : "STRIPE"
+                          : "SQUARE"
                       }
                       className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white"
                     >
-                      <option value="STRIPE">Stripe (Official Payment Method)</option>
+                      <option value="SQUARE">Square (Official Payment Method)</option>
                       <option value="NONE">Disabled</option>
                     </select>
                   </div>
 
                   <div>
                     <label className="block text-xs font-medium text-slate-600 mb-1">
-                      Stripe Payment Link Base URL (optional fallback)
+                      Square Payment Link Base URL (optional fallback)
                     </label>
                     <input
                       name="paymentLinkBaseUrl"
                       type="url"
                       defaultValue={integrationCfg.paymentLinkBaseUrl || ""}
-                      placeholder="https://buy.stripe.com/..."
+                      placeholder="https://square.link/u/..."
                       className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl"
                     />
                   </div>
@@ -1171,15 +1173,15 @@ export default async function AdminPage({
                       name="paymentProviderApproved"
                       defaultChecked={integrationCfg.paymentProviderApproved}
                     />
-                    Stripe Approved (enable Stripe payment links on Leads &amp; Jobs)
+                    Square Approved (enable Square payment links on Leads &amp; Jobs)
                   </label>
 
                   <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-600 space-y-1">
                     <div className="font-semibold text-slate-800">
-                      Stripe &amp; Webhook Status
+                      Square &amp; Webhook Status
                     </div>
                     <div>
-                      Stripe Live Connection:{" "}
+                      Square Live Connection:{" "}
                       <strong
                         className={
                           stripeHealth?.ok
@@ -1193,19 +1195,20 @@ export default async function AdminPage({
                       </strong>
                     </div>
                     <div>
-                      Publishable Key:{" "}
+                      Application ID &amp; Location:{" "}
                       <strong>
-                        {stripeHealth?.hasPublishableKey
-                          ? "Connected"
-                          : "Not set (add NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY)"}
+                        {stripeHealth?.hasPublishableKey &&
+                        process.env.SQUARE_LOCATION_ID
+                          ? `Connected (${process.env.SQUARE_LOCATION_ID})`
+                          : "Not set (add SQUARE_APPLICATION_ID & SQUARE_LOCATION_ID)"}
                       </strong>
                     </div>
                     <div>
-                      Stripe Webhook Secret:{" "}
+                      Square Webhook Signature:{" "}
                       <strong>
-                        {process.env.STRIPE_WEBHOOK_SECRET
-                          ? "Connected (HMAC signature verified)"
-                          : "Optional (live 5-sec Stripe polling active)"}
+                        {process.env.SQUARE_WEBHOOK_SIGNATURE_KEY
+                          ? "Connected (HMAC-SHA256 verified)"
+                          : "Optional (live 5-sec Square polling active)"}
                       </strong>
                     </div>
                     <div>

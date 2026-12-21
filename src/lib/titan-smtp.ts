@@ -1,6 +1,6 @@
 import tls from "node:tls";
 
-export type TitanSenderProfile = "SALES" | "NOREPLY";
+export type TitanSenderProfile = "SALES" | "INFO" | "NOREPLY";
 
 export interface TitanEmailAttachment {
   filename: string;
@@ -30,6 +30,12 @@ export function isTitanSmtpConfigured(
       (process.env.HOSTINGER_MAIL_API_KEY &&
         process.env.HOSTINGER_MAILBOX_ID) ||
         (process.env.TITAN_NOREPLY_USER && process.env.TITAN_NOREPLY_PASS) ||
+        (process.env.TITAN_SMTP_USER && process.env.TITAN_SMTP_PASS)
+    );
+  }
+  if (profile === "INFO") {
+    return Boolean(
+      (process.env.TITAN_INFO_USER && process.env.TITAN_INFO_PASS) ||
         (process.env.TITAN_SMTP_USER && process.env.TITAN_SMTP_PASS)
     );
   }
@@ -238,28 +244,42 @@ export async function sendTitanEmail(
   const useNoReply =
     input.senderProfile === "NOREPLY" &&
     Boolean(process.env.TITAN_NOREPLY_USER && process.env.TITAN_NOREPLY_PASS);
+  const useInfo =
+    input.senderProfile === "INFO" &&
+    Boolean(process.env.TITAN_INFO_USER && process.env.TITAN_INFO_PASS);
+
   const host = (
     useNoReply
       ? process.env.TITAN_NOREPLY_HOST || "smtp.hostinger.com"
-      : process.env.TITAN_SMTP_HOST || "smtp.titan.email"
+      : useInfo
+        ? process.env.TITAN_INFO_HOST || "smtp.titan.email"
+        : process.env.TITAN_SMTP_HOST || "smtp.titan.email"
   ).trim();
   const port = Number(
     useNoReply
       ? process.env.TITAN_NOREPLY_PORT || 465
-      : process.env.TITAN_SMTP_PORT || 465
+      : useInfo
+        ? process.env.TITAN_INFO_PORT || 465
+        : process.env.TITAN_SMTP_PORT || 465
   );
   const user = (
     useNoReply
       ? process.env.TITAN_NOREPLY_USER || ""
-      : process.env.TITAN_SMTP_USER || ""
+      : useInfo
+        ? process.env.TITAN_INFO_USER || ""
+        : process.env.TITAN_SMTP_USER || ""
   ).trim();
   const pass = useNoReply
     ? process.env.TITAN_NOREPLY_PASS || ""
-    : process.env.TITAN_SMTP_PASS || "";
+    : useInfo
+      ? process.env.TITAN_INFO_PASS || ""
+      : process.env.TITAN_SMTP_PASS || "";
   const fromName = (
     useNoReply
       ? process.env.TITAN_NOREPLY_FROM_NAME || "Squeaky Kleaners CRM"
-      : process.env.TITAN_FROM_NAME || "Squeaky Kleaners"
+      : useInfo
+        ? process.env.TITAN_INFO_FROM_NAME || "Squeaky Kleaners"
+        : process.env.TITAN_FROM_NAME || "Squeaky Kleaners"
   ).trim();
 
   if (!user || !pass) {
@@ -859,10 +879,10 @@ export function buildPaymentRequestEmail(params: {
     `Link Validity: Expires in 30 minutes`,
     ``,
     isClickableUrl
-      ? `Pay Online Here (Stripe): ${params.paymentUrlOrDetails}`
+      ? `Pay Online Here (Square): ${params.paymentUrlOrDetails}`
       : `Payment Details: ${params.paymentUrlOrDetails}`,
     ``,
-    `Once paid, our system automatically verifies your Stripe payment and confirms your booking right away.`,
+    `Once paid, our system automatically verifies your Square payment and confirms your booking right away.`,
     ``,
     `Warm regards,`,
     `Squeaky Kleaners Team`,
@@ -880,7 +900,7 @@ export function buildPaymentRequestEmail(params: {
 
   const paymentBlockHtml = isClickableUrl
     ? `
-    <!-- Primary Stripe CTA Button -->
+    <!-- Primary Square CTA Button -->
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:22px 0 8px;">
       <tr>
         <td align="center">
@@ -888,7 +908,7 @@ export function buildPaymentRequestEmail(params: {
             <tr>
               <td align="center" bgcolor="#0a6c7a" style="border-radius:12px;background-color:#0a6c7a;">
                 <a href="${escapeHtml(params.paymentUrlOrDetails)}" target="_blank" rel="noopener noreferrer" style="display:block;padding:15px 24px;font-size:15px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:12px;letter-spacing:0.01em;">
-                  Pay ${escapeHtml(amountFormatted)} Securely with Stripe &rarr;
+                  Pay ${escapeHtml(amountFormatted)} Securely with Square &rarr;
                 </a>
               </td>
             </tr>
@@ -897,7 +917,7 @@ export function buildPaymentRequestEmail(params: {
       </tr>
       <tr>
         <td align="center" style="padding-top:8px;font-size:11.5px;color:#64748b;">
-          Visa &bull; Mastercard &bull; Apple Pay &bull; Google Pay &bull; Encrypted by Stripe
+          Visa &bull; Mastercard &bull; Apple Pay &bull; Google Pay &bull; Encrypted by Square
         </td>
       </tr>
     </table>
@@ -912,7 +932,7 @@ export function buildPaymentRequestEmail(params: {
                 <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#0a6c7a;margin-bottom:10px;">
                   Or Scan to Pay on Your Phone
                 </div>
-                <img src="${qrImgUrl}" alt="Scan QR code to pay with Stripe" width="164" height="164" style="display:block;width:164px;height:164px;border:0;border-radius:8px;" />
+                <img src="${qrImgUrl}" alt="Scan QR code to pay with Square" width="164" height="164" style="display:block;width:164px;height:164px;border:0;border-radius:8px;" />
               </td>
             </tr>
             <tr>
@@ -929,7 +949,7 @@ export function buildPaymentRequestEmail(params: {
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:16px 0 14px;">
       <tr>
         <td style="background:#fffbeb;border:1px solid #fde68a;border-left:4px solid #f5b841;border-radius:10px;padding:12px 14px;font-size:12px;line-height:1.55;color:#78350f;">
-          <strong style="color:#92400e;">Expires in 30 minutes:</strong> For your security, this Stripe link &amp; QR code are valid for 30 minutes. Once paid, your booking is confirmed automatically &mdash; no receipt screenshot needed.
+          <strong style="color:#92400e;">Expires in 30 minutes:</strong> For your security, this Square link &amp; QR code are valid for 30 minutes. Once paid, your booking is confirmed automatically &mdash; no receipt screenshot needed.
         </td>
       </tr>
     </table>
@@ -937,7 +957,7 @@ export function buildPaymentRequestEmail(params: {
     <!-- Clean Single-Line Fallback Link -->
     <p style="margin:0;font-size:12px;line-height:1.5;color:#64748b;text-align:center;">
       Button not working?
-      <a href="${escapeHtml(params.paymentUrlOrDetails)}" target="_blank" rel="noopener noreferrer" style="color:#0a6c7a;font-weight:700;text-decoration:underline;">Open Secure Stripe Checkout</a>
+      <a href="${escapeHtml(params.paymentUrlOrDetails)}" target="_blank" rel="noopener noreferrer" style="color:#0a6c7a;font-weight:700;text-decoration:underline;">Open Secure Square Checkout</a>
     </p>`
     : `<div style="background:#e9f6f8;border:1px solid #9ed6e0;border-radius:12px;padding:14px 16px;margin:18px 0;font-size:13px;color:#07222b;">
         <div style="font-weight:700;margin-bottom:4px;">Payment Instructions (${escapeHtml(params.provider)})</div>
@@ -1193,7 +1213,7 @@ export function buildStripeInvoiceEmail(params: {
       : `Please find your Squeaky Kleaners invoice below${params.hasPdfAttachment ? " (PDF attached)" : ""}.`,
     ``,
     `Invoice Number: ${params.invoiceNumber}`,
-    `Stripe Reference: ${params.invoiceId}`,
+    `Square Reference: ${params.invoiceId}`,
     ...(params.jobId ? [`Job Reference: ${params.jobId}`] : []),
     ...(params.description ? [`Details: ${params.description}`] : []),
     `Status: ${params.status}`,
@@ -1228,8 +1248,8 @@ export function buildStripeInvoiceEmail(params: {
     <p style="margin:0 0 18px;font-size:14px;line-height:1.6;color:#334155;">
       ${
         isPaid
-          ? `Thank you for your payment! Your official <strong>Squeaky Kleaners</strong> Stripe Tax Invoice is ready below${params.hasPdfAttachment ? " and attached as a PDF" : ""}.`
-          : `Please find your <strong>Squeaky Kleaners</strong> invoice details below${params.hasPdfAttachment ? " (official PDF attached)" : ""}. You can view and pay securely online via Stripe.`
+          ? `Thank you for your payment! Your official <strong>Squeaky Kleaners</strong> Square Tax Invoice is ready below${params.hasPdfAttachment ? " and attached as a PDF" : ""}.`
+          : `Please find your <strong>Squeaky Kleaners</strong> invoice details below${params.hasPdfAttachment ? " (official PDF attached)" : ""}. You can view and pay securely online via Square.`
       }
     </p>
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f3f8f8;border:1px solid #cde0e3;border-radius:12px;padding:14px 16px;margin-bottom:20px;font-size:13px;">
@@ -1265,7 +1285,7 @@ export function buildStripeInvoiceEmail(params: {
     subject,
     text: textLines.join("\n"),
     html: wrapBrandedHtml(
-      isPaid ? "Tax Invoice (Paid)" : "Stripe Invoice",
+      isPaid ? "Tax Invoice (Paid)" : "Square Invoice",
       "Billing & Invoices",
       bodyHtml
     ),
@@ -1296,7 +1316,10 @@ export function buildLeadQuoteInvoiceEmail(params: {
     ...(params.preferredDate ? [`Preferred Date: ${params.preferredDate}`] : []),
     `Total Quoted Amount: ${formattedTotal}`,
     ``,
-    `If you are okay with this quote, please click the link below for further progress — our team will be notified immediately so we can send your booking deposit link and lock in your slot:`,
+    `ADVANCE BOOKING DEPOSIT CLAUSE:`,
+    `To confirm your booking, an advance deposit of A$100.00 + 10% GST (A$10.00) = A$110.00 AUD is required (deducted from your final balance).`,
+    ``,
+    `If you are okay with this quote, please click the link below to proceed — our team will be notified and our system will automatically send your secure 30-minute Square advance payment link & QR code right away:`,
     params.approvalUrl,
     ``,
     `Questions or want to adjust anything? Simply reply to this email or call 02 9070 3139.`,
@@ -1310,15 +1333,22 @@ export function buildLeadQuoteInvoiceEmail(params: {
     <p style="margin:0 0 18px;font-size:14px;line-height:1.6;color:#334155;">
       Thank you for enquiring with <strong>Squeaky Kleaners</strong>! Please review your cleaning quote below (<strong>official Quote PDF attached</strong>):
     </p>
-    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f3f8f8;border:1px solid #cde0e3;border-radius:12px;padding:14px 16px;margin-bottom:20px;font-size:13px;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f3f8f8;border:1px solid #cde0e3;border-radius:12px;padding:14px 16px;margin-bottom:16px;font-size:13px;">
       <tr><td style="padding:6px 0;color:#475569;">Quote Reference</td><td style="padding:6px 0;font-family:monospace;font-weight:700;text-align:right;color:#07222b;">${escapeHtml(params.leadId)}</td></tr>
       <tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;">Service</td><td style="padding:6px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(params.serviceType)}</td></tr>
       <tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;">Address</td><td style="padding:6px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(params.serviceAddress)}</td></tr>
       ${params.preferredDate ? `<tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;">Preferred Date</td><td style="padding:6px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(params.preferredDate)}</td></tr>` : ""}
       <tr><td style="padding:8px 0 4px;color:#07222b;font-weight:700;border-top:1px solid #cde0e3;">Total Amount</td><td style="padding:8px 0 4px;font-size:18px;font-weight:800;text-align:right;color:#0a6c7a;border-top:1px solid #cde0e3;">${escapeHtml(formattedTotal)}</td></tr>
     </table>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 18px;">
+      <tr>
+        <td style="background:#fffbeb;border:1px solid #fde68a;border-left:4px solid #f5b841;border-radius:10px;padding:12px 14px;font-size:12.5px;line-height:1.55;color:#78350f;">
+          <strong style="color:#92400e;">Advance Booking Deposit Clause:</strong> To confirm your booking, an advance deposit of <strong>A$100.00 + 10% GST (A$10.00) = A$110.00 AUD</strong> is required (deducted from your final balance). Clicking the button below will automatically email you your secure 30-minute Square payment link &amp; QR code right away.
+        </td>
+      </tr>
+    </table>
     <p style="margin:0 0 18px;font-size:14px;line-height:1.6;color:#334155;">
-      <strong>If you are okay with this quote</strong>, please click the button below for further progress &mdash; our team will be notified right away to confirm your booking.
+      <strong>If you are okay with this quote</strong>, please click the button below to proceed &mdash; you will immediately receive your <strong>A$110.00 ($100 + 10% GST)</strong> Square advance payment link &amp; QR code to lock in your booking.
     </p>
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-bottom:14px;">
       <tr><td align="center">

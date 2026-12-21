@@ -26,9 +26,9 @@ export async function updateIntegrationsAction(formData: FormData) {
   const notifyCleanerDispatch = formData.get("notifyCleanerDispatch") === "on";
 
   const paymentProviderRaw = String(
-    formData.get("paymentProvider") || "STRIPE"
+    formData.get("paymentProvider") || "SQUARE"
   ).trim();
-  const paymentProvider = paymentProviderRaw === "NONE" ? "NONE" : "STRIPE";
+  const paymentProvider = paymentProviderRaw === "NONE" ? "NONE" : "SQUARE";
   const paymentProviderApproved =
     formData.get("paymentProviderApproved") === "on";
   const paymentLinkBaseUrl =

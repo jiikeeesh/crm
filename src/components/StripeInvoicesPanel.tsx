@@ -80,13 +80,13 @@ export function StripeInvoicesPanel({
     try {
       const { ok, data } = await fetchInvoicesData();
       if (!ok) {
-        setError(data.error || "Could not load invoices from Stripe.");
+        setError(data.error || "Could not load invoices from Square.");
         setInvoices([]);
       } else {
         setInvoices(data.invoices || []);
       }
     } catch {
-      setError("Network error while loading Stripe invoices.");
+      setError("Network error while loading Square invoices.");
     } finally {
       setLoading(false);
     }
@@ -98,7 +98,7 @@ export function StripeInvoicesPanel({
       .then(({ ok, data }) => {
         if (!active) return;
         if (!ok) {
-          setError(data.error || "Could not load invoices from Stripe.");
+          setError(data.error || "Could not load invoices from Square.");
           setInvoices([]);
         } else {
           setError(null);
@@ -107,7 +107,7 @@ export function StripeInvoicesPanel({
       })
       .catch(() => {
         if (active) {
-          setError("Network error while loading Stripe invoices.");
+          setError("Network error while loading Square invoices.");
         }
       })
       .finally(() => {
@@ -136,7 +136,7 @@ export function StripeInvoicesPanel({
         error?: string;
       };
       if (!res.ok || !data.ok || !data.invoices?.length) {
-        setError(data.error || "Invoice not found in Stripe.");
+        setError(data.error || "Invoice not found in Square.");
         return;
       }
       const imported = data.invoices[0];
@@ -146,11 +146,11 @@ export function StripeInvoicesPanel({
       ]);
       setImportId("");
       setSuccessMsg(
-        `Imported Stripe invoice ${imported.number || imported.id} (A$${imported.total.toFixed(2)} ${imported.currency}).`
+        `Imported Square invoice ${imported.number || imported.id} (A$${imported.total.toFixed(2)} ${imported.currency}).`
       );
       openSendPanel(imported);
     } catch {
-      setError("Network error while importing Stripe invoice.");
+      setError("Network error while importing Square invoice.");
     } finally {
       setImporting(false);
     }
@@ -162,8 +162,8 @@ export function StripeInvoicesPanel({
     setRecipientPhone(defaultCustomerPhone || "");
     setCustomMessage(
       inv.status === "PAID"
-        ? "Thank you for choosing Squeaky Kleaners! Please find your paid Stripe tax invoice attached as a PDF for your records."
-        : "Please find your Squeaky Kleaners invoice attached as a PDF. Let us know if you have any questions!"
+        ? "Thank you for choosing Squeaky Kleaners! Please find your paid Square invoice attached as a PDF for your records."
+        : "Please find your Squeaky Kleaners Square invoice attached as a PDF. Let us know if you have any questions!"
     );
     setChEmail(true);
     setChWhatsapp(false);
@@ -179,7 +179,7 @@ export function StripeInvoicesPanel({
     if (chEmail) sendChannels.push("EMAIL");
     if (chWhatsapp) sendChannels.push("WHATSAPP");
     if (chSms) sendChannels.push("SMS");
-    if (chStripe) sendChannels.push("STRIPE");
+    if (chStripe) sendChannels.push("SQUARE");
 
     if (sendChannels.length === 0) {
       setError("Tick at least one channel to send this invoice.");
@@ -212,7 +212,7 @@ export function StripeInvoicesPanel({
         invoice?: StripeInvoiceSummary;
       };
       if (!res.ok || !data.ok) {
-        setError(data.error || "Failed to send Stripe invoice.");
+        setError(data.error || "Failed to send Square invoice.");
         return;
       }
       if (data.invoice) {
@@ -225,7 +225,7 @@ export function StripeInvoicesPanel({
       );
       setSendingFor(null);
     } catch {
-      setError("Network error while sending Stripe invoice.");
+      setError("Network error while sending Square invoice.");
     } finally {
       setSending(false);
     }
@@ -237,12 +237,12 @@ export function StripeInvoicesPanel({
         <div>
           <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
             <FileText className="w-4 h-4 text-[#0a6c7a]" />
-            Stripe Invoices (Import &amp; Send to Clients)
+            Square Invoices (Import &amp; Send to Clients)
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
             {compact
-              ? "Auto-matches Stripe invoices for this client or import any Stripe invoice ID (in_...) to email from sales@squeakykleaners.com.au."
-              : "Live invoices imported from Stripe. Download official PDFs or email directly to clients from sales@squeakykleaners.com.au."}
+              ? "Auto-matches Square invoices for this client or import any Square invoice ID (inv:0-...) to email from sales@squeakykleaners.com.au."
+              : "Live invoices imported from Square. View hosted Square pay links or email with PDF attached from sales@squeakykleaners.com.au."}
           </p>
         </div>
 
@@ -269,12 +269,12 @@ export function StripeInvoicesPanel({
             <RefreshCw
               className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`}
             />
-            Sync Stripe
+            Sync Square
           </button>
         </div>
       </div>
 
-      {/* Import by Stripe Invoice ID */}
+      {/* Import by Square Invoice ID */}
       <form
         onSubmit={handleImportById}
         className="px-5 py-3 bg-[#f3f8f8] border-b border-slate-200 flex flex-col sm:flex-row gap-2"
@@ -284,7 +284,7 @@ export function StripeInvoicesPanel({
           <input
             value={importId}
             onChange={(e) => setImportId(e.target.value)}
-            placeholder="Paste Stripe Invoice ID to import (e.g. in_1Abc2Def3Ghi...)"
+            placeholder="Paste Square Invoice ID to import (e.g. inv:0-Ch...)"
             className="w-full pl-8 pr-3 py-1.5 text-xs border border-slate-300 rounded-lg bg-white font-mono"
           />
         </div>
@@ -316,13 +316,13 @@ export function StripeInvoicesPanel({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <div className="text-xs font-bold text-slate-900">
-                Send Stripe Invoice {sendingFor.number || sendingFor.id} (A$
+                Send Square Invoice {sendingFor.number || sendingFor.id} (A$
                 {sendingFor.total.toFixed(2)} {sendingFor.currency})
               </div>
               <div className="text-[11px] text-slate-600">
                 Customer emails are sent from{" "}
-                <strong>sales@squeakykleaners.com.au</strong> with the official
-                Stripe view/pay link &amp; PDF.
+                <strong>sales@squeakykleaners.com.au</strong> with the Square
+                view/pay link &amp; PDF attached.
               </div>
             </div>
             <button
@@ -366,18 +366,16 @@ export function StripeInvoicesPanel({
               <label className="block text-[11px] font-semibold text-slate-700">
                 Written Message to Client
               </label>
-              {sendingFor.invoicePdf && (
-                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">
-                  <CheckCircle2 className="w-3 h-3" />
-                  Stripe PDF Attached Automatically
-                </span>
-              )}
+              <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">
+                <CheckCircle2 className="w-3 h-3" />
+                PDF Attached Automatically
+              </span>
             </div>
             <textarea
               rows={3}
               value={customMessage}
               onChange={(e) => setCustomMessage(e.target.value)}
-              placeholder="Write a personal note to include with the attached Stripe invoice PDF..."
+              placeholder="Write a personal note to include with the attached Square invoice PDF..."
               className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
             />
           </div>
@@ -411,8 +409,7 @@ export function StripeInvoicesPanel({
               />
               Carrier SMS
             </label>
-            {(sendingFor.status === "OPEN" ||
-              sendingFor.status === "DRAFT") && (
+            {sendingFor.status === "DRAFT" && (
               <label className="inline-flex items-center gap-1.5 cursor-pointer">
                 <input
                   type="checkbox"
@@ -420,7 +417,7 @@ export function StripeInvoicesPanel({
                   onChange={(e) => setChStripe(e.target.checked)}
                   className="rounded border-slate-300"
                 />
-                Also trigger Stripe Invoice Email
+                Also publish Draft on Square
               </label>
             )}
           </div>
@@ -458,7 +455,7 @@ export function StripeInvoicesPanel({
                   colSpan={5}
                   className="px-4 py-6 text-center text-slate-400"
                 >
-                  Loading invoices from Stripe...
+                  Loading invoices from Square...
                 </td>
               </tr>
             ) : invoices.length === 0 ? (
@@ -467,9 +464,9 @@ export function StripeInvoicesPanel({
                   colSpan={5}
                   className="px-4 py-6 text-center text-slate-400"
                 >
-                  No Stripe invoices found yet. New Stripe Checkout payments
-                  automatically generate invoices, or paste any Stripe Invoice
-                  ID (<code>in_...</code>) above to import.
+                  No Square invoices found yet. Invoices created in your Square
+                  Dashboard will appear here, or paste any Square Invoice ID (
+                  <code>inv:0-...</code>) above to import.
                 </td>
               </tr>
             ) : (

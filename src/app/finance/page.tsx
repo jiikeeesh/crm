@@ -215,7 +215,7 @@ export default async function FinancePage() {
                     Record New Payment
                   </h2>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    Log a verified Stripe or cash payment directly into the
+                    Log a verified Square or cash payment directly into the
                     locked payment ledger.
                   </p>
                 </div>
@@ -263,7 +263,7 @@ export default async function FinancePage() {
                       name="method"
                       className="w-full h-10 px-3 text-sm border border-slate-300 rounded-xl bg-white text-slate-900"
                     >
-                      <option value="ONLINE">Stripe (Online / Card)</option>
+                      <option value="ONLINE">Square (Online / Card)</option>
                       <option value="CASH_TO_COMPANY">
                         Cash Paid to Company
                       </option>
@@ -292,7 +292,7 @@ export default async function FinancePage() {
                     </label>
                     <input
                       name="reference"
-                      placeholder="STRIPE-ID / RECEIPT #"
+                      placeholder="SQUARE-ID / RECEIPT #"
                       className="w-full h-10 px-3 text-sm border border-slate-300 rounded-xl bg-white text-slate-900"
                     />
                   </div>

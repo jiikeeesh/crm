@@ -45,7 +45,7 @@ export async function GET(request: Request) {
         error:
           err instanceof Error
             ? err.message
-            : "Could not load invoices from Stripe.",
+            : "Could not load invoices from Square.",
       },
       { status: 400 }
     );

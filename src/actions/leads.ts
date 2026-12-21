@@ -15,12 +15,7 @@ import {
   buildPaymentReceivedEmail,
 } from "@/lib/titan-smtp";
 import { generateLeadQuoteInvoicePdf } from "@/lib/quote-pdf";
-import {
-  createStripeQuote,
-  downloadStripeQuotePdf,
-  ensureStripeQuoteFinalized,
-  type StripeQuoteSummary,
-} from "@/lib/stripe-invoices";
+import { fetchStripeInvoiceById } from "@/lib/stripe-invoices";
 import {
   getAllowedShiftOptions,
   getDefaultShiftOption,
@@ -730,7 +725,7 @@ export async function sendLeadQuoteInvoiceAction(formData: FormData) {
   const db = await getDb();
 
   const leadId = String(formData.get("leadId") || "").trim();
-  const stripeQuoteId = String(
+  const squareRefId = String(
     formData.get("stripeQuoteId") || formData.get("stripeInvoiceId") || ""
   ).trim();
   const customTotalRaw = formData.get("quotedAmount");
@@ -751,33 +746,16 @@ export async function sendLeadQuoteInvoiceAction(formData: FormData) {
       ? Number(customTotalRaw)
       : existing.quotedAmount;
 
-  let stripeQuote: StripeQuoteSummary | null = null;
-  if (stripeQuoteId) {
-    stripeQuote = await ensureStripeQuoteFinalized(stripeQuoteId);
-    if (
-      stripeQuote.amountTotal > 0 &&
-      (!Number.isFinite(parsedTotal) || parsedTotal <= 0)
-    ) {
-      parsedTotal = stripeQuote.amountTotal;
-    }
-  } else if (
-    process.env.STRIPE_SECRET_KEY &&
-    Number.isFinite(parsedTotal) &&
-    parsedTotal >= 0.5
-  ) {
+  let squareInvoiceNum: string | null = null;
+  if (squareRefId) {
     try {
-      stripeQuote = await createStripeQuote({
-        customerName: existing.customerName,
-        customerEmail: email,
-        customerPhone: existing.phone,
-        leadId: existing.id,
-        serviceType: existing.serviceType,
-        serviceAddress: existing.address,
-        totalAmount: parsedTotal,
-      });
+      const sqInv = await fetchStripeInvoiceById(squareRefId);
+      squareInvoiceNum = sqInv.number || sqInv.id;
+      if (sqInv.total > 0 && (!Number.isFinite(parsedTotal) || parsedTotal <= 0)) {
+        parsedTotal = sqInv.total;
+      }
     } catch {
-      // Fall back cleanly to local Quote PDF if Stripe Quote creation fails
-      stripeQuote = null;
+      // Allow sending the Squeaky Kleaners Quote PDF even if an optional reference wasn't found
     }
   }
 
@@ -817,41 +795,20 @@ export async function sendLeadQuoteInvoiceAction(formData: FormData) {
     approvalUrl,
   });
 
-  // Download the official Stripe Quote PDF (or fall back to local Quote PDF if unavailable)
-  let pdfBase64: string | null = null;
-  let pdfFilename = `Squeaky-Kleaners-Quote-${existing.id}.pdf`;
-
-  if (stripeQuote?.id) {
-    try {
-      const bytes = await downloadStripeQuotePdf(stripeQuote.id);
-      if (bytes && bytes.byteLength > 0) {
-        pdfBase64 = Buffer.from(bytes).toString("base64");
-        const safeNum = (stripeQuote.number || stripeQuote.id).replace(
-          /[^a-zA-Z0-9_-]/g,
-          ""
-        );
-        pdfFilename = `Squeaky-Kleaners-Quote-${safeNum}.pdf`;
-      }
-    } catch {
-      // Fall through to local Quote PDF fallback
-    }
-  }
-
-  if (!pdfBase64) {
-    const fallbackBytes = await generateLeadQuoteInvoicePdf({
-      leadId: existing.id,
-      customerName: existing.customerName,
-      customerEmail: email,
-      customerPhone: existing.phone,
-      serviceType: existing.serviceType,
-      serviceAddress: existing.address,
-      preferredDate: existing.preferredDate,
-      totalAmount: parsedTotal,
-      issuedAt: now,
-      approvalUrl,
-    });
-    pdfBase64 = Buffer.from(fallbackBytes).toString("base64");
-  }
+  const pdfBytes = await generateLeadQuoteInvoicePdf({
+    leadId: existing.id,
+    customerName: existing.customerName,
+    customerEmail: email,
+    customerPhone: existing.phone,
+    serviceType: existing.serviceType,
+    serviceAddress: existing.address,
+    preferredDate: existing.preferredDate,
+    totalAmount: parsedTotal,
+    issuedAt: now,
+    approvalUrl,
+  });
+  const pdfBase64 = Buffer.from(pdfBytes).toString("base64");
+  const pdfFilename = `Squeaky-Kleaners-Quote-${existing.id}.pdf`;
 
   await sendNotification(db, {
     channel: "EMAIL",
@@ -878,7 +835,7 @@ export async function sendLeadQuoteInvoiceAction(formData: FormData) {
     leadId,
     authorId: actor.id,
     type: "EMAIL",
-    summary: `Sent Total Quote (A$${parsedTotal.toFixed(2)}${stripeQuote ? ` • Stripe Quote ${stripeQuote.number || stripeQuote.id}` : ""}) with PDF attached to ${email} to unlock Advance Deposit Gate.`,
+    summary: `Sent Total Quote (A$${parsedTotal.toFixed(2)}${squareInvoiceNum ? ` • Square Ref ${squareInvoiceNum}` : ""}) with PDF attached to ${email} to unlock Advance Deposit Gate.`,
     shiftLabel: "Quote Sent",
     createdAt: now,
   });
@@ -891,7 +848,7 @@ export async function sendLeadQuoteInvoiceAction(formData: FormData) {
     details: {
       email,
       quotedAmount: parsedTotal,
-      stripeQuoteId: stripeQuote?.id || null,
+      squareRefId: squareRefId || null,
       approvalUrl,
     },
   });

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { eq } from "drizzle-orm";
+import { eq, like } from "drizzle-orm";
 import { getDb } from "@/db";
 import { nextRecordId } from "@/db/ids";
 import { jobs, leads, paymentLinks, payments, users } from "@/db/schema";
@@ -9,29 +9,16 @@ import { notifyManagersAndOwners, sendNotification } from "@/lib/notifications";
 import { syncStripePaymentLinkStatus } from "@/lib/stripe-checkout";
 import { buildPaymentReceivedEmail } from "@/lib/titan-smtp";
 
-async function verifyStripeSignature(
+async function verifySquareSignature(
+  notificationUrl: string,
   rawBody: string,
   sigHeader: string,
-  secret: string
+  signatureKey: string
 ): Promise<boolean> {
-  const parts = Object.fromEntries(
-    sigHeader.split(",").map((kv) => {
-      const idx = kv.indexOf("=");
-      return idx > 0 ? [kv.slice(0, idx).trim(), kv.slice(idx + 1).trim()] : ["", ""];
-    })
-  );
-  const timestamp = parts.t;
-  const v1 = parts.v1;
-  if (!timestamp || !v1) return false;
-
-  // Reject replay attacks older than 5 minutes
-  const ageSeconds = Math.abs(Math.floor(Date.now() / 1000) - Number(timestamp));
-  if (!Number.isFinite(ageSeconds) || ageSeconds > 300) return false;
-
   const enc = new TextEncoder();
   const key = await crypto.subtle.importKey(
     "raw",
-    enc.encode(secret),
+    enc.encode(signatureKey),
     { name: "HMAC", hash: "SHA-256" },
     false,
     ["sign"]
@@ -39,36 +26,36 @@ async function verifyStripeSignature(
   const sigBuf = await crypto.subtle.sign(
     "HMAC",
     key,
-    enc.encode(`${timestamp}.${rawBody}`)
+    enc.encode(`${notificationUrl}${rawBody}`)
   );
-  const expectedHex = Array.from(new Uint8Array(sigBuf))
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
-
-  if (expectedHex.length !== v1.length) return false;
+  const expectedBase64 = Buffer.from(sigBuf).toString("base64");
+  if (expectedBase64.length !== sigHeader.length) return false;
   let diff = 0;
-  for (let i = 0; i < expectedHex.length; i++) {
-    diff |= expectedHex.charCodeAt(i) ^ v1.charCodeAt(i);
+  for (let i = 0; i < expectedBase64.length; i++) {
+    diff |= expectedBase64.charCodeAt(i) ^ sigHeader.charCodeAt(i);
   }
   return diff === 0;
 }
 
-// Receives transaction callbacks from Stripe Checkout (checkout.session.completed) or webhook automation
+// Receives transaction callbacks from Square Webhooks (payment.updated / order.updated) or automation
 export async function POST(request: Request) {
   const rawBody = await request.text();
-  const stripeWebhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
+  const squareWebhookKey = process.env.SQUARE_WEBHOOK_SIGNATURE_KEY;
   const webhookSecret = process.env.PAYMENT_WEBHOOK_SECRET;
-  const stripeSig = request.headers.get("stripe-signature");
+  const squareSig = request.headers.get("x-square-hmacsha256-signature");
 
-  if (stripeSig && stripeWebhookSecret) {
-    const valid = await verifyStripeSignature(
+  if (squareSig && squareWebhookKey) {
+    const notificationUrl =
+      process.env.SQUARE_WEBHOOK_NOTIFICATION_URL || request.url;
+    const valid = await verifySquareSignature(
+      notificationUrl,
       rawBody,
-      stripeSig,
-      stripeWebhookSecret
+      squareSig,
+      squareWebhookKey
     );
     if (!valid) {
       return NextResponse.json(
-        { error: "Invalid Stripe webhook signature." },
+        { error: "Invalid Square webhook signature." },
         { status: 400 }
       );
     }
@@ -80,7 +67,7 @@ export async function POST(request: Request) {
     }
   } else if (process.env.NODE_ENV === "production") {
     return NextResponse.json(
-      { error: "STRIPE_WEBHOOK_SECRET is not configured." },
+      { error: "SQUARE_WEBHOOK_SIGNATURE_KEY is not configured." },
       { status: 503 }
     );
   }
@@ -90,14 +77,15 @@ export async function POST(request: Request) {
       type?: string;
       data?: {
         object?: {
-          id?: string;
-          payment_intent?: string;
-          amount_total?: number;
-          client_reference_id?: string;
-          metadata?: {
-            paymentLinkId?: string;
-            leadId?: string;
-            jobId?: string;
+          payment?: {
+            id?: string;
+            order_id?: string;
+            status?: string;
+            amount_money?: { amount?: number };
+          };
+          order_updated?: {
+            order_id?: string;
+            state?: string;
           };
         };
       };
@@ -109,44 +97,7 @@ export async function POST(request: Request) {
       jobId?: string;
     };
 
-    // Acknowledge non-checkout Stripe events cleanly so Stripe doesn't retry them
-    if (raw.type && raw.type !== "checkout.session.completed") {
-      return NextResponse.json({ received: true, ignored: raw.type });
-    }
-
-    const stripeObj =
-      raw.type === "checkout.session.completed" ? raw.data?.object : undefined;
-    const payload = {
-      paymentLinkId:
-        raw.paymentLinkId ||
-        stripeObj?.metadata?.paymentLinkId ||
-        stripeObj?.client_reference_id,
-      transactionId:
-        raw.transactionId || stripeObj?.payment_intent || stripeObj?.id,
-      amount:
-        raw.amount ??
-        (typeof stripeObj?.amount_total === "number"
-          ? stripeObj.amount_total / 100
-          : undefined),
-      provider: raw.provider || "STRIPE",
-      leadId: raw.leadId || stripeObj?.metadata?.leadId,
-      jobId: raw.jobId || stripeObj?.metadata?.jobId,
-    };
-
     const db = await getDb();
-    const now = new Date().toISOString();
-
-    const link = payload.paymentLinkId
-      ? (
-          await db
-            .select()
-            .from(paymentLinks)
-            .where(eq(paymentLinks.id, payload.paymentLinkId))
-            .limit(1)
-        )[0]
-      : null;
-
-    // Attribute webhook-recorded payment to Owner (USR-001) or first active user
     const systemActor = (
       await db.select({ id: users.id }).from(users).limit(1)
     )[0];
@@ -154,9 +105,47 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "No users configured" }, { status: 500 });
     }
 
-    // Atomic Stripe link sync: prevents duplicate payments when both webhook & 5s poller run,
-    // and auto-confirms lead booking + job creation on DEPOSIT.
-    if (link && (payload.provider || link.provider) === "STRIPE") {
+    // Handle Square payment.updated / order.updated events by matching order_id to payment_links
+    const squareOrderId =
+      raw.data?.object?.payment?.order_id ||
+      raw.data?.object?.order_updated?.order_id;
+    if (raw.type && (raw.type.startsWith("payment.") || raw.type.startsWith("order."))) {
+      if (!squareOrderId) {
+        return NextResponse.json({ received: true, ignored: raw.type });
+      }
+      const matchedLink = (
+        await db
+          .select()
+          .from(paymentLinks)
+          .where(like(paymentLinks.providerTransactionId, `sqord:${squareOrderId}:%`))
+          .limit(1)
+      )[0];
+      if (!matchedLink) {
+        return NextResponse.json({ received: true, matched: false });
+      }
+      const synced = await syncStripePaymentLinkStatus(
+        db,
+        matchedLink.id,
+        systemActor.id
+      );
+      return NextResponse.json({
+        ok: true,
+        paymentLinkId: matchedLink.id,
+        status: synced?.status || matchedLink.status,
+      });
+    }
+
+    const link = raw.paymentLinkId
+      ? (
+          await db
+            .select()
+            .from(paymentLinks)
+            .where(eq(paymentLinks.id, raw.paymentLinkId))
+            .limit(1)
+        )[0]
+      : null;
+
+    if (link && (raw.provider || link.provider) === "SQUARE") {
       const synced = await syncStripePaymentLinkStatus(
         db,
         link.id,
@@ -169,11 +158,12 @@ export async function POST(request: Request) {
       });
     }
 
-    const jobId = payload.jobId || link?.jobId || null;
-    const leadId = payload.leadId || link?.leadId || null;
-    const amount = Number(payload.amount || link?.amount || 0);
+    const now = new Date().toISOString();
+    const jobId = raw.jobId || link?.jobId || null;
+    const leadId = raw.leadId || link?.leadId || null;
+    const amount = Number(raw.amount || link?.amount || 0);
     const txId =
-      payload.transactionId || link?.providerTransactionId || `TX-${Date.now()}`;
+      raw.transactionId || link?.providerTransactionId || `SQ-${Date.now()}`;
 
     if (amount <= 0 || (!jobId && !leadId)) {
       return NextResponse.json(
@@ -192,7 +182,7 @@ export async function POST(request: Request) {
       amount,
       status: "VERIFIED",
       reference: txId,
-      notes: `Auto-recorded via ${payload.provider || link?.provider || "STRIPE"} webhook (${link?.id || txId})`,
+      notes: `Auto-recorded via ${raw.provider || link?.provider || "SQUARE"} webhook (${link?.id || txId})`,
       isLocked: true,
       recordedById: systemActor.id,
       recordedAt: now,
@@ -252,13 +242,12 @@ export async function POST(request: Request) {
 
     await notifyManagersAndOwners(db, {
       eventType: "PAYMENT_RECEIVED",
-      title: `Online Payment Received: A$${amount.toFixed(2)} (${payId})`,
+      title: `Square Payment Received: A$${amount.toFixed(2)} (${payId})`,
       message: `Transaction ${txId} recorded for ${jobId || leadId}.`,
       entityType: jobId ? "JOB" : "LEAD",
       entityId: jobId || leadId || payId,
     });
 
-    // Email the customer via Titan SMTP confirming online payment received
     const targetLeadId =
       leadId ||
       (jobId
@@ -293,6 +282,7 @@ export async function POST(request: Request) {
           html: emailContent.html,
           entityType: "PAYMENT",
           entityId: payId,
+          senderProfile: "SALES",
         });
       }
     }

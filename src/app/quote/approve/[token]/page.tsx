@@ -1,6 +1,10 @@
-import { eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { getDb } from "@/db";
-import { leads } from "@/db/schema";
+import { leads, paymentLinks } from "@/db/schema";
+import {
+  getPaymentLinkExpiresAt,
+  isPaymentLinkExpired,
+} from "@/lib/stripe-checkout";
 import { QuoteApproveClient } from "@/components/QuoteApproveClient";
 import { AlertTriangle } from "lucide-react";
 
@@ -21,6 +25,42 @@ export default async function QuoteApprovePage({
       .where(eq(leads.quoteApprovalToken, token))
       .limit(1)
   )[0];
+
+  let initialDepositLink: {
+    id: string;
+    url: string;
+    amount: number;
+    expiresAt: string;
+    emailedTo: string | null;
+  } | null = null;
+
+  if (lead?.quoteApprovedAt) {
+    const existingLinks = await db
+      .select()
+      .from(paymentLinks)
+      .where(
+        and(
+          eq(paymentLinks.leadId, lead.id),
+          eq(paymentLinks.purpose, "DEPOSIT"),
+          eq(paymentLinks.status, "PENDING")
+        )
+      )
+      .orderBy(desc(paymentLinks.createdAt))
+      .limit(1);
+    const active =
+      existingLinks[0] && !isPaymentLinkExpired(existingLinks[0].createdAt)
+        ? existingLinks[0]
+        : null;
+    if (active) {
+      initialDepositLink = {
+        id: active.id,
+        url: active.url,
+        amount: active.amount,
+        expiresAt: getPaymentLinkExpiresAt(active.createdAt),
+        emailedTo: lead.email || null,
+      };
+    }
+  }
 
   return (
     <div className="min-h-screen bg-[#f3f8f8] flex items-center justify-center p-4">
@@ -95,11 +135,18 @@ export default async function QuoteApprovePage({
                     A${lead.quotedAmount.toFixed(2)} AUD
                   </span>
                 </div>
+                <div className="flex justify-between gap-2 pt-1.5 border-t border-[#e2eef0] text-[11px] text-amber-900">
+                  <span className="font-semibold">
+                    Advance Deposit ($100 + 10% GST)
+                  </span>
+                  <span className="font-bold">A$110.00 AUD</span>
+                </div>
               </div>
 
               <QuoteApproveClient
                 token={token}
                 initiallyApproved={Boolean(lead.quoteApprovedAt)}
+                initialDepositLink={initialDepositLink}
               />
             </>
           )}

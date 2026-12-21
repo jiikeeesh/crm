@@ -196,7 +196,7 @@ export function StripePaymentQrCard({
         link?: ActivePaymentLinkInfo;
       };
       if (!res.ok || !data.ok || !data.link) {
-        setError(data.error || "Could not create Stripe payment link.");
+        setError(data.error || "Could not create Square payment link.");
         return;
       }
       setLink(data.link);
@@ -204,7 +204,7 @@ export function StripePaymentQrCard({
       router.refresh();
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Failed to create Stripe link."
+        err instanceof Error ? err.message : "Failed to create Square link."
       );
     } finally {
       setCreating(false);
@@ -253,7 +253,7 @@ export function StripePaymentQrCard({
           <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
           <div>
             <div className="font-bold">
-              Stripe Payment Automatically Verified (A${link.amount.toFixed(2)})
+              Square Payment Automatically Verified (A${link.amount.toFixed(2)})
             </div>
             <div className="text-[11px] text-emerald-700">
               Link {link.id} is marked Paid and recorded in Finance.
@@ -280,7 +280,7 @@ export function StripePaymentQrCard({
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={qrDataUrl}
-                alt={`Stripe QR code for ${link.id}`}
+                alt={`Square QR code for ${link.id}`}
                 className="w-44 h-44 rounded-lg bg-white p-1.5 border border-slate-200"
               />
               <span className="text-[11px] text-slate-600 font-medium mt-1.5">
@@ -330,7 +330,7 @@ export function StripePaymentQrCard({
           </div>
 
           <div className="text-[11px] text-slate-500 flex items-center justify-between gap-2">
-            <span>Auto-checking Stripe every 5 seconds...</span>
+            <span>Auto-checking Square every 5 seconds...</span>
             {link.emailedTo && (
               <span className="text-emerald-700 font-medium">
                 Emailed to {link.emailedTo}
@@ -412,10 +412,10 @@ export function StripePaymentQrCard({
           >
             <QrCode className="w-4 h-4" />
             {creating
-              ? "Creating Stripe Link & QR..."
+              ? "Creating Square Link & QR..."
               : link && !isExpired
-                ? "Generate New 30-Min Stripe Link & QR"
-                : `Generate Stripe Link & QR (A$${Number(amountInput || defaultAmount).toFixed(2)})`}
+                ? "Generate New 30-Min Square Link & QR"
+                : `Generate Square Link & QR (A$${Number(amountInput || defaultAmount).toFixed(2)})`}
           </button>
         </div>
       )}

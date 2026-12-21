@@ -205,14 +205,14 @@ export function CleanerFinishJobPanel({
         link?: CleanerStripeLink;
       };
       if (!res.ok || !data.ok || !data.link) {
-        setError(data.error || "Failed to generate Stripe link.");
+        setError(data.error || "Failed to generate Square link.");
         return;
       }
       setLink(data.link);
       setCountdown(formatCountdown(data.link.expiresAt));
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Failed to generate Stripe link."
+        err instanceof Error ? err.message : "Failed to generate Square link."
       );
     } finally {
       setCreating(false);
@@ -261,7 +261,7 @@ export function CleanerFinishJobPanel({
           {link?.status === "PAID" && (
             <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-semibold flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-              Stripe payment verified automatically!
+              Square payment verified automatically!
             </div>
           )}
           {error && (
@@ -305,7 +305,7 @@ export function CleanerFinishJobPanel({
               }`}
             >
               <CreditCard className="w-3.5 h-3.5" />
-              Stripe (QR / Email)
+              Square (QR / Email)
             </button>
             <button
               type="button"
@@ -336,7 +336,7 @@ export function CleanerFinishJobPanel({
                   onChange={(e) => setAutoClose(e.target.checked)}
                   className="rounded border-slate-300 text-[#0a6c7a]"
                 />
-                Close job automatically once Stripe payment is received
+                Close job automatically once Square payment is received
               </label>
 
               {link && link.status === "PENDING" && !linkExpired ? (
@@ -356,11 +356,11 @@ export function CleanerFinishJobPanel({
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
                         src={qrDataUrl}
-                        alt="Stripe QR code"
+                        alt="Square QR code"
                         className="w-48 h-48 rounded-lg bg-white p-1.5 border border-slate-200"
                       />
                       <span className="text-[11px] text-slate-600 font-semibold mt-1">
-                        Show this QR to customer to pay on Stripe
+                        Show this QR to customer to pay on Square
                       </span>
                     </div>
                   )}
@@ -413,7 +413,7 @@ export function CleanerFinishJobPanel({
                     </button>
                   </div>
                   <div className="text-[10px] text-slate-500 text-center">
-                    Auto-checking Stripe every 5s — job will automatically{" "}
+                    Auto-checking Square every 5s — job will automatically{" "}
                     <strong>
                       {autoClose ? "complete & close" : "mark completed"}
                     </strong>{" "}
@@ -429,7 +429,7 @@ export function CleanerFinishJobPanel({
                     className="inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-[#0a6c7a] hover:bg-[#085864] disabled:opacity-60 text-white text-xs font-bold cursor-pointer"
                   >
                     <QrCode className="w-4 h-4" />
-                    {creating ? "Generating..." : "Show Stripe QR"}
+                    {creating ? "Generating..." : "Show Square QR"}
                   </button>
                   <button
                     type="button"

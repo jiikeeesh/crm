@@ -313,13 +313,13 @@ export async function generateLeadQuoteInvoicePdf(params: {
     color: white,
   });
 
-  // Next Steps Callout Box
-  const nextY = totalsTop - 150;
+  // Advance Deposit Clause & Next Steps Callout Box
+  const nextY = totalsTop - 168;
   page.drawRectangle({
     x: margin,
     y: nextY,
     width: width - margin * 2,
-    height: 68,
+    height: 86,
     color: rgb(255 / 255, 251 / 255, 235 / 255),
     borderColor: rgb(253 / 255, 230 / 255, 138 / 255),
     borderWidth: 1,
@@ -328,32 +328,42 @@ export async function generateLeadQuoteInvoicePdf(params: {
     x: margin,
     y: nextY,
     width: 4,
-    height: 68,
+    height: 86,
     color: gold,
   });
-  page.drawText("NEXT STEP: APPROVE QUOTE TO PROCEED", {
+  page.drawText("ADVANCE BOOKING DEPOSIT CLAUSE ($100.00 + 10% GST = A$110.00 AUD)", {
     x: margin + 14,
-    y: nextY + 46,
+    y: nextY + 65,
     size: 9.5,
     font: fontBold,
     color: deepTeal,
   });
   page.drawText(
-    "If you are okay with this quote, click the 'I'm Okay - Proceed Further' button in your email.",
+    "To confirm your booking, an advance deposit of A$100.00 + 10% GST (A$10.00) = A$110.00 AUD is required.",
     {
       x: margin + 14,
-      y: nextY + 29,
-      size: 9,
+      y: nextY + 47,
+      size: 8.8,
       font: fontRegular,
       color: ink,
     }
   );
   page.drawText(
-    "Our team will be notified immediately to send your A$110.00 ($100 + GST) booking deposit link.",
+    "This deposit is deducted from your final balance. Click 'I'm Okay - Proceed Further' in your email to proceed.",
     {
       x: margin + 14,
-      y: nextY + 14,
-      size: 9,
+      y: nextY + 31,
+      size: 8.8,
+      font: fontRegular,
+      color: ink,
+    }
+  );
+  page.drawText(
+    "Once clicked, our system will automatically email your secure 30-minute Square payment link & QR code.",
+    {
+      x: margin + 14,
+      y: nextY + 15,
+      size: 8.8,
       font: fontRegular,
       color: muted,
     }

@@ -22,6 +22,33 @@ export const PAYMENT_LINK_TTL_MS = 30 * 60 * 1000; // 30 minutes
 export const DEPOSIT_BASE_AUD = 100;
 export const DEPOSIT_GST_AUD = 10;
 export const DEPOSIT_TOTAL_AUD = 110; // $100 AUD + 10% GST
+export const SQUARE_API_VERSION = "2025-01-23";
+
+export function getSquareConfig() {
+  const accessToken = (process.env.SQUARE_ACCESS_TOKEN || "").trim();
+  const locationId = (process.env.SQUARE_LOCATION_ID || "").trim();
+  const applicationId = (process.env.SQUARE_APPLICATION_ID || "").trim();
+  const isSandbox =
+    (process.env.SQUARE_ENVIRONMENT || "").trim().toLowerCase() === "sandbox";
+  const baseUrl = isSandbox
+    ? "https://connect.squareupsandbox.com"
+    : "https://connect.squareup.com";
+  return {
+    accessToken,
+    locationId,
+    applicationId,
+    isSandbox,
+    baseUrl,
+  };
+}
+
+export function squareHeaders(accessToken: string): Record<string, string> {
+  return {
+    Authorization: `Bearer ${accessToken}`,
+    "Square-Version": SQUARE_API_VERSION,
+    "Content-Type": "application/json",
+  };
+}
 
 export function getPaymentLinkExpiresAt(createdAt: string): string {
   const ms = new Date(createdAt).getTime();
@@ -64,9 +91,9 @@ export async function createStripeCheckoutLink(
   const purpose = params.purpose;
   const sendChannels = Array.from(new Set(params.sendChannels || []));
 
-  if ((!leadId && !jobId) || !Number.isFinite(amount) || amount < 0.5) {
+  if ((!leadId && !jobId) || !Number.isFinite(amount) || amount < 1) {
     throw new Error(
-      "Valid lead/job and a minimum Stripe amount of A$0.50 are required."
+      "Valid lead/job and a minimum Square amount of A$1.00 are required."
     );
   }
 
@@ -80,7 +107,7 @@ export async function createStripeCheckoutLink(
 
   if (!cfg || !cfg.paymentProviderApproved || cfg.paymentProvider === "NONE") {
     throw new Error(
-      "Stripe payments are paused. Enable Stripe in Admin → Integrations."
+      "Square payments are paused. Enable Square in Admin → Integrations."
     );
   }
 
@@ -125,65 +152,54 @@ export async function createStripeCheckoutLink(
   let generatedUrl = "";
   let providerTxId: string | null = null;
 
-  if (process.env.STRIPE_SECRET_KEY) {
+  const sq = getSquareConfig();
+  if (sq.accessToken && sq.locationId) {
     const baseAppUrl =
       process.env.NEXT_PUBLIC_APP_URL || "https://squeakycrm.com";
-    // Stripe requires expires_at >= 30 minutes from now (add 30s buffer for clock skew)
-    const stripeExpiresAt = Math.floor(Date.now() / 1000) + 30 * 60 + 30;
     const productName =
       purpose === "DEPOSIT"
         ? `Squeaky Kleaners Advance Deposit ($100 + GST) — ${refTag}`
         : `Squeaky Kleaners Final Balance — ${refTag}`;
 
-    const body = new URLSearchParams({
-      mode: "payment",
-      expires_at: String(stripeExpiresAt),
-      "line_items[0][quantity]": "1",
-      "line_items[0][price_data][currency]": "aud",
-      "line_items[0][price_data][unit_amount]": String(Math.round(amount * 100)),
-      "line_items[0][price_data][product_data][name]": productName,
-      "invoice_creation[enabled]": "true",
-      "invoice_creation[invoice_data][description]": productName,
-      "invoice_creation[invoice_data][metadata][paymentLinkId]": linkId,
-      "invoice_creation[invoice_data][metadata][leadId]":
-        leadId || resolvedLead?.id || "",
-      "invoice_creation[invoice_data][metadata][jobId]": jobId || "",
-      "invoice_creation[invoice_data][metadata][purpose]": purpose,
-      success_url: `${baseAppUrl}/payment/result?status=success&ref=${encodeURIComponent(linkId)}`,
-      cancel_url: `${baseAppUrl}/payment/result?status=cancelled&ref=${encodeURIComponent(linkId)}`,
-      client_reference_id: linkId,
-      "metadata[paymentLinkId]": linkId,
-      "metadata[leadId]": leadId || resolvedLead?.id || "",
-      "metadata[jobId]": jobId || "",
-      "metadata[purpose]": purpose,
-    });
     const cleanEmail = (resolvedLead?.email || "").trim();
+    const payload: Record<string, unknown> = {
+      idempotency_key: linkId,
+      description: `${productName} (Ref: ${linkId})`,
+      quick_pay: {
+        name: productName,
+        price_money: {
+          amount: Math.round(amount * 100),
+          currency: "AUD",
+        },
+        location_id: sq.locationId,
+      },
+      checkout_options: {
+        redirect_url: `${baseAppUrl}/payment/result?status=success&ref=${encodeURIComponent(linkId)}`,
+        ask_for_shipping_address: false,
+      },
+    };
     if (cleanEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-      body.set("customer_email", cleanEmail);
+      payload.pre_populated_data = { buyer_email: cleanEmail };
     }
 
-    const res = await fetch("https://api.stripe.com/v1/checkout/sessions", {
+    const res = await fetch(`${sq.baseUrl}/v2/online-checkout/payment-links`, {
       method: "POST",
-      headers: {
-        Authorization: `Bearer ${process.env.STRIPE_SECRET_KEY}`,
-        "Content-Type": "application/x-www-form-urlencoded",
-        "Idempotency-Key": linkId,
-      },
-      body: body.toString(),
+      headers: squareHeaders(sq.accessToken),
+      body: JSON.stringify(payload),
     });
 
     if (!res.ok) {
-      let stripeMsg = `HTTP ${res.status}`;
+      let sqMsg = `HTTP ${res.status}`;
       try {
         const errJson = (await res.json()) as {
-          error?: { type?: string; code?: string; message?: string; param?: string };
+          errors?: { category?: string; code?: string; detail?: string; field?: string }[];
         };
-        if (errJson?.error) {
-          const { type, code, message, param } = errJson.error;
-          stripeMsg = [
-            message || type || `HTTP ${res.status}`,
-            code ? `[${code}]` : "",
-            param ? `(param: ${param})` : "",
+        const firstErr = errJson?.errors?.[0];
+        if (firstErr) {
+          sqMsg = [
+            firstErr.detail || firstErr.code || `HTTP ${res.status}`,
+            firstErr.code ? `[${firstErr.code}]` : "",
+            firstErr.field ? `(field: ${firstErr.field})` : "",
           ]
             .filter(Boolean)
             .join(" ");
@@ -193,27 +209,35 @@ export async function createStripeCheckoutLink(
       }
       if (res.status === 401) {
         throw new Error(
-          `Stripe authentication failed (401): check STRIPE_SECRET_KEY in Cloudflare Secrets. ${stripeMsg}`
+          `Square authentication failed (401): check SQUARE_ACCESS_TOKEN in Cloudflare Secrets. ${sqMsg}`
         );
       }
       if (res.status === 429) {
         throw new Error(
-          `Stripe rate limit reached (429): please try again shortly. ${stripeMsg}`
+          `Square rate limit reached (429): please try again shortly. ${sqMsg}`
         );
       }
-      throw new Error(`Stripe Checkout failed (${res.status}): ${stripeMsg}`);
+      throw new Error(`Square Checkout failed (${res.status}): ${sqMsg}`);
     }
 
-    const data = (await res.json()) as { id: string; url: string };
-    generatedUrl = data.url;
-    providerTxId = data.id;
+    const data = (await res.json()) as {
+      payment_link?: { id?: string; url?: string; long_url?: string; order_id?: string };
+    };
+    const pl = data.payment_link;
+    if (!pl?.url || !pl?.order_id) {
+      throw new Error("Square returned an incomplete payment link response.");
+    }
+    generatedUrl = pl.url;
+    providerTxId = `sqord:${pl.order_id}:${pl.id || ""}`;
   } else if (cfg.paymentLinkBaseUrl) {
     const sep = cfg.paymentLinkBaseUrl.includes("?") ? "&" : "?";
-    generatedUrl = `${cfg.paymentLinkBaseUrl}${sep}client_reference_id=${encodeURIComponent(
+    generatedUrl = `${cfg.paymentLinkBaseUrl}${sep}ref=${encodeURIComponent(
       linkId
     )}&amount=${amount.toFixed(2)}`;
   } else {
-    generatedUrl = `https://buy.stripe.com/pay/${linkId}?amount=${amount.toFixed(2)}&ref=${encodeURIComponent(refTag)}`;
+    throw new Error(
+      "Square credentials (SQUARE_ACCESS_TOKEN & SQUARE_LOCATION_ID) are not configured."
+    );
   }
 
   await db.insert(paymentLinks).values({
@@ -221,7 +245,7 @@ export async function createStripeCheckoutLink(
     leadId: leadId || resolvedLead?.id || null,
     jobId,
     purpose,
-    provider: "STRIPE",
+    provider: "SQUARE",
     amount,
     url: generatedUrl,
     providerTransactionId: providerTxId,
@@ -253,7 +277,7 @@ export async function createStripeCheckoutLink(
         serviceAddress: job?.serviceAddress || resolvedLead.address,
         quotedTotal: job?.totalAmount || resolvedLead.quotedAmount,
         paymentUrlOrDetails: generatedUrl,
-        provider: "STRIPE",
+        provider: "SQUARE",
       });
       await sendNotification(db, {
         channel: "EMAIL",
@@ -273,7 +297,7 @@ export async function createStripeCheckoutLink(
         recipientContact: resolvedLead.phone,
         eventType: "PAYMENT_LINK_SENT",
         title: `Squeaky Kleaners Payment Link (${refTag})`,
-        message: `Hi ${resolvedLead.customerName}, please complete your ${purpose.toLowerCase()} payment of A$${amount.toFixed(2)} AUD (link expires in 30 minutes): ${generatedUrl}`,
+        message: `Hi ${resolvedLead.customerName}, please complete your ${purpose.toLowerCase()} payment of A$${amount.toFixed(2)} AUD via Square (link expires in 30 minutes): ${generatedUrl}`,
         entityType: jobId ? "JOB" : "LEAD",
         entityId: jobId || leadId || linkId,
       });
@@ -289,7 +313,7 @@ export async function createStripeCheckoutLink(
       linkId,
       purpose,
       amount,
-      provider: "STRIPE",
+      provider: "SQUARE",
       expiresAt,
       sendChannels,
     },
@@ -301,7 +325,7 @@ export async function createStripeCheckoutLink(
     amount,
     purpose,
     status: "PENDING",
-    provider: "STRIPE",
+    provider: "SQUARE",
     createdAt: now,
     expiresAt,
     emailedTo,
@@ -382,15 +406,66 @@ export async function syncStripePaymentLinkStatus(
     };
   }
 
-  let stripePaid = false;
-  let stripeExpired = isPaymentLinkExpired(link.createdAt);
-  let txRef = link.providerTransactionId || `STRIPE-${link.id}`;
+  let providerPaid = false;
+  let providerExpired = isPaymentLinkExpired(link.createdAt);
+  let txRef = link.providerTransactionId || `SQUARE-${link.id}`;
   let paidAmount = link.amount;
+  let squarePaymentLinkIdToExpire: string | null = null;
 
-  if (
+  const sq = getSquareConfig();
+  if (sq.accessToken && link.providerTransactionId?.startsWith("sqord:")) {
+    const parts = link.providerTransactionId.split(":");
+    const orderId = parts[1] || "";
+    squarePaymentLinkIdToExpire = parts[2] || null;
+    if (orderId) {
+      try {
+        const res = await fetch(
+          `${sq.baseUrl}/v2/orders/${encodeURIComponent(orderId)}`,
+          {
+            method: "GET",
+            headers: squareHeaders(sq.accessToken),
+            cache: "no-store",
+          }
+        );
+        if (res.ok) {
+          const data = (await res.json()) as {
+            order?: {
+              id?: string;
+              state?: string;
+              tenders?: {
+                id?: string;
+                payment_id?: string;
+                amount_money?: { amount?: number };
+              }[];
+              total_money?: { amount?: number };
+            };
+          };
+          const order = data.order;
+          const tenders = order?.tenders || [];
+          if (tenders.length > 0) {
+            providerPaid = true;
+            providerExpired = false;
+            txRef = tenders[0].payment_id || tenders[0].id || orderId;
+            const cents =
+              order?.total_money?.amount ||
+              tenders[0].amount_money?.amount ||
+              0;
+            if (cents > 0) {
+              paidAmount = Number((cents / 100).toFixed(2));
+            }
+          } else if (order?.state === "CANCELED") {
+            providerExpired = true;
+          }
+        }
+      } catch {
+        // Transient network error — keep current PENDING status
+      }
+    }
+  } else if (
     process.env.STRIPE_SECRET_KEY &&
     link.providerTransactionId?.startsWith("cs_")
   ) {
+    // Backward compatibility for any legacy pending Stripe Checkout session
     try {
       const res = await fetch(
         `https://api.stripe.com/v1/checkout/sessions/${encodeURIComponent(
@@ -414,14 +489,14 @@ export async function syncStripePaymentLinkStatus(
           session.payment_status === "paid" ||
           session.status === "complete"
         ) {
-          stripePaid = true;
-          stripeExpired = false;
+          providerPaid = true;
+          providerExpired = false;
           txRef = session.payment_intent || session.id || txRef;
           if (typeof session.amount_total === "number" && session.amount_total > 0) {
             paidAmount = Number((session.amount_total / 100).toFixed(2));
           }
         } else if (session.status === "expired") {
-          stripeExpired = true;
+          providerExpired = true;
         }
       }
     } catch {
@@ -429,7 +504,7 @@ export async function syncStripePaymentLinkStatus(
     }
   }
 
-  if (stripePaid) {
+  if (providerPaid) {
     const now = new Date().toISOString();
     // Atomic claim: only one poller/webhook can transition PENDING -> PAID
     const claimed = await db
@@ -508,7 +583,7 @@ export async function syncStripePaymentLinkStatus(
                 leadRow.quotedAmount > 0 ? leadRow.quotedAmount : paidAmount,
               status: "BOOKING_CONFIRMED",
               paymentStatus: "DEPOSIT_PAID",
-              notes: `Auto-confirmed after Stripe deposit verification (${txRef})`,
+              notes: `Auto-confirmed after Square deposit verification (${txRef})`,
               createdAt: now,
               updatedAt: now,
             });
@@ -529,7 +604,7 @@ export async function syncStripePaymentLinkStatus(
           amount: paidAmount,
           status: "VERIFIED",
           reference: txRef,
-          notes: `Auto-verified via Stripe Checkout (${link.id})`,
+          notes: `Auto-verified via Square Checkout (${link.id})`,
           isLocked: true,
           recordedById: resolvedActorId,
           recordedAt: now,
@@ -537,7 +612,7 @@ export async function syncStripePaymentLinkStatus(
 
         await logAudit(db, {
           actorId: resolvedActorId,
-          action: "STRIPE_PAYMENT_AUTO_VERIFIED",
+          action: "SQUARE_PAYMENT_AUTO_VERIFIED",
           entityType: "PAYMENT",
           entityId: payId,
           details: {
@@ -623,8 +698,8 @@ export async function syncStripePaymentLinkStatus(
 
       await notifyManagersAndOwners(db, {
         eventType: "PAYMENT_RECEIVED",
-        title: `Stripe Payment Verified: A$${paidAmount.toFixed(2)} (${link.purpose})`,
-        message: `Stripe transaction ${txRef} automatically verified for ${targetJobId || targetLeadId}.`,
+        title: `Square Payment Verified: A$${paidAmount.toFixed(2)} (${link.purpose})`,
+        message: `Square transaction ${txRef} automatically verified for ${targetJobId || targetLeadId}.`,
         entityType: targetJobId ? "JOB" : "LEAD",
         entityId: targetJobId || targetLeadId || link.id,
       });
@@ -691,7 +766,23 @@ export async function syncStripePaymentLinkStatus(
     };
   }
 
-  if (stripeExpired) {
+  if (providerExpired) {
+    // Deactivate the Square payment link on Square's servers so the QR/link genuinely expires after 30 minutes
+    if (sq.accessToken && squarePaymentLinkIdToExpire) {
+      try {
+        await fetch(
+          `${sq.baseUrl}/v2/online-checkout/payment-links/${encodeURIComponent(
+            squarePaymentLinkIdToExpire
+          )}`,
+          {
+            method: "DELETE",
+            headers: squareHeaders(sq.accessToken),
+          }
+        );
+      } catch {
+        // Best-effort remote deactivation
+      }
+    }
     await db
       .update(paymentLinks)
       .set({ status: "EXPIRED" })
@@ -736,53 +827,56 @@ export interface StripeHealthResult {
 }
 
 /**
- * Live-verifies the configured Stripe secret key against Stripe's /v1/balance endpoint.
+ * Live-verifies the configured Square Access Token & Location against Square's /v2/locations endpoint.
  */
 export async function checkStripeHealth(): Promise<StripeHealthResult> {
-  const secretKey = (process.env.STRIPE_SECRET_KEY || "").trim();
-  const hasPublishableKey = Boolean(
-    (process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY || "").trim()
-  );
+  const sq = getSquareConfig();
+  const hasPublishableKey = Boolean(sq.applicationId);
 
-  if (!secretKey) {
+  if (!sq.accessToken) {
     return {
       ok: false,
       mode: "UNCONFIGURED",
       hasPublishableKey,
-      message: "STRIPE_SECRET_KEY is not configured.",
+      message: "SQUARE_ACCESS_TOKEN is not configured.",
     };
   }
 
-  const mode: "LIVE" | "TEST" = secretKey.startsWith("sk_live_")
-    ? "LIVE"
-    : "TEST";
+  const mode: "LIVE" | "TEST" = sq.isSandbox ? "TEST" : "LIVE";
 
   try {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 4500);
-    const res = await fetch("https://api.stripe.com/v1/balance", {
+    const endpoint = sq.locationId
+      ? `${sq.baseUrl}/v2/locations/${encodeURIComponent(sq.locationId)}`
+      : `${sq.baseUrl}/v2/locations`;
+    const res = await fetch(endpoint, {
       method: "GET",
-      headers: {
-        Authorization: `Bearer ${secretKey}`,
-      },
+      headers: squareHeaders(sq.accessToken),
       signal: controller.signal,
     });
     clearTimeout(timeoutId);
 
     if (res.ok) {
+      const body = (await res.json().catch(() => null)) as {
+        location?: { name?: string; status?: string };
+        locations?: { name?: string; status?: string }[];
+      } | null;
+      const loc = body?.location || body?.locations?.[0];
+      const locName = loc?.name ? ` — ${loc.name}` : "";
       return {
         ok: true,
         mode,
         hasPublishableKey,
-        message: `Connected (${mode === "LIVE" ? "Live" : "Test"} Mode)`,
+        message: `Connected (${mode === "LIVE" ? "Production" : "Sandbox"}${locName})`,
       };
     }
 
     const body = (await res.json().catch(() => null)) as {
-      error?: { message?: string; type?: string };
+      errors?: { detail?: string; code?: string }[];
     } | null;
     const errMsg =
-      body?.error?.message || `Stripe returned HTTP ${res.status}`;
+      body?.errors?.[0]?.detail || `Square returned HTTP ${res.status}`;
     return {
       ok: false,
       mode,
@@ -796,8 +890,8 @@ export async function checkStripeHealth(): Promise<StripeHealthResult> {
       hasPublishableKey,
       message:
         err instanceof Error && err.name === "AbortError"
-          ? "Stripe API check timed out."
-          : "Unable to reach Stripe API.",
+          ? "Square API check timed out."
+          : "Unable to reach Square API.",
     };
   }
 }

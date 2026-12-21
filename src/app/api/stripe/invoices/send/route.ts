@@ -8,6 +8,7 @@ import {
   fetchStripeInvoiceById,
   sendStripeInvoiceViaStripe,
 } from "@/lib/stripe-invoices";
+import { generateLeadQuoteInvoicePdf } from "@/lib/quote-pdf";
 import { buildStripeInvoiceEmail } from "@/lib/titan-smtp";
 
 export async function POST(request: Request) {
@@ -36,9 +37,9 @@ export async function POST(request: Request) {
     };
 
     const invoiceId = String(body.invoiceId || "").trim();
-    if (!invoiceId.startsWith("in_")) {
+    if (!invoiceId) {
       return NextResponse.json(
-        { error: "Valid Stripe Invoice ID (in_...) is required." },
+        { error: "Valid Square Invoice ID (e.g. inv:0-...) is required." },
         { status: 400 }
       );
     }
@@ -52,6 +53,7 @@ export async function POST(request: Request) {
               c === "EMAIL" ||
               c === "WHATSAPP" ||
               c === "SMS" ||
+              c === "SQUARE" ||
               c === "STRIPE"
           )
       )
@@ -67,11 +69,13 @@ export async function POST(request: Request) {
     let invoice = await fetchStripeInvoiceById(invoiceId);
     const sentVia: string[] = [];
 
-    // Trigger Stripe native invoice send if selected (only valid for DRAFT or OPEN)
-    if (channels.includes("STRIPE")) {
-      if (invoice.status === "DRAFT" || invoice.status === "OPEN") {
+    // Trigger Square native invoice publish/send if selected (only valid for DRAFT)
+    if (channels.includes("SQUARE") || channels.includes("STRIPE")) {
+      if (invoice.status === "DRAFT") {
         invoice = await sendStripeInvoiceViaStripe(invoice.id);
-        sentVia.push("Stripe Email");
+        sentVia.push("Square Invoice Published");
+      } else {
+        sentVia.push("Square Hosted Link Ready");
       }
     }
 
@@ -106,19 +110,19 @@ export async function POST(request: Request) {
         );
       }
 
-      // Fetch the official Stripe Invoice PDF and attach it directly to the email
+      // Attach official Squeaky Kleaners PDF copy of the Square invoice
       const attachments: {
         filename: string;
         contentType: string;
         base64: string;
       }[] = [];
+      const safeNum = invoiceNum.replace(/[^a-zA-Z0-9_-]/g, "");
       if (invoice.invoicePdf) {
         try {
           const pdfRes = await fetch(invoice.invoicePdf, { cache: "no-store" });
           if (pdfRes.ok) {
             const pdfBytes = await pdfRes.arrayBuffer();
             if (pdfBytes.byteLength > 0 && pdfBytes.byteLength <= 10 * 1024 * 1024) {
-              const safeNum = invoiceNum.replace(/[^a-zA-Z0-9_-]/g, "");
               attachments.push({
                 filename: `Squeaky-Kleaners-Invoice-${safeNum || invoice.id}.pdf`,
                 contentType: "application/pdf",
@@ -127,7 +131,30 @@ export async function POST(request: Request) {
             }
           }
         } catch {
-          // If Stripe PDF fetch transiently fails, still send email with direct PDF link
+          // fall through to local PDF
+        }
+      }
+      if (attachments.length === 0) {
+        try {
+          const pdfBytes = await generateLeadQuoteInvoicePdf({
+            leadId: refJobId || refLeadId || invoiceNum,
+            customerName: targetName,
+            customerEmail: targetEmail,
+            customerPhone: targetPhone || null,
+            serviceType: invoice.description || "Cleaning Service Invoice",
+            serviceAddress: `Square Invoice ${invoiceNum}`,
+            preferredDate: invoice.dueDate,
+            totalAmount: invoice.total > 0 ? invoice.total : invoice.amountDue,
+            issuedAt: invoice.createdAt,
+            approvalUrl: primaryUrl || "https://squeakykleaners.com.au",
+          });
+          attachments.push({
+            filename: `Squeaky-Kleaners-Invoice-${safeNum || "Square"}.pdf`,
+            contentType: "application/pdf",
+            base64: Buffer.from(pdfBytes).toString("base64"),
+          });
+        } catch {
+          // Best-effort PDF attachment
         }
       }
 
@@ -150,7 +177,7 @@ export async function POST(request: Request) {
       await sendNotification(db, {
         channel: "EMAIL",
         recipientContact: targetEmail,
-        eventType: "STRIPE_INVOICE_SENT",
+        eventType: "SQUARE_INVOICE_SENT",
         title: emailContent.subject,
         message: emailContent.text,
         html: emailContent.html,
@@ -205,7 +232,7 @@ export async function POST(request: Request) {
 
     await logAudit(db, {
       actorId: user.id,
-      action: "STRIPE_INVOICE_SENT",
+      action: "SQUARE_INVOICE_SENT",
       entityType: refJobId ? "JOB" : refLeadId ? "LEAD" : "PAYMENT",
       entityId: refJobId || refLeadId || invoice.id,
       details: {
@@ -229,7 +256,7 @@ export async function POST(request: Request) {
         error:
           err instanceof Error
             ? err.message
-            : "Could not send Stripe invoice.",
+            : "Could not send Square invoice.",
       },
       { status: 400 }
     );

@@ -39,17 +39,17 @@ export function LeadQuoteInvoiceForm({
       fd.set("quotedAmount", quotedAmount);
       const res = await sendLeadQuoteInvoiceSafeAction(fd);
       if (!res.ok) {
-        setError(res.error || "Could not send Stripe quote.");
+        setError(res.error || "Could not send quote.");
       } else {
         setSentNotice(
-          "Official Stripe Quote PDF emailed to customer with approval link!"
+          "Official Squeaky Kleaners Quote PDF emailed to customer with approval link!"
         );
         setStripeQuoteId("");
         router.refresh();
       }
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Could not send Stripe quote."
+        err instanceof Error ? err.message : "Could not send quote."
       );
     } finally {
       setSending(false);
@@ -71,16 +71,16 @@ export function LeadQuoteInvoiceForm({
       )}
       <div>
         <label className="block text-[11px] font-medium text-slate-600 mb-1">
-          Stripe Quote ID{" "}
+          Square Invoice ID{" "}
           <span className="text-slate-400 font-normal">
-            (optional — paste <code>qt_...</code> from Stripe, or leave blank to
-            auto-create Quote in Stripe)
+            (optional — paste <code>inv:0-...</code> from Square, or leave blank
+            to send Squeaky Kleaners Quote PDF)
           </span>
         </label>
         <input
           value={stripeQuoteId}
           onChange={(e) => setStripeQuoteId(e.target.value)}
-          placeholder="qt_1Abc2Def3Ghi..."
+          placeholder="inv:0-Ch... (optional)"
           className="w-full px-3 py-1.5 text-xs font-mono border border-slate-300 rounded-lg bg-white"
         />
       </div>

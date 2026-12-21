@@ -652,8 +652,8 @@ export default async function JobDetailPage({
                   }
                   title={
                     job.paymentStatus === "UNPAID"
-                      ? "Stripe Deposit Link & QR ($100 + 10% GST = A$110.00)"
-                      : `Stripe Balance Link & QR (${formatCurrency(balanceRemaining)})`
+                      ? "Square Deposit Link & QR ($100 + 10% GST = A$110.00)"
+                      : `Square Balance Link & QR (${formatCurrency(balanceRemaining)})`
                   }
                   subtitle="Send link/QR or show QR to customer. Expires in 30 min and verifies payment automatically."
                   customerEmail={lead?.email}

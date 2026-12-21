@@ -507,7 +507,7 @@ export default async function LeadDetailPage({
                 </div>
 
                 <p className="text-xs text-slate-600">
-                  Email the official Stripe quote PDF from{" "}
+                  Email the official Squeaky Kleaners quote PDF from{" "}
                   <strong>sales@squeakykleaners.com.au</strong> with an{" "}
                   <strong>&ldquo;I&apos;m Okay — Proceed Further&rdquo;</strong>{" "}
                   button. When the customer clicks it, your team is notified and
@@ -623,8 +623,8 @@ export default async function LeadDetailPage({
                       leadId={lead.id}
                       purpose="DEPOSIT"
                       defaultAmount={DEPOSIT_TOTAL_AUD}
-                      title="Stripe Advance Deposit ($100 + 10% GST = A$110.00)"
-                      subtitle="Generate a 30-minute Stripe link & QR code. Payment is verified automatically and confirms the booking."
+                      title="Square Advance Deposit ($100 + 10% GST = A$110.00)"
+                      subtitle="Generate a 30-minute Square link & QR code. Payment is verified automatically and confirms the booking."
                       customerEmail={lead.email}
                       customerPhone={lead.phone}
                       initialLink={
@@ -669,13 +669,13 @@ export default async function LeadDetailPage({
                     </div>
                     <div>
                       <label className="block text-[11px] font-medium text-slate-600 mb-1">
-                        Stripe Payment Reference
+                        Square Payment Reference
                       </label>
                       <input
                         name="depositReference"
                         required
                         defaultValue={lead.depositReference || ""}
-                        placeholder="STRIPE-123456"
+                        placeholder="SQ-123456"
                         className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-lg bg-white"
                       />
                     </div>
@@ -719,7 +719,7 @@ export default async function LeadDetailPage({
                             name="method"
                             className="w-full px-2.5 py-1.5 text-sm border border-emerald-300 rounded bg-white"
                           >
-                            <option value="ONLINE">Stripe (Online)</option>
+                            <option value="ONLINE">Square (Online)</option>
                             <option value="CASH_TO_COMPANY">
                               Cash to Company
                             </option>
@@ -734,7 +734,7 @@ export default async function LeadDetailPage({
                           name="depositReference"
                           required
                           defaultValue={lead.depositReference || ""}
-                          placeholder="STRIPE-123456"
+                          placeholder="SQ-123456"
                           className="w-full px-2.5 py-1.5 text-sm border border-emerald-300 rounded bg-white"
                         />
                       </div>

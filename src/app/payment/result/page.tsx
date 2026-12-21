@@ -49,7 +49,7 @@ export default async function PaymentResultPage({
               Squeaky Kleaners
             </div>
             <div className="text-[#f5b841] text-xs font-medium">
-              Secure Stripe Payment
+              Secure Square Payment
             </div>
           </div>
         </div>
@@ -106,7 +106,7 @@ export default async function PaymentResultPage({
                 Processing Payment
               </h1>
               <p className="text-sm text-slate-600">
-                Your payment is being confirmed with Stripe. Once verified, you
+                Your payment is being confirmed with Square. Once verified, you
                 will automatically receive a confirmation email from{" "}
                 <strong className="text-slate-800">
                   sales@squeakykleaners.com.au
