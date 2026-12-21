@@ -16,13 +16,15 @@ import {
 } from "@/lib/titan-smtp";
 import { generateLeadQuoteInvoicePdf } from "@/lib/quote-pdf";
 import {
-  createStripeQuoteInvoice,
-  ensureStripeInvoiceFinalized,
-  type StripeInvoiceSummary,
+  createStripeQuote,
+  downloadStripeQuotePdf,
+  ensureStripeQuoteFinalized,
+  type StripeQuoteSummary,
 } from "@/lib/stripe-invoices";
 import {
   getAllowedShiftOptions,
-  isManagerOrOwner,
+  getDefaultShiftOption,
+  isDeveloperUser,
   resolveUserShift,
 } from "@/lib/shift-handoff";
 
@@ -283,31 +285,14 @@ export async function addLeadActivityAction(formData: FormData) {
     throw new Error("Activity summary is required.");
   }
 
-  // Enforce shift handoff routing rules:
-  // - Manager/Owner can freely send to anyone in Sales or Manager/Admin.
-  // - PM Sales Reps can ONLY send to AM Sales or Manager / Admin.
-  // - AM Sales Reps can ONLY send to PM Sales or Manager / Admin.
-  const allowedOptions = getAllowedShiftOptions(actor);
-  const selectedOption =
-    allowedOptions.find((o) => o.value === requestedShiftLabel) ||
-    (!requestedShiftLabel ? allowedOptions[0] : undefined);
-
-  if (!selectedOption) {
-    if (!isManagerOrOwner(actor)) {
-      const actorShift = resolveUserShift(actor);
-      if (actorShift === "PM") {
-        throw new Error(
-          "PM shift sales reps can only send handoffs to the AM shift or to Manager / Admin."
-        );
-      }
-      if (actorShift === "AM") {
-        throw new Error(
-          "AM shift sales reps can only send handoffs to the PM shift or to Manager / Admin."
-        );
-      }
-    }
-    throw new Error("Invalid shift handoff target.");
-  }
+  // Enforce shift handoff lock:
+  // - Only DEVELOPER can choose a custom shift handoff target.
+  // - Everyone else (Admin, Manager, Sales) is automatically locked to their login's default.
+  const selectedOption = isDeveloperUser(actor)
+    ? getAllowedShiftOptions(actor).find(
+        (o) => o.value === requestedShiftLabel
+      ) || getAllowedShiftOptions(actor)[0]
+    : getDefaultShiftOption(actor);
 
   const shiftLabel = selectedOption.value;
   const now = new Date().toISOString();
@@ -730,7 +715,9 @@ export async function sendLeadQuoteInvoiceAction(formData: FormData) {
   const db = await getDb();
 
   const leadId = String(formData.get("leadId") || "").trim();
-  const stripeInvoiceId = String(formData.get("stripeInvoiceId") || "").trim();
+  const stripeQuoteId = String(
+    formData.get("stripeQuoteId") || formData.get("stripeInvoiceId") || ""
+  ).trim();
   const customTotalRaw = formData.get("quotedAmount");
   const existing = (
     await db.select().from(leads).where(eq(leads.id, leadId)).limit(1)
@@ -740,7 +727,7 @@ export async function sendLeadQuoteInvoiceAction(formData: FormData) {
   const email = (existing.email || "").trim();
   if (!email || !email.includes("@")) {
     throw new Error(
-      "This lead needs a valid customer email address before sending the Total Quote Invoice."
+      "This lead needs a valid customer email address before sending the Quote."
     );
   }
 
@@ -749,15 +736,22 @@ export async function sendLeadQuoteInvoiceAction(formData: FormData) {
       ? Number(customTotalRaw)
       : existing.quotedAmount;
 
-  let stripeInvoice: StripeInvoiceSummary | null = null;
-  if (stripeInvoiceId) {
-    stripeInvoice = await ensureStripeInvoiceFinalized(stripeInvoiceId);
-    if (stripeInvoice.total > 0 && (!Number.isFinite(parsedTotal) || parsedTotal <= 0)) {
-      parsedTotal = stripeInvoice.total;
+  let stripeQuote: StripeQuoteSummary | null = null;
+  if (stripeQuoteId) {
+    stripeQuote = await ensureStripeQuoteFinalized(stripeQuoteId);
+    if (
+      stripeQuote.amountTotal > 0 &&
+      (!Number.isFinite(parsedTotal) || parsedTotal <= 0)
+    ) {
+      parsedTotal = stripeQuote.amountTotal;
     }
-  } else if (process.env.STRIPE_SECRET_KEY && Number.isFinite(parsedTotal) && parsedTotal >= 0.5) {
+  } else if (
+    process.env.STRIPE_SECRET_KEY &&
+    Number.isFinite(parsedTotal) &&
+    parsedTotal >= 0.5
+  ) {
     try {
-      stripeInvoice = await createStripeQuoteInvoice({
+      stripeQuote = await createStripeQuote({
         customerName: existing.customerName,
         customerEmail: email,
         customerPhone: existing.phone,
@@ -767,8 +761,8 @@ export async function sendLeadQuoteInvoiceAction(formData: FormData) {
         totalAmount: parsedTotal,
       });
     } catch {
-      // Fallback cleanly to local PDF if Stripe invoice creation fails
-      stripeInvoice = null;
+      // Fall back cleanly to local Quote PDF if Stripe Quote creation fails
+      stripeQuote = null;
     }
   }
 
@@ -808,28 +802,23 @@ export async function sendLeadQuoteInvoiceAction(formData: FormData) {
     approvalUrl,
   });
 
-  // Download the official Stripe Invoice PDF (or fall back to local PDF if unavailable)
+  // Download the official Stripe Quote PDF (or fall back to local Quote PDF if unavailable)
   let pdfBase64: string | null = null;
   let pdfFilename = `Squeaky-Kleaners-Quote-${existing.id}.pdf`;
 
-  if (stripeInvoice?.invoicePdf) {
+  if (stripeQuote?.id) {
     try {
-      const pdfRes = await fetch(stripeInvoice.invoicePdf, {
-        cache: "no-store",
-      });
-      if (pdfRes.ok) {
-        const bytes = await pdfRes.arrayBuffer();
-        if (bytes.byteLength > 0 && bytes.byteLength <= 10 * 1024 * 1024) {
-          pdfBase64 = Buffer.from(bytes).toString("base64");
-          const safeNum = (stripeInvoice.number || stripeInvoice.id).replace(
-            /[^a-zA-Z0-9_-]/g,
-            ""
-          );
-          pdfFilename = `Squeaky-Kleaners-Invoice-${safeNum}.pdf`;
-        }
+      const bytes = await downloadStripeQuotePdf(stripeQuote.id);
+      if (bytes && bytes.byteLength > 0) {
+        pdfBase64 = Buffer.from(bytes).toString("base64");
+        const safeNum = (stripeQuote.number || stripeQuote.id).replace(
+          /[^a-zA-Z0-9_-]/g,
+          ""
+        );
+        pdfFilename = `Squeaky-Kleaners-Quote-${safeNum}.pdf`;
       }
     } catch {
-      // Fall through to local PDF fallback
+      // Fall through to local Quote PDF fallback
     }
   }
 
@@ -874,20 +863,20 @@ export async function sendLeadQuoteInvoiceAction(formData: FormData) {
     leadId,
     authorId: actor.id,
     type: "EMAIL",
-    summary: `Sent Total Quote Invoice (A$${parsedTotal.toFixed(2)}${stripeInvoice ? ` • Stripe ${stripeInvoice.number || stripeInvoice.id}` : ""}) with PDF attached to ${email} to unlock Advance Deposit Gate.`,
+    summary: `Sent Total Quote (A$${parsedTotal.toFixed(2)}${stripeQuote ? ` • Stripe Quote ${stripeQuote.number || stripeQuote.id}` : ""}) with PDF attached to ${email} to unlock Advance Deposit Gate.`,
     shiftLabel: "Quote Sent",
     createdAt: now,
   });
 
   await logAudit(db, {
     actorId: actor.id,
-    action: "LEAD_QUOTE_INVOICE_SENT",
+    action: "LEAD_QUOTE_SENT",
     entityType: "LEAD",
     entityId: leadId,
     details: {
       email,
       quotedAmount: parsedTotal,
-      stripeInvoiceId: stripeInvoice?.id || null,
+      stripeQuoteId: stripeQuote?.id || null,
       approvalUrl,
     },
   });

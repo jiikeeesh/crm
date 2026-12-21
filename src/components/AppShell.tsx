@@ -84,7 +84,7 @@ const NAV_ITEMS: NavItem[] = [
     shortLabel: "Cleaners",
     icon: Sparkles,
     iconName: "Sparkles",
-    permission: "cleaners:manage",
+    permission: "cleaners:read",
     mobileSecondary: true,
   },
   {

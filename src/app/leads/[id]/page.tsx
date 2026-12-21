@@ -41,7 +41,9 @@ import {
 import { getDateTimeFormatter } from "@/lib/timezone";
 import {
   getAllowedShiftOptions,
+  getDefaultShiftOption,
   getShiftRoutingHint,
+  isDeveloperUser,
 } from "@/lib/shift-handoff";
 import {
   DEFAULT_LEAD_SOURCES,
@@ -383,17 +385,36 @@ export default async function LeadDetailPage({
                     <option value="FOLLOW_UP">Follow-Up</option>
                     <option value="NOTE">Internal Note</option>
                   </select>
-                  <select
-                    name="shiftLabel"
-                    required
-                    className="px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
-                  >
-                    {getAllowedShiftOptions(user).map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
+                  {isDeveloperUser(user) ? (
+                    <select
+                      name="shiftLabel"
+                      required
+                      className="px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+                    >
+                      {getAllowedShiftOptions(user).map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <>
+                      <input
+                        type="hidden"
+                        name="shiftLabel"
+                        value={getDefaultShiftOption(user).value}
+                      />
+                      <div
+                        title="Automatically set from your logged-in account"
+                        className="px-3 py-2 text-sm border border-slate-200 rounded-lg bg-slate-100 text-slate-700 font-medium flex items-center justify-between gap-2 select-none"
+                      >
+                        <span className="truncate">
+                          {getDefaultShiftOption(user).label}
+                        </span>
+                        <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      </div>
+                    </>
+                  )}
                   <input
                     name="nextFollowUpAt"
                     type="datetime-local"
@@ -466,7 +487,7 @@ export default async function LeadDetailPage({
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
                     <FileText className="w-4 h-4 text-[#0a6c7a]" />
-                    Step 1: Total Quote Invoice
+                    Step 1: Send Cleaning Quote
                   </h2>
                   {lead.quoteApprovedAt ? (
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
@@ -486,7 +507,7 @@ export default async function LeadDetailPage({
                 </div>
 
                 <p className="text-xs text-slate-600">
-                  Email the total quote invoice from{" "}
+                  Email the official Stripe quote PDF from{" "}
                   <strong>sales@squeakykleaners.com.au</strong> with an{" "}
                   <strong>&ldquo;I&apos;m Okay — Proceed Further&rdquo;</strong>{" "}
                   button. When the customer clicks it, your team is notified and
@@ -507,7 +528,7 @@ export default async function LeadDetailPage({
 
                 {lead.quoteSentAt && !lead.quoteApprovedAt && (
                   <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-900">
-                    Quote invoice emailed to{" "}
+                    Quote emailed to{" "}
                     <strong>{lead.email || "customer"}</strong> on{" "}
                     {formatDateTime(lead.quoteSentAt)}. Waiting for customer to
                     click the approval link.
@@ -573,7 +594,7 @@ export default async function LeadDetailPage({
                       Advance Deposit Gate Locked
                     </div>
                     <p className="text-[11px] text-slate-600">
-                      Send the <strong>Total Quote Invoice</strong> above first.
+                      Send the <strong>Cleaning Quote</strong> above first.
                       Once the customer clicks the approval link in their email,
                       your team will be notified and this Advance Deposit Gate
                       will unlock automatically.

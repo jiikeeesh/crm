@@ -17,7 +17,7 @@ export function LeadQuoteInvoiceForm({
   alreadySent: boolean;
 }) {
   const router = useRouter();
-  const [stripeInvoiceId, setStripeInvoiceId] = useState("");
+  const [stripeQuoteId, setStripeQuoteId] = useState("");
   const [quotedAmount, setQuotedAmount] = useState(
     defaultAmount > 0 ? String(defaultAmount) : ""
   );
@@ -33,25 +33,23 @@ export function LeadQuoteInvoiceForm({
     try {
       const fd = new FormData();
       fd.set("leadId", leadId);
-      if (stripeInvoiceId.trim()) {
-        fd.set("stripeInvoiceId", stripeInvoiceId.trim());
+      if (stripeQuoteId.trim()) {
+        fd.set("stripeQuoteId", stripeQuoteId.trim());
       }
       fd.set("quotedAmount", quotedAmount);
       const res = await sendLeadQuoteInvoiceSafeAction(fd);
       if (!res.ok) {
-        setError(res.error || "Could not send Stripe quote invoice.");
+        setError(res.error || "Could not send Stripe quote.");
       } else {
         setSentNotice(
-          "Stripe Quote Invoice PDF emailed to customer with approval link!"
+          "Official Stripe Quote PDF emailed to customer with approval link!"
         );
-        setStripeInvoiceId("");
+        setStripeQuoteId("");
         router.refresh();
       }
     } catch (err) {
       setError(
-        err instanceof Error
-          ? err.message
-          : "Could not send Stripe quote invoice."
+        err instanceof Error ? err.message : "Could not send Stripe quote."
       );
     } finally {
       setSending(false);
@@ -73,16 +71,16 @@ export function LeadQuoteInvoiceForm({
       )}
       <div>
         <label className="block text-[11px] font-medium text-slate-600 mb-1">
-          Stripe Invoice ID{" "}
+          Stripe Quote ID{" "}
           <span className="text-slate-400 font-normal">
-            (optional — paste <code>in_...</code> from Stripe, or leave blank to
-            auto-create in Stripe)
+            (optional — paste <code>qt_...</code> from Stripe, or leave blank to
+            auto-create Quote in Stripe)
           </span>
         </label>
         <input
-          value={stripeInvoiceId}
-          onChange={(e) => setStripeInvoiceId(e.target.value)}
-          placeholder="in_1Abc2Def3Ghi..."
+          value={stripeQuoteId}
+          onChange={(e) => setStripeQuoteId(e.target.value)}
+          placeholder="qt_1Abc2Def3Ghi..."
           className="w-full px-3 py-1.5 text-xs font-mono border border-slate-300 rounded-lg bg-white"
         />
       </div>
@@ -94,7 +92,7 @@ export function LeadQuoteInvoiceForm({
           type="number"
           step="0.01"
           min="1"
-          required={!stripeInvoiceId.trim()}
+          required={!stripeQuoteId.trim()}
           value={quotedAmount}
           onChange={(e) => setQuotedAmount(e.target.value)}
           placeholder="e.g. 450.00"
@@ -108,15 +106,14 @@ export function LeadQuoteInvoiceForm({
       >
         <Mail className="w-3.5 h-3.5" />
         {sending
-          ? "Creating & Sending Stripe PDF..."
+          ? "Creating & Sending Quote PDF..."
           : alreadySent
-            ? "Resend Stripe Quote Invoice PDF"
-            : "Send Stripe Quote Invoice PDF"}
+            ? "Resend Quote PDF"
+            : "Send Quote PDF"}
       </button>
       {!hasEmail && (
         <div className="text-[11px] text-rose-600">
-          Add a customer email address to this lead first to send the quote
-          invoice.
+          Add a customer email address to this lead first to send the quote.
         </div>
       )}
     </form>

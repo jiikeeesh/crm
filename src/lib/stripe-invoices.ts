@@ -334,3 +334,194 @@ export async function createStripeQuoteInvoice(params: {
   }
   return mapStripeInvoice((await finRes.json()) as RawStripeInvoice);
 }
+
+export interface StripeQuoteSummary {
+  id: string;
+  number: string | null;
+  status: string;
+  currency: string;
+  amountTotal: number;
+  description: string | null;
+}
+
+interface RawStripeQuote {
+  id: string;
+  number?: string | null;
+  status?: string | null;
+  currency?: string | null;
+  amount_total?: number | null;
+  description?: string | null;
+}
+
+function mapStripeQuote(q: RawStripeQuote): StripeQuoteSummary {
+  return {
+    id: q.id,
+    number: q.number || null,
+    status: (q.status || "open").toUpperCase(),
+    currency: (q.currency || "aud").toUpperCase(),
+    amountTotal: Number(((q.amount_total || 0) / 100).toFixed(2)),
+    description: q.description || null,
+  };
+}
+
+/**
+ * Fetches an existing Stripe Quote (`qt_...`) and finalizes it if it is still a draft.
+ */
+export async function ensureStripeQuoteFinalized(
+  quoteId: string
+): Promise<StripeQuoteSummary> {
+  const key = getStripeKey();
+  const cleanId = quoteId.trim();
+  if (!cleanId.startsWith("qt_")) {
+    throw new Error("Stripe Quote ID must start with 'qt_' (e.g. qt_1Abc...).");
+  }
+
+  const getRes = await fetch(
+    `https://api.stripe.com/v1/quotes/${encodeURIComponent(cleanId)}`,
+    { headers: { Authorization: `Bearer ${key}` }, cache: "no-store" }
+  );
+  if (!getRes.ok) {
+    throw new Error(await parseStripeResponseError(getRes));
+  }
+  const quote = mapStripeQuote((await getRes.json()) as RawStripeQuote);
+  if (quote.status !== "DRAFT") {
+    return quote;
+  }
+
+  const finRes = await fetch(
+    `https://api.stripe.com/v1/quotes/${encodeURIComponent(cleanId)}/finalize`,
+    { method: "POST", headers: { Authorization: `Bearer ${key}` } }
+  );
+  if (!finRes.ok) {
+    throw new Error(await parseStripeResponseError(finRes));
+  }
+  return mapStripeQuote((await finRes.json()) as RawStripeQuote);
+}
+
+/**
+ * Creates and finalizes a real Stripe Quote (NOT an invoice) so Stripe generates an official Quote PDF.
+ */
+export async function createStripeQuote(params: {
+  customerName: string;
+  customerEmail: string;
+  customerPhone?: string | null;
+  leadId: string;
+  serviceType: string;
+  serviceAddress: string;
+  totalAmount: number;
+}): Promise<StripeQuoteSummary> {
+  const key = getStripeKey();
+  const email = params.customerEmail.trim();
+
+  // 1. Find or create Stripe Customer
+  let customerId: string | null = null;
+  const searchRes = await fetch(
+    `https://api.stripe.com/v1/customers?email=${encodeURIComponent(email)}&limit=1`,
+    { headers: { Authorization: `Bearer ${key}` }, cache: "no-store" }
+  );
+  if (searchRes.ok) {
+    const searchJson = (await searchRes.json()) as { data?: { id: string }[] };
+    customerId = searchJson.data?.[0]?.id || null;
+  }
+
+  if (!customerId) {
+    const custBody = new URLSearchParams({
+      name: params.customerName.trim() || "Valued Customer",
+      email,
+      ...(params.customerPhone ? { phone: params.customerPhone.trim() } : {}),
+      "metadata[leadId]": params.leadId,
+    });
+    const createCustRes = await fetch("https://api.stripe.com/v1/customers", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${key}`,
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body: custBody.toString(),
+    });
+    if (!createCustRes.ok) {
+      throw new Error(await parseStripeResponseError(createCustRes));
+    }
+    const custData = (await createCustRes.json()) as { id: string };
+    customerId = custData.id;
+  }
+
+  // 2. Create ad-hoc Product for this cleaning service quote
+  const prodBody = new URLSearchParams({
+    name: `${params.serviceType} (${params.leadId})`,
+    description: params.serviceAddress,
+  });
+  const prodRes = await fetch("https://api.stripe.com/v1/products", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${key}`,
+      "Content-Type": "application/x-www-form-urlencoded",
+    },
+    body: prodBody.toString(),
+  });
+  if (!prodRes.ok) {
+    throw new Error(await parseStripeResponseError(prodRes));
+  }
+  const prodData = (await prodRes.json()) as { id: string };
+
+  // 3. Create Draft Quote in Stripe
+  const quoteBody = new URLSearchParams({
+    customer: customerId,
+    description: `${params.serviceType} — ${params.serviceAddress}`,
+    header: "Squeaky Kleaners Cleaning Quote",
+    footer:
+      "If you are happy with this quote, click the approval button in your email so our team can confirm your booking.",
+    "line_items[0][quantity]": "1",
+    "line_items[0][price_data][currency]": "aud",
+    "line_items[0][price_data][unit_amount]": String(
+      Math.round(params.totalAmount * 100)
+    ),
+    "line_items[0][price_data][product]": prodData.id,
+    "metadata[leadId]": params.leadId,
+  });
+  const quoteRes = await fetch("https://api.stripe.com/v1/quotes", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${key}`,
+      "Content-Type": "application/x-www-form-urlencoded",
+    },
+    body: quoteBody.toString(),
+  });
+  if (!quoteRes.ok) {
+    throw new Error(await parseStripeResponseError(quoteRes));
+  }
+  const draftQuote = (await quoteRes.json()) as { id: string };
+
+  // 4. Finalize Quote so Stripe generates the official Quote PDF
+  const finRes = await fetch(
+    `https://api.stripe.com/v1/quotes/${encodeURIComponent(draftQuote.id)}/finalize`,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}` },
+    }
+  );
+  if (!finRes.ok) {
+    throw new Error(await parseStripeResponseError(finRes));
+  }
+  return mapStripeQuote((await finRes.json()) as RawStripeQuote);
+}
+
+/**
+ * Downloads the official Stripe Quote PDF binary from files.stripe.com.
+ */
+export async function downloadStripeQuotePdf(
+  quoteId: string
+): Promise<Uint8Array | null> {
+  const key = getStripeKey();
+  const res = await fetch(
+    `https://files.stripe.com/v1/quotes/${encodeURIComponent(quoteId)}/pdf`,
+    {
+      headers: { Authorization: `Bearer ${key}` },
+      cache: "no-store",
+    }
+  );
+  if (!res.ok) return null;
+  const buf = await res.arrayBuffer();
+  if (buf.byteLength === 0 || buf.byteLength > 10 * 1024 * 1024) return null;
+  return new Uint8Array(buf);
+}

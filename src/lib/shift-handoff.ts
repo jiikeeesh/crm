@@ -22,12 +22,59 @@ export function resolveUserShift(
   return "ANY";
 }
 
+export function isDeveloperUser(user: Pick<AuthUser, "groups">): boolean {
+  return user.groups.includes("DEVELOPER");
+}
+
 export function isManagerOrOwner(user: Pick<AuthUser, "groups">): boolean {
   return (
     user.groups.includes("DEVELOPER") ||
     user.groups.includes("OWNER") ||
     user.groups.includes("MANAGER")
   );
+}
+
+/**
+ * Returns the automatic default shift label for the logged-in user.
+ * Non-developer users are locked to this default and cannot change it.
+ */
+export function getDefaultShiftOption(
+  user: Pick<AuthUser, "groups" | "shift" | "name">
+): ShiftHandoffOption {
+  const shift = resolveUserShift(user);
+  if (user.groups.includes("OWNER") && !user.groups.includes("DEVELOPER")) {
+    return {
+      value: "Admin Desk",
+      label: "Admin Desk (Auto)",
+      target: "ALL_SALES",
+    };
+  }
+  if (user.groups.includes("MANAGER") && !user.groups.includes("DEVELOPER")) {
+    return {
+      value: "Manager Desk",
+      label: "Manager Desk (Auto)",
+      target: "ALL_SALES",
+    };
+  }
+  if (shift === "PM") {
+    return {
+      value: "PM → AM Handoff",
+      label: "PM Shift (Evening Sales → AM)",
+      target: "AM_SALES",
+    };
+  }
+  if (shift === "AM") {
+    return {
+      value: "AM → PM Handoff",
+      label: "AM Shift (Morning Sales → PM)",
+      target: "PM_SALES",
+    };
+  }
+  return {
+    value: "To All Sales Team",
+    label: "Sales Team (Auto)",
+    target: "ALL_SALES",
+  };
 }
 
 /**
@@ -129,15 +176,9 @@ export function getAllowedShiftOptions(
 export function getShiftRoutingHint(
   user: Pick<AuthUser, "groups" | "shift" | "name">
 ): string {
-  if (isManagerOrOwner(user)) {
-    return "As Manager/Admin, you can send lead updates freely to AM Sales, PM Sales, or the entire Sales team.";
+  if (isDeveloperUser(user)) {
+    return "Developer access: you can change the shift handoff target freely.";
   }
-  const shift = resolveUserShift(user);
-  if (shift === "PM") {
-    return "You are on the PM Shift — you can send handoffs to the AM Shift or escalate to Manager / Admin.";
-  }
-  if (shift === "AM") {
-    return "You are on the AM Shift — you can send handoffs to the PM Shift or escalate to Manager / Admin.";
-  }
-  return "Leave handoff updates for the next shift rep or escalate to Manager / Admin.";
+  const def = getDefaultShiftOption(user);
+  return `Automatically set to "${def.label}" based on your logged-in account (locked).`;
 }

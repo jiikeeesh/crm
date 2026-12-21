@@ -21,6 +21,7 @@ import { requirePagePermission } from "@/lib/auth";
 import { AppShell } from "@/components/AppShell";
 import { AdminR2PhotosManager } from "@/components/AdminR2PhotosManager";
 import { CreateStaffForm } from "@/components/CreateStaffForm";
+import { DeveloperRolesManager } from "@/components/DeveloperRolesManager";
 import { ResetPasswordButton } from "@/components/ResetPasswordButton";
 import {
   createServiceTypeAction,
@@ -1308,35 +1309,46 @@ export default async function AdminPage({
               )}
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {allGroups.map((g) => {
-                const perms = groupPermMap.get(g.id) || [];
-                return (
-                  <div
-                    key={g.id}
-                    className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs"
-                  >
-                    <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
-                      <Shield className="w-4 h-4 text-[#0a6c7a]" />
-                      {g.name} ({g.id})
+            {isDeveloper ? (
+              <DeveloperRolesManager
+                roles={allGroups.map((g) => ({
+                  id: g.id,
+                  name: g.name,
+                  description: g.description,
+                  permissions: groupPermMap.get(g.id) || [],
+                }))}
+              />
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {allGroups.map((g) => {
+                  const perms = groupPermMap.get(g.id) || [];
+                  return (
+                    <div
+                      key={g.id}
+                      className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs"
+                    >
+                      <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
+                        <Shield className="w-4 h-4 text-[#0a6c7a]" />
+                        {g.name} ({g.id})
+                      </div>
+                      <p className="text-xs text-slate-500 mt-1">
+                        {g.description}
+                      </p>
+                      <div className="mt-3 flex flex-wrap gap-1.5">
+                        {perms.map((p) => (
+                          <span
+                            key={p}
+                            className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-mono text-[11px]"
+                          >
+                            {p}
+                          </span>
+                        ))}
+                      </div>
                     </div>
-                    <p className="text-xs text-slate-500 mt-1">
-                      {g.description}
-                    </p>
-                    <div className="mt-3 flex flex-wrap gap-1.5">
-                      {perms.map((p) => (
-                        <span
-                          key={p}
-                          className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-mono text-[11px]"
-                        >
-                          {p}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         )}
 

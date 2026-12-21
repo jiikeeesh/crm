@@ -74,8 +74,8 @@ export async function generateLeadQuoteInvoicePdf(params: {
     color: rgb(186 / 255, 218 / 255, 224 / 255),
   });
 
-  page.drawText("QUOTE INVOICE", {
-    x: width - margin - 140,
+  page.drawText("CLEANING QUOTE", {
+    x: width - margin - 150,
     y: height - 52,
     size: 16,
     font: fontBold,
