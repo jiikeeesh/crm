@@ -67,7 +67,8 @@ export async function proxy(request: NextRequest) {
   // Cleaners can only access Cleaner Portal, Alerts, and their Photo/Payment/Notification APIs
   if (
     isCleanerOnly &&
-    !pathname.startsWith("/cleaner") &&
+    pathname !== "/cleaner" &&
+    !pathname.startsWith("/cleaner/") &&
     !pathname.startsWith("/notifications") &&
     !pathname.startsWith("/api/notifications/") &&
     !pathname.startsWith("/api/jobs/") &&
@@ -137,7 +138,7 @@ export async function proxy(request: NextRequest) {
   }
 
   if (
-    pathname.startsWith("/cleaner") &&
+    (pathname === "/cleaner" || pathname.startsWith("/cleaner/")) &&
     !groups.includes("CLEANER") &&
     !isOwner &&
     !isManager
