@@ -1,8 +1,9 @@
 import { getCloudflareContext } from "@opennextjs/cloudflare";
-import { eq, inArray } from "drizzle-orm";
+import { desc, eq, inArray } from "drizzle-orm";
 import type { Database } from "@/db";
 import { nextRecordId } from "@/db/ids";
 import {
+  auditLogs,
   leadActivities,
   leads,
   serviceTypes,
@@ -10,7 +11,11 @@ import {
   users,
 } from "@/db/schema";
 import { logAudit } from "@/lib/audit";
-import { notifyManagersAndOwners, sendNotification } from "@/lib/notifications";
+import {
+  notifyManagersAndOwners,
+  sendNotification,
+  sendStaffTaskAssignedEmail,
+} from "@/lib/notifications";
 import { buildLeadInquiryThankYouEmail } from "@/lib/titan-smtp";
 
 interface RawWebsiteQuoteLead {
@@ -197,17 +202,58 @@ export async function syncWebsiteLeads(db: Database): Promise<{
     groupMap.set(ug.userId, arr);
   }
 
-  const salesRepUsers = allUsers.filter((u) =>
-    (groupMap.get(u.id) || []).includes("SALES_REP")
-  );
-  const defaultOwner =
-    salesRepUsers[0] ||
-    allUsers.find((u) => (groupMap.get(u.id) || []).includes("OWNER")) ||
-    allUsers.find((u) => (groupMap.get(u.id) || []).includes("MANAGER")) ||
-    allUsers[0];
+  const SHIFT_RANK: Record<string, number> = { AM: 0, PM: 1, ANY: 2 };
+  const sortByShiftAndId = (
+    a: typeof allUsers[number],
+    b: typeof allUsers[number]
+  ) => {
+    const ra = SHIFT_RANK[a.shift || "ANY"] ?? 2;
+    const rb = SHIFT_RANK[b.shift || "ANY"] ?? 2;
+    if (ra !== rb) return ra - rb;
+    return a.id.localeCompare(b.id);
+  };
 
-  if (!defaultOwner) {
+  const salesRepUsers = allUsers
+    .filter((u) => (groupMap.get(u.id) || []).includes("SALES_REP"))
+    .sort(sortByShiftAndId);
+
+  const adminFallbackUsers = allUsers
+    .filter((u) => {
+      const roles = groupMap.get(u.id) || [];
+      return roles.includes("MANAGER") || roles.includes("OWNER");
+    })
+    .sort(sortByShiftAndId);
+
+  // Alternate round-robin across all active Sales Reps (AM, PM, ANY); fall back to Manager/Owner
+  const assignmentPool =
+    salesRepUsers.length > 0
+      ? salesRepUsers
+      : adminFallbackUsers.length > 0
+        ? adminFallbackUsers
+        : allUsers;
+
+  if (assignmentPool.length === 0) {
     return { synced: 0, leadIds: [] };
+  }
+
+  // Find who received the last synced website lead so we alternate to the next person
+  const lastSyncedAudit = (
+    await db
+      .select({ actorId: auditLogs.actorId })
+      .from(auditLogs)
+      .where(eq(auditLogs.action, "WEBSITE_LEAD_SYNCED"))
+      .orderBy(desc(auditLogs.createdAt))
+      .limit(1)
+  )[0];
+
+  let rotationIdx = 0;
+  if (lastSyncedAudit?.actorId) {
+    const lastPoolIdx = assignmentPool.findIndex(
+      (u) => u.id === lastSyncedAudit.actorId
+    );
+    if (lastPoolIdx >= 0) {
+      rotationIdx = (lastPoolIdx + 1) % assignmentPool.length;
+    }
   }
 
   const leadIds: string[] = [];
@@ -223,6 +269,13 @@ export async function syncWebsiteLeads(db: Database): Promise<{
     if (!claim.meta || (claim.meta.changes ?? 0) === 0) {
       continue;
     }
+
+    const assignedOwner = assignmentPool[rotationIdx];
+    const assistedRep =
+      assignmentPool.length > 1
+        ? assignmentPool[(rotationIdx + 1) % assignmentPool.length]
+        : null;
+    rotationIdx = (rotationIdx + 1) % assignmentPool.length;
 
     const now = new Date().toISOString();
     const leadId = await nextRecordId(db, "LEAD");
@@ -263,9 +316,9 @@ export async function syncWebsiteLeads(db: Database): Promise<{
       preferredDate,
       status: "NEW",
       nextFollowUpAt: null,
-      leadOwnerId: defaultOwner.id,
+      leadOwnerId: assignedOwner.id,
       convertedById: null,
-      assistedById: null,
+      assistedById: assistedRep?.id || null,
       depositRequired: 100,
       depositStatus: "UNPAID",
       depositAmount: 0,
@@ -278,15 +331,15 @@ export async function syncWebsiteLeads(db: Database): Promise<{
     await db.insert(leadActivities).values({
       id: actId,
       leadId,
-      authorId: defaultOwner.id,
+      authorId: assignedOwner.id,
       type: "NOTE",
-      summary: `Auto-imported website quote (${leadSource})${quotedAmount > 0 ? ` — Est. A$${quotedAmount.toFixed(2)} incl. GST` : ""}. Service matched: ${matchedService}.${notes ? ` Details: ${notes}` : ""}`,
+      summary: `Auto-imported website quote (${leadSource})${quotedAmount > 0 ? ` — Est. A$${quotedAmount.toFixed(2)} incl. GST` : ""}. Service matched: ${matchedService}. Auto-assigned to ${assignedOwner.name}${assistedRep ? ` (Assisted: ${assistedRep.name})` : ""}.${notes ? ` Details: ${notes}` : ""}`,
       shiftLabel: "Website Quote",
       createdAt: now,
     });
 
     await logAudit(db, {
-      actorId: defaultOwner.id,
+      actorId: assignedOwner.id,
       action: "WEBSITE_LEAD_SYNCED",
       entityType: "LEAD",
       entityId: leadId,
@@ -297,17 +350,23 @@ export async function syncWebsiteLeads(db: Database): Promise<{
         serviceType: matchedService,
         quotedAmount,
         leadSource,
+        assignedOwnerId: assignedOwner.id,
+        assignedOwnerName: assignedOwner.name,
+        assistedById: assistedRep?.id || null,
       },
     });
 
-    // Notify Sales Reps + Managers/Owners in-app
+    // Notify Sales Reps (AM & PM) + Managers/Owners in-app
     for (const rep of salesRepUsers) {
+      const isPrimary = rep.id === assignedOwner.id;
       await sendNotification(db, {
         channel: "IN_APP",
         recipientUserId: rep.id,
         eventType: "LEAD_ASSIGNED",
-        title: `New Website Lead: ${leadId} (${customerName})`,
-        message: `${matchedService} in ${serviceArea}${quotedAmount > 0 ? ` • Est. A$${quotedAmount.toFixed(2)}` : ""} (${leadSource}).`,
+        title: isPrimary
+          ? `Assigned Website Lead: ${leadId} (${customerName})`
+          : `New Website Lead: ${leadId} (${customerName})`,
+        message: `${matchedService} in ${serviceArea}${quotedAmount > 0 ? ` • Est. A$${quotedAmount.toFixed(2)}` : ""} — Owner: ${assignedOwner.name} (${leadSource}).`,
         entityType: "LEAD",
         entityId: leadId,
       });
@@ -315,10 +374,44 @@ export async function syncWebsiteLeads(db: Database): Promise<{
     await notifyManagersAndOwners(db, {
       eventType: "LEAD_ASSIGNED",
       title: `New Website Lead: ${leadId} (${customerName})`,
-      message: `${matchedService} in ${serviceArea}${quotedAmount > 0 ? ` • Est. A$${quotedAmount.toFixed(2)}` : ""} imported from ${leadSource}.`,
+      message: `${matchedService} in ${serviceArea}${quotedAmount > 0 ? ` • Est. A$${quotedAmount.toFixed(2)}` : ""} assigned to ${assignedOwner.name} (${leadSource}).`,
       entityType: "LEAD",
       entityId: leadId,
     });
+
+    // Email assigned Sales Rep (and assisting rep if any) from no-reply@squeakycrm.com with direct lead link
+    await sendStaffTaskAssignedEmail(db, {
+      recipientUserId: assignedOwner.id,
+      recipientEmail: assignedOwner.email,
+      recipientName: assignedOwner.name,
+      taskType: "New Website Lead Assigned",
+      taskTitle: `${customerName} — ${matchedService}`,
+      taskRef: leadId,
+      summary: `${matchedService} at ${address} (${serviceArea})${quotedAmount > 0 ? ` • Est. A$${quotedAmount.toFixed(2)} incl. GST` : ""} via ${leadSource}.`,
+      scheduleOrDue: preferredDate,
+      assignedBy: leadSource,
+      directPath: `/leads/${leadId}`,
+      ctaLabel: "Open Lead in CRM",
+      entityType: "LEAD",
+      entityId: leadId,
+    });
+    if (assistedRep && assistedRep.id !== assignedOwner.id) {
+      await sendStaffTaskAssignedEmail(db, {
+        recipientUserId: assistedRep.id,
+        recipientEmail: assistedRep.email,
+        recipientName: assistedRep.name,
+        taskType: "Website Lead — Assisting Rep",
+        taskTitle: `${customerName} — ${matchedService}`,
+        taskRef: leadId,
+        summary: `Assigned to ${assignedOwner.name} with you as Assisting Rep (${matchedService}, ${serviceArea}).`,
+        scheduleOrDue: preferredDate,
+        assignedBy: leadSource,
+        directPath: `/leads/${leadId}`,
+        ctaLabel: "Open Lead in CRM",
+        entityType: "LEAD",
+        entityId: leadId,
+      });
+    }
 
     // Automatically send Thank-You email from info@squeakykleaners.com.au to the client
     if (email && email.includes("@")) {

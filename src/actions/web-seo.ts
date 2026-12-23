@@ -14,7 +14,7 @@ import {
 } from "@/db/schema";
 import { requirePermission } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
-import { sendNotification } from "@/lib/notifications";
+import { sendNotification, sendStaffTaskAssignedEmail } from "@/lib/notifications";
 
 const VALID_CATEGORIES = ["WEBSITE", "SEO", "BOTH"] as const;
 const VALID_PRIORITIES = ["LOW", "MEDIUM", "HIGH", "URGENT"] as const;
@@ -151,6 +151,49 @@ export async function createWebSeoTaskAction(formData: FormData) {
       entityType: "WEB_SEO_TASK",
       entityId: taskId,
     });
+  }
+
+  // Email assigned Designer/Manager (or all active DESIGN users if unassigned) from no-reply@squeakycrm.com
+  if (assignedToId) {
+    const assigneeGroups = await db
+      .select({ groupId: userGroups.groupId })
+      .from(userGroups)
+      .where(eq(userGroups.userId, assignedToId));
+    const isDesigner = assigneeGroups.some((g) => g.groupId === "DESIGN");
+    await sendStaffTaskAssignedEmail(db, {
+      recipientUserId: assignedToId,
+      taskType: `New ${category} Task`,
+      taskTitle: title,
+      taskRef: taskId,
+      summary: `[${priority} Priority] ${description.slice(0, 260)}${pageUrl ? ` • URL: ${pageUrl}` : ""}`,
+      scheduleOrDue: dueDate ? `Due ${dueDate}` : null,
+      assignedBy: actor.name,
+      directPath: isDesigner ? "/designer" : "/jobs?tab=websites-seo",
+      ctaLabel: "Open Task in CRM",
+      entityType: "WEB_SEO_TASK",
+      entityId: taskId,
+    });
+  } else {
+    const designMembers = await db
+      .select({ userId: userGroups.userId })
+      .from(userGroups)
+      .where(eq(userGroups.groupId, "DESIGN"));
+    const designIds = Array.from(new Set(designMembers.map((m) => m.userId)));
+    for (const uid of designIds) {
+      await sendStaffTaskAssignedEmail(db, {
+        recipientUserId: uid,
+        taskType: `New ${category} Task`,
+        taskTitle: title,
+        taskRef: taskId,
+        summary: `[${priority} Priority] ${description.slice(0, 260)}${pageUrl ? ` • URL: ${pageUrl}` : ""}`,
+        scheduleOrDue: dueDate ? `Due ${dueDate}` : null,
+        assignedBy: actor.name,
+        directPath: "/designer",
+        ctaLabel: "Open Designer Dashboard",
+        entityType: "WEB_SEO_TASK",
+        entityId: taskId,
+      });
+    }
   }
 
   revalidatePath("/websites-seo");

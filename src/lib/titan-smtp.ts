@@ -1552,3 +1552,79 @@ export function buildLeadFollowUpEmail(params: { customerName: string }) {
     ),
   };
 }
+
+export function buildStaffTaskAssignedEmail(params: {
+  recipientName: string;
+  taskType: string;
+  taskTitle: string;
+  taskRef: string;
+  summary: string;
+  scheduleOrDue?: string | null;
+  assignedBy: string;
+  directUrl: string;
+  ctaLabel?: string;
+}) {
+  const greeting = params.recipientName.trim() || "Team Member";
+  const cta = params.ctaLabel || "Open Task in CRM";
+  const subject = `${params.taskType}: ${params.taskTitle} | Squeaky Kleaners CRM`;
+
+  const text = [
+    `Hi ${greeting},`,
+    ``,
+    `A new task has been assigned to you in Squeaky Kleaners CRM:`,
+    ``,
+    `Task Type: ${params.taskType}`,
+    `Reference: ${params.taskRef}`,
+    `Title: ${params.taskTitle}`,
+    ...(params.scheduleOrDue ? [`Schedule / Due: ${params.scheduleOrDue}`] : []),
+    `Assigned By: ${params.assignedBy}`,
+    `Details: ${params.summary}`,
+    ``,
+    `Open directly: ${params.directUrl}`,
+    ``,
+    `---`,
+    `From: Administrative — Squeaky Kleaners Pty Ltd`,
+    `This is an automated no-reply notification from Squeaky Kleaners CRM.`,
+  ].join("\n");
+
+  const bodyHtml = `
+    <p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#334155;">
+      Hi <strong>${escapeHtml(greeting)}</strong>,
+    </p>
+    <p style="margin:0 0 18px;font-size:14px;line-height:1.6;color:#334155;">
+      A new task has been created and assigned to you in <strong>Squeaky Kleaners CRM</strong>:
+    </p>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f3f8f8;border:1px solid #cde0e3;border-radius:12px;padding:14px 16px;margin-bottom:18px;font-size:13px;">
+      <tr><td style="padding:6px 0;color:#475569;">Task Type</td><td style="padding:6px 0;font-weight:700;text-align:right;color:#0a6c7a;">${escapeHtml(params.taskType)}</td></tr>
+      <tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;">Reference</td><td style="padding:6px 0;font-family:monospace;font-weight:700;text-align:right;color:#07222b;border-top:1px solid #e2eef0;">${escapeHtml(params.taskRef)}</td></tr>
+      <tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;">Task</td><td style="padding:6px 0;font-weight:700;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(params.taskTitle)}</td></tr>
+      ${params.scheduleOrDue ? `<tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;">Schedule / Due</td><td style="padding:6px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(params.scheduleOrDue)}</td></tr>` : ""}
+      <tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;">Assigned By</td><td style="padding:6px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(params.assignedBy)}</td></tr>
+    </table>
+    <div style="margin:0 0 20px;padding:12px 14px;background:#f8fbfb;border:1px solid #d9e7e9;border-left:4px solid #0a6c7a;border-radius:10px;font-size:13px;line-height:1.6;color:#1e293b;">
+      ${escapeHtml(params.summary)}
+    </div>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-bottom:14px;">
+      <tr><td align="center">
+        <table role="presentation" cellspacing="0" cellpadding="0" border="0"><tr>
+          <td align="center" bgcolor="#0a6c7a" style="border-radius:10px;background-color:#0a6c7a;">
+            <a href="${escapeHtml(params.directUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:13px 26px;font-size:14px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:10px;">${escapeHtml(cta)} &rarr;</a>
+          </td>
+        </tr></table>
+      </td></tr>
+    </table>
+    <p style="margin:0;font-size:12px;line-height:1.5;color:#64748b;text-align:center;">
+      Direct link:<br/>
+      <a href="${escapeHtml(params.directUrl)}" style="color:#0a6c7a;word-break:break-all;">${escapeHtml(params.directUrl)}</a>
+    </p>
+  `;
+
+  return {
+    subject,
+    text,
+    html: wrapBrandedHtml(params.taskType, "Task Assigned to You", bodyHtml, {
+      isNoReply: true,
+      fromAdministrative: true,
+    }),
+  };
+}

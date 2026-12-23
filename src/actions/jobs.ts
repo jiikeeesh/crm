@@ -16,7 +16,11 @@ import { requirePermission, requireUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/rbac";
 import { logAudit } from "@/lib/audit";
 import { syncJobCommissions } from "@/lib/commissions";
-import { notifyManagersAndOwners, sendNotification } from "@/lib/notifications";
+import {
+  notifyManagersAndOwners,
+  sendNotification,
+  sendStaffTaskAssignedEmail,
+} from "@/lib/notifications";
 import {
   buildCleanerAssignedEmail,
   buildPaymentReceivedEmail,
@@ -55,6 +59,8 @@ export async function assignCleanerAction(formData: FormData) {
 
   let payout = existing.cleanerPayoutAmount;
   let assignedCleanerUserId: string | null = null;
+  let assignedCleanerEmail: string | null = null;
+  let assignedCleanerName: string | null = null;
   if (cleanerId) {
     const cln = (
       await db
@@ -65,6 +71,8 @@ export async function assignCleanerAction(formData: FormData) {
     )[0];
     if (!cln) throw new Error("Selected cleaner not found.");
     assignedCleanerUserId = cln.userId;
+    assignedCleanerEmail = cln.email;
+    assignedCleanerName = cln.name;
     if (cleanerPayoutOverride && String(cleanerPayoutOverride).trim() !== "") {
       payout = Number(cleanerPayoutOverride);
     } else if (cln.rateType === "PERCENTAGE") {
@@ -111,6 +119,24 @@ export async function assignCleanerAction(formData: FormData) {
       eventType: "JOB_ASSIGNED",
       title: `Job Assigned to You: ${jobId} (${existing.serviceType})`,
       message: `${actor.name} assigned ${jobId} on ${existing.scheduledDate} ${existing.scheduledTime || ""} at ${existing.serviceAddress}. Payout: A$${Number(payout).toFixed(2)}.`,
+      entityType: "JOB",
+      entityId: jobId,
+    });
+  }
+
+  if (cleanerId && cleanerId !== existing.cleanerId) {
+    await sendStaffTaskAssignedEmail(db, {
+      recipientUserId: assignedCleanerUserId,
+      recipientEmail: assignedCleanerEmail,
+      recipientName: assignedCleanerName,
+      taskType: "Job Assigned to You",
+      taskTitle: `${existing.serviceType} (${jobId})`,
+      taskRef: jobId,
+      summary: `Location: ${existing.serviceAddress}. Your Payout: A$${Number(payout).toFixed(2)}. Open the Cleaner Portal to view client details and update job progress.`,
+      scheduleOrDue: `${existing.scheduledDate} ${existing.scheduledTime || ""}`.trim(),
+      assignedBy: actor.name,
+      directPath: "/cleaner",
+      ctaLabel: "Open Cleaner Portal",
       entityType: "JOB",
       entityId: jobId,
     });
@@ -376,6 +402,23 @@ export async function sendJobOfferToCleanerAction(formData: FormData) {
     eventType: "CLEANER_JOB_OFFER",
     title: `New Job Offer: ${jobId}`,
     message: `Hi ${cln.name}, you have a new ${job.serviceType} offer on ${job.scheduledDate} at ${job.serviceAddress} ($${Number(payout).toFixed(2)}). Reply or open the Cleaner Portal to Accept/Decline.`,
+    entityType: "JOB",
+    entityId: jobId,
+  });
+
+  // Email cleaner from no-reply@squeakycrm.com with direct link to Accept/Decline in Cleaner Portal
+  await sendStaffTaskAssignedEmail(db, {
+    recipientUserId: cln.userId,
+    recipientEmail: cln.email,
+    recipientName: cln.name,
+    taskType: "New Job Offer",
+    taskTitle: `${job.serviceType} (${jobId})`,
+    taskRef: jobId,
+    summary: `Location: ${job.serviceAddress}. Your Payout: A$${Number(payout).toFixed(2)}. Open the Cleaner Portal to view full job card details and Accept or Decline.`,
+    scheduleOrDue: `${job.scheduledDate} ${job.scheduledTime || ""}`.trim(),
+    assignedBy: actor.name,
+    directPath: "/cleaner",
+    ctaLabel: "Open Job Offer in Cleaner Portal",
     entityType: "JOB",
     entityId: jobId,
   });

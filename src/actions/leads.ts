@@ -9,7 +9,11 @@ import { jobs, leadActivities, leads, payments, userGroups, users } from "@/db/s
 import { requirePermission } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
 import { syncJobCommissions } from "@/lib/commissions";
-import { notifyManagersAndOwners, sendNotification } from "@/lib/notifications";
+import {
+  notifyManagersAndOwners,
+  sendNotification,
+  sendStaffTaskAssignedEmail,
+} from "@/lib/notifications";
 import {
   buildLeadInquiryThankYouEmail,
   buildLeadQuoteInvoiceEmail,
@@ -110,7 +114,7 @@ export async function createLeadAction(formData: FormData) {
     details: { customerName, serviceType, leadSource, quotedAmount, leadOwnerId },
   });
 
-  // Notify assigned Lead Owner / Assisting Rep if someone else assigned them
+  // Notify assigned Lead Owner / Assisting Rep (in-app + no-reply email with direct link)
   if (leadOwnerId && leadOwnerId !== actor.id) {
     await sendNotification(db, {
       channel: "IN_APP",
@@ -122,6 +126,21 @@ export async function createLeadAction(formData: FormData) {
       entityId: leadId,
     });
   }
+  if (leadOwnerId) {
+    await sendStaffTaskAssignedEmail(db, {
+      recipientUserId: leadOwnerId,
+      taskType: "New Lead Assigned",
+      taskTitle: `${customerName} — ${serviceType}`,
+      taskRef: leadId,
+      summary: `${serviceType} at ${address} (${serviceArea}) via ${leadSource}.${Number.isFinite(quotedAmount) && quotedAmount > 0 ? ` Quoted: A$${quotedAmount.toFixed(2)}.` : ""}`,
+      scheduleOrDue: preferredDate,
+      assignedBy: actor.name,
+      directPath: `/leads/${leadId}`,
+      ctaLabel: "Open Lead in CRM",
+      entityType: "LEAD",
+      entityId: leadId,
+    });
+  }
   if (assistedById && assistedById !== actor.id && assistedById !== leadOwnerId) {
     await sendNotification(db, {
       channel: "IN_APP",
@@ -129,6 +148,19 @@ export async function createLeadAction(formData: FormData) {
       eventType: "LEAD_ASSIGNED",
       title: `Added as Assisting Rep: ${leadId} (${customerName})`,
       message: `${actor.name} added you to assist on ${leadId} (${serviceType}).`,
+      entityType: "LEAD",
+      entityId: leadId,
+    });
+    await sendStaffTaskAssignedEmail(db, {
+      recipientUserId: assistedById,
+      taskType: "Assisting Lead Assigned",
+      taskTitle: `${customerName} — ${serviceType}`,
+      taskRef: leadId,
+      summary: `You were added as Assisting Rep on ${leadId} (${serviceType}, ${serviceArea}).`,
+      scheduleOrDue: preferredDate,
+      assignedBy: actor.name,
+      directPath: `/leads/${leadId}`,
+      ctaLabel: "Open Lead in CRM",
       entityType: "LEAD",
       entityId: leadId,
     });

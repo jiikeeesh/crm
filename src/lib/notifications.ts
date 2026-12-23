@@ -1,8 +1,9 @@
 import { eq, inArray } from "drizzle-orm";
 import type { Database } from "@/db";
 import { nextRecordId } from "@/db/ids";
-import { integrationSettings, notifications, userGroups } from "@/db/schema";
+import { integrationSettings, notifications, userGroups, users } from "@/db/schema";
 import {
+  buildStaffTaskAssignedEmail,
   isTitanSmtpConfigured,
   sendTitanEmail,
   type TitanEmailAttachment,
@@ -16,6 +17,7 @@ const EMPLOYEE_NOREPLY_EVENTS = new Set([
   "CONTRACT_RESENT",
   "CONTRACT_SIGNED_COPY",
   "STAFF_BROADCAST_EMAIL",
+  "STAFF_TASK_ASSIGNED_EMAIL",
 ]);
 
 function resolveEmailSenderProfile(params: {
@@ -282,5 +284,78 @@ export async function notifyManagersAndOwners(
       recipientUserId: uid,
       ...notifParams,
     });
+  }
+}
+
+export async function sendStaffTaskAssignedEmail(
+  db: Database,
+  params: {
+    recipientUserId?: string | null;
+    recipientEmail?: string | null;
+    recipientName?: string | null;
+    taskType: string;
+    taskTitle: string;
+    taskRef: string;
+    summary: string;
+    scheduleOrDue?: string | null;
+    assignedBy: string;
+    directPath: string;
+    ctaLabel?: string;
+    entityType: string;
+    entityId: string;
+  }
+): Promise<void> {
+  try {
+    let email = (params.recipientEmail || "").trim();
+    let name = (params.recipientName || "").trim();
+
+    if ((!email || !name) && params.recipientUserId) {
+      const userRow = (
+        await db
+          .select({ name: users.name, email: users.email, isActive: users.isActive })
+          .from(users)
+          .where(eq(users.id, params.recipientUserId))
+          .limit(1)
+      )[0];
+      if (!userRow || !userRow.isActive) return;
+      if (!email) email = (userRow.email || "").trim();
+      if (!name) name = userRow.name;
+    }
+
+    if (!email || !email.includes("@")) return;
+
+    const baseAppUrl = (
+      process.env.NEXT_PUBLIC_APP_URL || "https://squeakycrm.com"
+    ).replace(/\/$/, "");
+    const cleanPath = params.directPath.startsWith("/")
+      ? params.directPath
+      : `/${params.directPath}`;
+    const directUrl = `${baseAppUrl}${cleanPath}`;
+
+    const content = buildStaffTaskAssignedEmail({
+      recipientName: name || "Team Member",
+      taskType: params.taskType,
+      taskTitle: params.taskTitle,
+      taskRef: params.taskRef,
+      summary: params.summary,
+      scheduleOrDue: params.scheduleOrDue,
+      assignedBy: params.assignedBy,
+      directUrl,
+      ctaLabel: params.ctaLabel,
+    });
+
+    await sendNotification(db, {
+      channel: "EMAIL",
+      recipientContact: email,
+      eventType: "STAFF_TASK_ASSIGNED_EMAIL",
+      title: content.subject,
+      message: content.text,
+      html: content.html,
+      entityType: params.entityType,
+      entityId: params.entityId,
+      senderProfile: "NOREPLY",
+    });
+  } catch {
+    // Non-fatal: never block core CRM actions if outbound email transiently fails
   }
 }
