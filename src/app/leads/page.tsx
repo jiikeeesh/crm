@@ -10,6 +10,7 @@ import {
   users,
 } from "@/db/schema";
 import { requirePagePermission } from "@/lib/auth";
+import { syncWebsiteLeads } from "@/lib/website-leads-sync";
 import { AppShell } from "@/components/AppShell";
 import { AirbnbQuoteCalculator } from "@/components/AirbnbQuoteCalculator";
 import { addLeadActivityAction, createLeadAction } from "@/actions/leads";
@@ -49,6 +50,7 @@ export default async function LeadsPage({
   const sp = await searchParams;
   const db = await getDb();
   await ensureSeeded(db);
+  await syncWebsiteLeads(db);
   const formatDateTime = await getDateTimeFormatter();
 
   const [

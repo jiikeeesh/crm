@@ -3,6 +3,7 @@ import type { Database } from "@/db";
 import { jobs, leads, notifications, payments } from "@/db/schema";
 import { notifyManagersAndOwners, sendNotification } from "./notifications";
 import { buildLeadFollowUpEmail } from "./titan-smtp";
+import { syncWebsiteLeads } from "./website-leads-sync";
 
 const TWO_DAYS_MS = 48 * 3600_000;
 let lastAutoFollowUpCheckMs = 0;
@@ -116,7 +117,11 @@ export async function runReminderSweep(db: Database): Promise<{
   unassignedJobs: number;
   cashHeldCount: number;
   leadFollowUpEmailsSent: number;
+  websiteLeadsSynced: number;
 }> {
+  // 0. Sync any new website quote leads from D1 `website_quote_leads` first
+  const websiteSync = await syncWebsiteLeads(db);
+
   const now = Date.now();
   const [allLeads, allJobs, allPayments] = await Promise.all([
     db.select().from(leads),
@@ -212,5 +217,6 @@ export async function runReminderSweep(db: Database): Promise<{
     unassignedJobs: unassignedJobs.length,
     cashHeldCount: cashHeld.length,
     leadFollowUpEmailsSent,
+    websiteLeadsSynced: websiteSync.synced,
   };
 }
