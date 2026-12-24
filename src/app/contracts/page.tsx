@@ -10,7 +10,7 @@ import { SendContractForm } from "@/components/SendContractForm";
 import { ContractRowActions } from "@/components/ContractRowActions";
 import { ContractsAutoSync } from "@/components/ContractsAutoSync";
 import { getDateTimeFormatter } from "@/lib/timezone";
-import { formatPayStructure } from "@/lib/contract-template";
+import { formatPayStructure, getContractTemplate } from "@/lib/contract-template";
 import { FileSignature, Send } from "lucide-react";
 
 export const dynamic = "force-dynamic";
@@ -160,9 +160,14 @@ export default async function ContractsPage() {
                     <div key={c.id} className="p-4 space-y-3">
                       <div className="flex items-start justify-between gap-2">
                         <div>
-                          <span className="font-mono text-xs font-bold text-[#0a6c7a]">
-                            {c.id}
-                          </span>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-mono text-xs font-bold text-[#0a6c7a]">
+                              {c.id}
+                            </span>
+                            <span className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-[10px] font-semibold text-slate-600">
+                              {getContractTemplate(c.templateType).shortLabel}
+                            </span>
+                          </div>
                           <div className="text-sm font-bold text-slate-900">
                             {c.recipientName || "Awaiting Contractor Details"}
                           </div>
@@ -228,8 +233,13 @@ export default async function ContractsPage() {
                       return (
                         <tr key={c.id} className="align-top hover:bg-slate-50/60">
                           <td className="px-4 py-3">
-                            <div className="font-mono text-xs font-bold text-[#0a6c7a]">
-                              {c.id}
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-mono text-xs font-bold text-[#0a6c7a]">
+                                {c.id}
+                              </span>
+                              <span className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-[10px] font-semibold text-slate-600">
+                                {getContractTemplate(c.templateType).shortLabel}
+                              </span>
                             </div>
                             <div className="font-semibold text-slate-900">
                               {c.recipientName || "Awaiting Contractor Details"}

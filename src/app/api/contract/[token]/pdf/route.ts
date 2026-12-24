@@ -43,6 +43,7 @@ export async function GET(
 
   const pdfBytes = await buildContractPdf({
     id: row.id,
+    templateType: row.templateType,
     roleTitle: row.roleTitle,
     payType: row.payType,
     payRate: row.payRate,

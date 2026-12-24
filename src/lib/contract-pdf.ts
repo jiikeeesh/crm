@@ -7,18 +7,16 @@ import {
 } from "pdf-lib";
 import {
   COMPANY,
-  CONTRACT_INTRO,
-  CONTRACT_SECTIONS,
-  CONTRACT_SUBTITLE,
-  CONTRACT_TITLE,
   formatAuDate,
   formatPayStructure,
+  getContractTemplate,
   type ContractFormValues,
 } from "@/lib/contract-template";
 import { DIRECTOR_SIGNATURE_PNG_BASE64 } from "@/lib/director-signature";
 
 export interface ContractPdfInput {
   id: string;
+  templateType?: string | null;
   roleTitle: string;
   payType: string;
   payRate: number;
@@ -63,10 +61,11 @@ function decodeBase64(b64: string): Uint8Array {
 export async function buildContractPdf(
   input: ContractPdfInput
 ): Promise<Uint8Array> {
+  const tpl = getContractTemplate(input.templateType);
   const pdf = await PDFDocument.create();
-  pdf.setTitle(`Subcontractor Services Agreement ${input.id}`);
+  pdf.setTitle(`${tpl.title} ${input.id}`);
   pdf.setAuthor(COMPANY.legalName);
-  pdf.setSubject("Sole Trader / Subcontractor Services Agreement");
+  pdf.setSubject(tpl.title);
 
   const regular = await pdf.embedFont(StandardFonts.Helvetica);
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
@@ -226,14 +225,14 @@ export async function buildContractPdf(
     font: bold,
     color: rgb(0.58, 0.77, 0.99),
   });
-  page.drawText(CONTRACT_TITLE, {
+  page.drawText(clean(tpl.title), {
     x: MARGIN,
     y: PAGE_H - 56,
-    size: 15,
+    size: 13.5,
     font: bold,
     color: rgb(1, 1, 1),
   });
-  page.drawText(clean(CONTRACT_SUBTITLE), {
+  page.drawText(clean(tpl.subtitle), {
     x: MARGIN,
     y: PAGE_H - 74,
     size: 9.5,
@@ -278,7 +277,7 @@ export async function buildContractPdf(
 
   // ---- Preamble ----------------------------------------------------------
   const signDateFormatted = formatAuDate(input.signedAt);
-  paragraph(`${CONTRACT_INTRO} ${signDateFormatted}`, { gap: 6 });
+  paragraph(`${tpl.intro} ${signDateFormatted}`, { gap: 6 });
 
   // ---- Parties -----------------------------------------------------------
   heading("PARTIES");
@@ -308,7 +307,7 @@ export async function buildContractPdf(
   ]);
 
   // ---- Contract clauses --------------------------------------------------
-  for (const section of CONTRACT_SECTIONS) {
+  for (const section of tpl.sections) {
     heading(section.heading);
     for (const clause of section.clauses) {
       const lead = clause.n ? `${clause.n}  ${clause.text}` : clause.text;

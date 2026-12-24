@@ -3,6 +3,10 @@
 import { useActionState, useEffect, useRef, useState } from "react";
 import { submitPublicContractAction } from "@/actions/contracts";
 import {
+  getContractTemplate,
+  type ContractTemplateId,
+} from "@/lib/contract-template";
+import {
   CheckCircle2,
   Download,
   Eraser,
@@ -14,16 +18,19 @@ import {
 export function PublicContractForm({
   token,
   contractId,
+  templateType = "STANDARD",
   defaultName,
   defaultEmail,
   defaultStartDate,
 }: {
   token: string;
   contractId: string;
+  templateType?: ContractTemplateId;
   defaultName: string;
   defaultEmail: string;
   defaultStartDate: string;
 }) {
+  const tpl = getContractTemplate(templateType);
   const [state, action, pending] = useActionState(
     submitPublicContractAction,
     undefined
@@ -287,9 +294,7 @@ export function PublicContractForm({
               className="mt-0.5 w-4 h-4 accent-[#0a6c7a]"
             />
             <span>
-              <strong>Full understanding</strong> — I have read and understood
-              all 16 sections of this Sole Trader / Subcontractor Services
-              Agreement.
+              <strong>Full understanding</strong> — {tpl.acceptanceCheckboxes.understanding}
             </span>
           </label>
           <label className="flex items-start gap-2.5 cursor-pointer">
@@ -300,9 +305,7 @@ export function PublicContractForm({
               className="mt-0.5 w-4 h-4 accent-[#0a6c7a]"
             />
             <span>
-              <strong>Independent status</strong> — I am an independent ABN
-              contractor responsible for my own tax, GST, super, insurance, and
-              WHS compliance.
+              <strong>Independent status</strong> — {tpl.acceptanceCheckboxes.independent}
             </span>
           </label>
           <label className="flex items-start gap-2.5 cursor-pointer">
@@ -313,8 +316,7 @@ export function PublicContractForm({
               className="mt-0.5 w-4 h-4 accent-[#0a6c7a]"
             />
             <span>
-              <strong>Acceptance of all terms</strong> — I accept all terms and
-              agree my digital signature is legally binding under NSW law.
+              <strong>Acceptance of all terms</strong> — {tpl.acceptanceCheckboxes.terms}
             </span>
           </label>
         </div>

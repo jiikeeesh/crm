@@ -3,13 +3,10 @@ import { getDb } from "@/db";
 import { contracts } from "@/db/schema";
 import {
   COMPANY,
-  CONTRACT_INTRO,
-  CONTRACT_SECTIONS,
-  CONTRACT_SUBTITLE,
-  CONTRACT_TITLE,
   formatAuDate,
   formatAuDateTime,
   formatPayStructure,
+  getContractTemplate,
 } from "@/lib/contract-template";
 import { PublicContractForm } from "./PublicContractForm";
 import { AlertTriangle, CheckCircle2, Download } from "lucide-react";
@@ -33,6 +30,8 @@ export default async function PublicContractPage({
         )[0]
       : null;
 
+  const tpl = getContractTemplate(contract?.templateType);
+
   return (
     <div className="min-h-screen bg-[#f1f5f9] py-8 px-4">
       <div className="max-w-3xl mx-auto space-y-6">
@@ -51,10 +50,10 @@ export default async function PublicContractPage({
                 {COMPANY.legalName} &bull; ABN {COMPANY.abn}
               </div>
               <h1 className="text-lg sm:text-xl font-extrabold leading-tight mt-0.5">
-                {CONTRACT_TITLE}
+                {tpl.title}
               </h1>
               <p className="text-xs text-slate-300 mt-0.5">
-                {CONTRACT_SUBTITLE}
+                {tpl.subtitle}
               </p>
             </div>
           </div>
@@ -132,7 +131,7 @@ export default async function PublicContractPage({
             <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-4 shadow-xs">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
                 <span>
-                  {CONTRACT_INTRO}{" "}
+                  {tpl.intro}{" "}
                   <strong className="text-slate-900">
                     {formatAuDate(new Date().toISOString())}
                   </strong>
@@ -195,20 +194,20 @@ export default async function PublicContractPage({
               </div>
             </div>
 
-            {/* Full 16-Section Contract Terms */}
+            {/* Full Contract Terms */}
             <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-7 space-y-5 shadow-xs">
               <div className="border-b border-slate-200 pb-3">
                 <h2 className="text-base font-bold text-slate-900">
                   Agreement Terms &amp; Conditions
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Please read all 16 sections carefully before completing and
-                  signing below.
+                  Please read all {tpl.sectionCount} sections carefully before
+                  completing and signing below.
                 </p>
               </div>
 
               <div className="space-y-5 text-sm text-slate-700 leading-relaxed">
-                {CONTRACT_SECTIONS.map((sec) => (
+                {tpl.sections.map((sec) => (
                   <section key={sec.heading} className="space-y-2">
                     <h3 className="text-xs font-extrabold text-[#07222b] uppercase tracking-wide border-b border-slate-100 pb-1">
                       {sec.heading}
@@ -244,6 +243,7 @@ export default async function PublicContractPage({
             <PublicContractForm
               token={token}
               contractId={contract.id}
+              templateType={tpl.id}
               defaultName={contract.recipientName || ""}
               defaultEmail={contract.recipientEmail}
               defaultStartDate={contract.startDate || ""}

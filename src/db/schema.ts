@@ -401,6 +401,7 @@ export const webSeoAttachments = sqliteTable("web_seo_attachments", {
 export const contracts = sqliteTable("contracts", {
   id: text("id").primaryKey(), // CTR-001
   token: text("token").notNull().unique(), // secure public link token
+  templateType: text("template_type").notNull().default("STANDARD"), // STANDARD | COMPREHENSIVE
   recipientName: text("recipient_name").notNull(),
   recipientEmail: text("recipient_email").notNull(),
   roleTitle: text("role_title").notNull().default("Cleaner"),

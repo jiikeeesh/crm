@@ -2,11 +2,14 @@
 
 import { useActionState, useState } from "react";
 import { sendContractAction } from "@/actions/contracts";
-import { Check, Copy, Send } from "lucide-react";
+import { CONTRACT_TEMPLATES, type ContractTemplateId } from "@/lib/contract-template";
+import { Check, Copy, FileText, Send } from "lucide-react";
 
 export function SendContractForm() {
   const [state, action, pending] = useActionState(sendContractAction, undefined);
   const [copied, setCopied] = useState(false);
+  const [selectedTemplate, setSelectedTemplate] =
+    useState<ContractTemplateId>("COMPREHENSIVE");
 
   const copyLink = async (url: string) => {
     try {
@@ -72,6 +75,48 @@ export function SendContractForm() {
       )}
 
       <form action={action} className="space-y-4">
+        <div className="space-y-1.5">
+          <label className="block text-xs font-semibold text-slate-600">
+            Contract Type *
+          </label>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {(["COMPREHENSIVE", "STANDARD"] as ContractTemplateId[]).map(
+              (tplId) => {
+                const tpl = CONTRACT_TEMPLATES[tplId];
+                const active = selectedTemplate === tplId;
+                return (
+                  <label
+                    key={tplId}
+                    className={`flex items-start gap-2.5 p-3 rounded-xl border cursor-pointer transition ${
+                      active
+                        ? "bg-[#e9f6f8] border-[#0a6c7a] ring-1 ring-[#0a6c7a]/20"
+                        : "bg-white border-slate-200 hover:border-slate-300"
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="templateType"
+                      value={tplId}
+                      checked={active}
+                      onChange={() => setSelectedTemplate(tplId)}
+                      className="mt-0.5 accent-[#0a6c7a]"
+                    />
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                        <FileText className="w-3.5 h-3.5 text-[#0a6c7a] shrink-0" />
+                        {tpl.label}
+                      </div>
+                      <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">
+                        {tpl.description}
+                      </p>
+                    </div>
+                  </label>
+                );
+              }
+            )}
+          </div>
+        </div>
+
         <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-end">
           <div className="flex-1">
             <label className="block text-xs font-semibold text-slate-600 mb-1">

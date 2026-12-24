@@ -17,7 +17,9 @@ import { logAudit } from "@/lib/audit";
 import { getAppBaseUrl } from "@/lib/app-url";
 import {
   formatAuDateTime,
+  getContractTemplate,
   normalizeContractForm,
+  normalizeContractTemplateId,
   validateContractForm,
   validateSignature,
   type ContractFieldErrors,
@@ -73,6 +75,8 @@ export async function sendContractAction(
     .trim()
     .toLowerCase();
   const recipientName = String(formData.get("recipientName") || "").trim();
+  const templateType = normalizeContractTemplateId(formData.get("templateType"));
+  const templateDef = getContractTemplate(templateType);
   const roleTitle =
     String(formData.get("roleTitle") || "Subcontractor Cleaner").trim() ||
     "Subcontractor Cleaner";
@@ -99,6 +103,7 @@ export async function sendContractAction(
   await db.insert(contracts).values({
     id: contractId,
     token,
+    templateType,
     recipientName,
     recipientEmail,
     roleTitle,
@@ -150,7 +155,16 @@ export async function sendContractAction(
     action: "CONTRACT_SENT",
     entityType: "CONTRACT",
     entityId: contractId,
-    details: { recipientName, recipientEmail, roleTitle, payType, payRate, startDate },
+    details: {
+      templateType,
+      templateLabel: templateDef.label,
+      recipientName,
+      recipientEmail,
+      roleTitle,
+      payType,
+      payRate,
+      startDate,
+    },
   });
 
   // Sync notification to Managers & Owners when a non-developer sends a contract
@@ -315,9 +329,9 @@ export async function submitPublicContractAction(
   const acceptIndependent = formData.get("acceptIndependent") === "on";
   const acceptTerms = formData.get("acceptTerms") === "on";
   if (!acceptUnderstanding || !acceptIndependent || !acceptTerms) {
+    const tpl = getContractTemplate(existing.templateType);
     return {
-      error:
-        "Please tick all three acceptance confirmations in Section 16 before signing.",
+      error: `Please tick all three acceptance confirmations in Section ${tpl.sectionCount} before signing.`,
     };
   }
 
