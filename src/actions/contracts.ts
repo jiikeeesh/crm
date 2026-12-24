@@ -17,13 +17,16 @@ import { logAudit } from "@/lib/audit";
 import { getAppBaseUrl } from "@/lib/app-url";
 import {
   formatAuDateTime,
+  formatPayStructure,
   getContractTemplate,
+  getDefaultRoleScheduleForGroups,
   normalizeContractForm,
   normalizeContractTemplateId,
   validateContractForm,
   validateSignature,
   type ContractFieldErrors,
   type ContractFormValues,
+  type RoleScheduleDetails,
 } from "@/lib/contract-template";
 import { notifyManagersAndOwners, sendNotification } from "@/lib/notifications";
 import {
@@ -317,7 +320,7 @@ export async function submitPublicContractAction(
     startDate: formData.get("startDate"),
   });
 
-  const fieldErrors = validateContractForm(values);
+  const fieldErrors = validateContractForm(values, existing.templateType);
   if (Object.keys(fieldErrors).length > 0) {
     return {
       error: "Please fix the highlighted fields before signing.",
@@ -354,6 +357,20 @@ export async function submitPublicContractAction(
   );
   const now = new Date().toISOString();
 
+  // Preserve pre-populated Schedule A Role Details when signing a ROLE_AGREEMENT
+  let preservedRoleSchedule: RoleScheduleDetails | undefined;
+  if (existing.templateType === "ROLE_AGREEMENT" && existing.formData) {
+    try {
+      const pre = JSON.parse(existing.formData) as Partial<ContractFormValues>;
+      if (pre.roleSchedule) preservedRoleSchedule = pre.roleSchedule;
+    } catch {
+      // ignore
+    }
+  }
+  const finalFormValues: ContractFormValues = preservedRoleSchedule
+    ? { ...values, roleSchedule: preservedRoleSchedule }
+    : values;
+
   // Atomic lock: only update if still PENDING
   const updated = await db
     .update(contracts)
@@ -362,7 +379,7 @@ export async function submitPublicContractAction(
       recipientEmail: values.email,
       startDate: values.startDate,
       status: "SIGNED",
-      formData: JSON.stringify(values),
+      formData: JSON.stringify(finalFormValues),
       signatureType,
       signatureData,
       signedAt: now,
@@ -499,6 +516,12 @@ export async function importContractToStaffAction(
   )[0];
 
   if (!contract) return { error: "Contract not found." };
+  if (contract.templateType === "ROLE_AGREEMENT") {
+    return {
+      error:
+        "Schedule A Role Agreements belong to an already-imported employee and do not need to be imported again.",
+    };
+  }
   if (contract.status === "IMPORTED" || contract.importedUserId) {
     return { error: "This contract has already been imported to Staff." };
   }
@@ -700,4 +723,214 @@ export async function deleteContractAction(formData: FormData) {
 
   revalidatePath(`/contract/${existing.token}`);
   revalidatePath("/contracts");
+}
+
+interface SendRoleAgreementState {
+  error?: string;
+  sent?: {
+    id: string;
+    recipientEmail: string;
+    assignedRole: string;
+    contractUrl: string;
+    emailStatus: string;
+  };
+}
+
+/**
+ * Sends Schedule A — Role Agreement & Appointment Form (Nepal Team).
+ * STRICTLY gated: can ONLY be sent for an employee who has already been imported into CRM Staff,
+ * and automatically populates their assigned CRM role, reporting line, shift, and ID details.
+ */
+export async function sendRoleAgreementAction(
+  _prevState: SendRoleAgreementState | undefined,
+  formData: FormData
+): Promise<SendRoleAgreementState> {
+  const actor = await requirePermission("contracts:manage");
+  const db = await getDb();
+
+  const sourceContractId = String(formData.get("sourceContractId") || "").trim();
+  if (!sourceContractId) {
+    return { error: "Source imported contract ID is required." };
+  }
+
+  const source = (
+    await db
+      .select()
+      .from(contracts)
+      .where(eq(contracts.id, sourceContractId))
+      .limit(1)
+  )[0];
+
+  if (!source) {
+    return { error: "Original contract not found." };
+  }
+  if (source.status !== "IMPORTED" || !source.importedUserId) {
+    return {
+      error:
+        "Role Agreement (Schedule A) can only be sent after the employee has been imported to Staff.",
+    };
+  }
+
+  const importedUser = (
+    await db
+      .select()
+      .from(users)
+      .where(eq(users.id, source.importedUserId))
+      .limit(1)
+  )[0];
+
+  if (!importedUser) {
+    return { error: "Imported staff account not found." };
+  }
+
+  const roleRows = await db
+    .select({ groupId: userGroups.groupId })
+    .from(userGroups)
+    .where(eq(userGroups.userId, importedUser.id));
+  const groupIds = roleRows.map((r) => r.groupId);
+
+  const defaults = getDefaultRoleScheduleForGroups(groupIds, importedUser.shift);
+
+  let prevForm: Partial<ContractFormValues> = {};
+  if (source.formData) {
+    try {
+      prevForm = JSON.parse(source.formData) as Partial<ContractFormValues>;
+    } catch {
+      prevForm = {};
+    }
+  }
+
+  const employmentTypeHours =
+    String(formData.get("employmentTypeHours") || "").trim() ||
+    "Full-Time Remote (40 hrs/week)";
+  const selectedShift =
+    String(formData.get("selectedShift") || "").trim() ||
+    defaults.selectedShift;
+  const agreedCompensation =
+    String(formData.get("agreedCompensation") || "").trim() ||
+    (source.payRate > 0
+      ? formatPayStructure(source.payType, source.payRate)
+      : "As agreed in writing with Director");
+  const dutiesKpis =
+    String(formData.get("dutiesKpis") || "").trim() || defaults.dutiesKpis;
+  const startDate =
+    String(formData.get("startDate") || "").trim() ||
+    prevForm.startDate ||
+    source.startDate ||
+    new Date().toISOString().slice(0, 10);
+
+  const roleSchedule: RoleScheduleDetails = {
+    sourceContractId: source.id,
+    importedUserId: importedUser.id,
+    assignedRole: defaults.assignedRole,
+    workMode: "Remote — Operating from Nepal",
+    reportingTo: defaults.reportingTo,
+    probationPeriod: "3 Months from Start Date (see Section 3 below)",
+    employmentTypeHours,
+    selectedShift,
+    agreedCompensation,
+    dutiesKpis,
+  };
+
+  const prefilledForm: ContractFormValues = {
+    fullLegalName: importedUser.name || prevForm.fullLegalName || source.recipientName,
+    abn: prevForm.abn || "",
+    address: prevForm.address || "Nepal",
+    phone: importedUser.phone || prevForm.phone || "",
+    email: importedUser.email,
+    emergencyName: prevForm.emergencyName || "",
+    emergencyRelationship: prevForm.emergencyRelationship || "",
+    emergencyPhone: prevForm.emergencyPhone || "",
+    bankAccountName: prevForm.bankAccountName || "",
+    bankBsb: prevForm.bankBsb || "",
+    bankAccountNumber: prevForm.bankAccountNumber || "",
+    gstRegistered: false,
+    insuranceProvider: "",
+    insurancePolicyNumber: "",
+    startDate,
+    roleSchedule,
+  };
+
+  const contractId = await nextRecordId(db, "CONTRACT");
+  const token = generateSecureToken(24);
+  const now = new Date().toISOString();
+
+  await db.insert(contracts).values({
+    id: contractId,
+    token,
+    templateType: "ROLE_AGREEMENT",
+    recipientName: prefilledForm.fullLegalName,
+    recipientEmail: importedUser.email,
+    roleTitle: defaults.assignedRole,
+    payType: source.payType,
+    payRate: source.payRate,
+    startDate,
+    status: "PENDING",
+    sentById: actor.id,
+    createdAt: now,
+    lastSentAt: now,
+    formData: JSON.stringify(prefilledForm),
+    importedUserId: importedUser.id,
+  });
+
+  const baseUrl = await getAppBaseUrl();
+  const contractUrl = `${baseUrl}/contract/${token}`;
+
+  const emailContent = buildContractRequestEmail({
+    name: prefilledForm.fullLegalName,
+    contractId,
+    contractUrl,
+    roleTitle: `Schedule A — Role Agreement (${defaults.assignedRole})`,
+    startDate,
+    senderName: actor.name,
+  });
+
+  const notifId = await sendNotification(db, {
+    channel: "EMAIL",
+    recipientContact: importedUser.email,
+    eventType: "CONTRACT_SENT",
+    title: emailContent.subject,
+    message: emailContent.text,
+    html: emailContent.html,
+    entityType: "CONTRACT",
+    entityId: contractId,
+  });
+
+  const notifRow = (
+    await db
+      .select({ status: notifications.status })
+      .from(notifications)
+      .where(eq(notifications.id, notifId))
+      .limit(1)
+  )[0];
+
+  await logAudit(db, {
+    actorId: actor.id,
+    action: "ROLE_AGREEMENT_SENT",
+    entityType: "CONTRACT",
+    entityId: contractId,
+    details: {
+      sourceContractId: source.id,
+      importedUserId: importedUser.id,
+      recipientEmail: importedUser.email,
+      assignedRole: defaults.assignedRole,
+      reportingTo: defaults.reportingTo,
+      selectedShift,
+      employmentTypeHours,
+    },
+  });
+
+  revalidatePath("/contracts");
+  revalidatePath("/sales");
+  revalidatePath("/admin");
+
+  return {
+    sent: {
+      id: contractId,
+      recipientEmail: importedUser.email,
+      assignedRole: defaults.assignedRole,
+      contractUrl,
+      emailStatus: notifRow?.status || "QUEUED",
+    },
+  };
 }

@@ -79,9 +79,10 @@ export function SendContractForm() {
           <label className="block text-xs font-semibold text-slate-600">
             Contract Type *
           </label>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            {(["COMPREHENSIVE", "STANDARD"] as ContractTemplateId[]).map(
-              (tplId) => {
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+            {(
+              ["COMPREHENSIVE", "STANDARD", "REMOTE_NEPAL"] as ContractTemplateId[]
+            ).map((tplId) => {
                 const tpl = CONTRACT_TEMPLATES[tplId];
                 const active = selectedTemplate === tplId;
                 return (

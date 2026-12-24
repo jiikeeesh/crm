@@ -1,4 +1,4 @@
-import { desc, eq } from "drizzle-orm";
+import { desc } from "drizzle-orm";
 import { getDb } from "@/db";
 import { ensureSeeded } from "@/db/seed";
 import { contracts, userGroups, users } from "@/db/schema";
@@ -10,7 +10,11 @@ import { SendContractForm } from "@/components/SendContractForm";
 import { ContractRowActions } from "@/components/ContractRowActions";
 import { ContractsAutoSync } from "@/components/ContractsAutoSync";
 import { getDateTimeFormatter } from "@/lib/timezone";
-import { formatPayStructure, getContractTemplate } from "@/lib/contract-template";
+import {
+  formatPayStructure,
+  getContractTemplate,
+  getDefaultRoleScheduleForGroups,
+} from "@/lib/contract-template";
 import { FileSignature, Send } from "lucide-react";
 
 export const dynamic = "force-dynamic";
@@ -37,23 +41,53 @@ export default async function ContractsPage() {
   await ensureSeeded(db);
   const formatDateTime = await getDateTimeFormatter();
 
-  const [allContracts, allUsers, devGroups, baseUrl] = await Promise.all([
+  const [allContracts, allUsers, allUserGroupRows, baseUrl] = await Promise.all([
     db.select().from(contracts).orderBy(desc(contracts.createdAt)),
     db
       .select({
         id: users.id,
         name: users.name,
         staffCode: users.staffCode,
+        shift: users.shift,
       })
       .from(users),
     db
-      .select({ userId: userGroups.userId })
-      .from(userGroups)
-      .where(eq(userGroups.groupId, "DEVELOPER")),
+      .select({ userId: userGroups.userId, groupId: userGroups.groupId })
+      .from(userGroups),
     getAppBaseUrl(),
   ]);
 
-  const devUserIds = new Set(devGroups.map((g) => g.userId));
+  const devUserIds = new Set(
+    allUserGroupRows
+      .filter((g) => g.groupId === "DEVELOPER")
+      .map((g) => g.userId)
+  );
+  const userGroupsMap = new Map<string, string[]>();
+  for (const r of allUserGroupRows) {
+    const arr = userGroupsMap.get(r.userId) || [];
+    arr.push(r.groupId);
+    userGroupsMap.set(r.userId, arr);
+  }
+  const userShiftMap = new Map(allUsers.map((u) => [u.id, u.shift]));
+  const getRoleDefaultsForContract = (c: (typeof allContracts)[number]) => {
+    if (c.status !== "IMPORTED" || !c.importedUserId || c.templateType === "ROLE_AGREEMENT") {
+      return null;
+    }
+    const groups = userGroupsMap.get(c.importedUserId) || [];
+    const shift = userShiftMap.get(c.importedUserId) || "ANY";
+    const d = getDefaultRoleScheduleForGroups(groups, shift);
+    return {
+      assignedRole: d.assignedRole,
+      reportingTo: d.reportingTo,
+      selectedShift: d.selectedShift,
+      agreedCompensation:
+        c.payRate > 0
+          ? formatPayStructure(c.payType, c.payRate)
+          : "As agreed in writing with Director",
+      dutiesKpis: d.dutiesKpis,
+      startDate: c.startDate || new Date().toISOString().slice(0, 10),
+    };
+  };
   const userMap = new Map(
     allUsers.map((u) => [
       u.id,
@@ -201,7 +235,9 @@ export default async function ContractsPage() {
                         contractId={c.id}
                         contractUrl={contractUrl}
                         status={c.status}
+                        templateType={c.templateType}
                         canDelete={canDelete}
+                        roleAgreementDefaults={getRoleDefaultsForContract(c)}
                         importedUserLabel={
                           c.importedUserId
                             ? userMap.get(c.importedUserId) || c.importedUserId
@@ -284,7 +320,9 @@ export default async function ContractsPage() {
                               contractId={c.id}
                               contractUrl={contractUrl}
                               status={c.status}
+                              templateType={c.templateType}
                               canDelete={canDelete}
+                              roleAgreementDefaults={getRoleDefaultsForContract(c)}
                               importedUserLabel={
                                 c.importedUserId
                                   ? userMap.get(c.importedUserId) ||

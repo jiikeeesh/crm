@@ -15,7 +15,24 @@ export const CONTRACT_SUBTITLE =
 export const CONTRACT_INTRO =
   "This Subcontractor Services Agreement (\u201CAgreement\u201D) is made on:";
 
-export type ContractTemplateId = "STANDARD" | "COMPREHENSIVE";
+export type ContractTemplateId =
+  | "STANDARD"
+  | "COMPREHENSIVE"
+  | "REMOTE_NEPAL"
+  | "ROLE_AGREEMENT";
+
+export interface RoleScheduleDetails {
+  sourceContractId?: string;
+  importedUserId?: string;
+  assignedRole: string;
+  workMode: string;
+  reportingTo: string;
+  probationPeriod: string;
+  employmentTypeHours: string;
+  selectedShift: string;
+  agreedCompensation: string;
+  dutiesKpis: string;
+}
 
 export interface ContractTemplateDefinition {
   id: ContractTemplateId;
@@ -25,6 +42,10 @@ export interface ContractTemplateDefinition {
   title: string;
   subtitle: string;
   intro: string;
+  keyNotice?: string;
+  partyHeading: string;
+  idNumberLabel: string;
+  requiresAustralianAbn: boolean;
   sectionCount: number;
   sections: ContractSection[];
   acceptanceCheckboxes: {
@@ -755,6 +776,329 @@ export const COMPREHENSIVE_CONTRACT_SECTIONS: ContractSection[] = [
   },
 ];
 
+export const REMOTE_NEPAL_CONTRACT_SECTIONS: ContractSection[] = [
+  {
+    heading: "1. ENGAGEMENT MODEL & REMOTE NEPAL STATUS (NO AUSTRALIAN EMPLOYEE RIGHTS)",
+    clauses: [
+      {
+        n: "1.1",
+        text: "Remote Nepal Employee Status: The Employee is engaged by the Company solely as a remote Employee operating from outside Australia, specifically from Nepal, to support the Company\u2019s operations remotely.",
+      },
+      {
+        n: "1.2",
+        text: "Zero Australian Employment Rights or Entitlements: Because the Employee resides and performs all work remotely from Nepal, the Employee expressly acknowledges and agrees that NO Australian employment rights, laws, or statutory entitlements apply to this engagement. The Employee waives any claim to Australian Fair Work Act entitlements, Australian National Employment Standards (NES), Australian minimum wages, penalty rates, paid annual or sick leave, superannuation, unfair dismissal protections, redundancy pay, or New South Wales workers\u2019 compensation coverage.",
+      },
+      {
+        n: "1.3",
+        text: "Sole Responsibility for Local Nepal Compliance: The Employee is 100% solely responsible for registering, reporting, and paying all applicable Nepali income taxes, PAN/VAT obligations, social security contributions, and any other local regulatory filings or fees required in Nepal.",
+      },
+      {
+        n: "1.4",
+        text: "No Authority to Bind the Company: The Employee has no authority to sign contracts, incur debts, commit Company funds, issue unapproved refunds or discounts, or make binding legal promises on behalf of the Company without prior written approval from the Director.",
+      },
+    ],
+  },
+  {
+    heading: "2. HARDWARE, DEVICES, INTERNET & POWER BACKUP (EMPLOYEE RESPONSIBILITY)",
+    clauses: [
+      {
+        n: "2.1",
+        text: "Working Laptop / Computer & Tools: The Employee must supply, maintain, repair, and replace at their own sole cost a reliable, fully working laptop or desktop computer, smartphone, headset, peripherals, and licensed software required to perform their duties without interruption.",
+      },
+      {
+        n: "2.2",
+        text: "Primary & Mandatory Backup Internet: The Employee must maintain a stable, high-speed primary broadband internet connection suitable for CRM, dispatch, VoIP calling, video meetings, and web tools, PLUS a mandatory backup internet source (such as a mobile 4G/5G hotspot or secondary ISP) to prevent avoidable downtime.",
+      },
+      {
+        n: "2.3",
+        text: "Power Backup & Outages: Given potential electricity interruptions or load-shedding in Nepal, the Employee is solely responsible for maintaining a working power backup solution (such as a UPS, inverter, charged power bank, or backup battery) sufficient to cover agreed working hours and protect unsaved work.",
+      },
+      {
+        n: "2.4",
+        text: "Utility & Equipment Costs: All home-office expenses\u2014including electricity, internet bills, mobile data, repairs, upgrades, and backup hardware\u2014are borne 100% by the Employee. No reimbursement or allowance applies unless expressly approved by the Company in writing.",
+      },
+      {
+        n: "2.5",
+        text: "Device Security & Company Hardware: Every device used to access Company accounts must have password/biometric lock, up-to-date OS security patches, and active antivirus/firewall protection. Any Company-owned hardware or accessories (if ever issued) remain the sole property of the Company and must be returned immediately upon request/exit or paid for at full replacement value if lost, stolen, or damaged.",
+      },
+      {
+        n: "2.6",
+        text: "Outage Reporting Rule: If an unforeseen power outage, ISP failure, or hardware breakdown prevents work during agreed hours, the Employee must notify their supervisor or the Director immediately via mobile call/WhatsApp with an estimated recovery time. Repeated, uncommunicated, or avoidable downtime due to lack of basic backup constitutes a breach allowing fee deduction or immediate dismissal.",
+      },
+    ],
+  },
+  {
+    heading: "3. WORKING HOURS, AVAILABILITY & PERSONAL PERFORMANCE",
+    clauses: [
+      {
+        n: "3.1",
+        text: "Operational Hours & Time Zones: The Employee agrees to work in alignment with Greater Sydney operational hours (AEST/AEDT, adjusting automatically for Australian daylight saving changes) and any agreed core overlap windows communicated by the Company.",
+      },
+      {
+        n: "3.2",
+        text: "Strict Ban on Outsourcing or Sharing Logins: All assigned work must be performed personally by the signed Employee. Secretly outsourcing, delegating, or subcontracting tasks\u2014or sharing Company logins or passwords with friends, family, or third parties\u2014is strictly prohibited and triggers immediate dismissal and legal action.",
+      },
+      {
+        n: "3.3",
+        text: "No Competing Work: During the term of this Agreement, the Employee must not work for, assist, advise, or operate any competing cleaning, end-of-lease, carpet steam, pressure washing, or rubbish removal business targeting Australia or Greater Sydney.",
+      },
+    ],
+  },
+  {
+    heading: "4. KPIS, PERFORMANCE MONITORING & ANYTIME DISMISSAL",
+    clauses: [
+      {
+        n: "4.1",
+        text: "Mandatory KPI Compliance: The Employee must consistently meet and maintain all Company-set Key Performance Indicators (KPIs), response times, quality benchmarks, accuracy standards, and deadlines communicated by the Company from time to time.",
+      },
+      {
+        n: "4.2",
+        text: "Company\u2019s Right to Dismiss Anytime for KPI Failure: If the Employee fails to meet, misses, or falls below required KPIs, the Company reserves the unrestricted right to dismiss and terminate the Employee immediately at any time, without prior warning, without notice period, and without severance or additional compensation beyond undisputed amounts for work already verified and accepted by the Company.",
+      },
+      {
+        n: "4.3",
+        text: "Unilateral KPI Updates: The Company may revise, update, or tighten KPIs, targets, workflows, and reporting requirements at any time as business needs evolve.",
+      },
+    ],
+  },
+  {
+    heading: "5. PAYMENT, CURRENCY, FEES & BROAD RIGHT OF SET-OFF",
+    clauses: [
+      {
+        n: "5.1",
+        text: "Verified Payment Basis: Compensation is paid strictly according to agreed rates upon verified completion of assigned duties and submission of any required timesheet or payout record. No minimum hours, bonuses, or future income are guaranteed unless explicitly confirmed in writing by the Company.",
+      },
+      {
+        n: "5.2",
+        text: "FX, Transfer & Bank Fees: Unless agreed otherwise in writing, all intermediary bank fees, currency conversion spreads, and local receiving-bank charges in Nepal are borne solely by the Employee.",
+      },
+      {
+        n: "5.3",
+        text: "Clawbacks, Deductions & Set-Off: The Company reserves the unrestricted right to withhold, deduct, or set off from pending or future payments any amounts arising from unexcused downtime, errors, unauthorised discounts/refunds, chargebacks, damaged Company property, unserved resignation notice (Clause 10.1), or any financial loss caused by the Employee.",
+      },
+    ],
+  },
+  {
+    heading: "6. INTERNAL SECRECY & ZERO SHARING (EVEN WITH OTHER TEAM MEMBERS)",
+    clauses: [
+      {
+        n: "6.1",
+        text: "Strict Need-to-Know / Zero Internal Sharing: The Employee is strictly prohibited from sharing, discussing, forwarding, or disclosing ANY internal Company information\u2014including pay rates, bonuses, commissions, client lists, pricing, margins, logins, passwords, SOPs, internal disputes, or management instructions\u2014with ANY other team member, Employee, contractor, outsider, or competitor.",
+      },
+      {
+        n: "6.2",
+        text: "Indefinite Confidentiality: All non-public Company, financial, operational, and client data must remain strictly confidential during the engagement and indefinitely after termination or resignation.",
+      },
+      {
+        n: "6.3",
+        text: "No Screenshots, Downloads or Personal Storage: Copying, screenshotting, exporting, downloading, or storing customer details, leads, pricing sheets, or internal chats on personal devices, personal emails, cloud drives, or personal WhatsApp accounts is strictly forbidden.",
+      },
+      {
+        n: "6.4",
+        text: "No Public or Social Media Posting: The Employee must not post, comment on, or discuss Company operations, clients, colleagues, internal chats, pay, or disputes on any social media platform, review site, or public forum.",
+      },
+    ],
+  },
+  {
+    heading: "7. LEGAL ACTION & REMEDIES FOR LEAKS OR BREACHES",
+    clauses: [
+      {
+        n: "7.1",
+        text: "Serious Material Breach: Any unauthorised leak, theft, misuse, or sharing of internal Company information or client data\u2014including peer-to-peer sharing with other team members\u2014constitutes a serious material breach of this Agreement.",
+      },
+      {
+        n: "7.2",
+        text: "Company Legal Remedies: Upon any actual or suspected breach or leak, the Company reserves full rights to:",
+        bullets: [
+          "Immediate Suspension & Freeze: Immediately revoke access, dismiss the Employee without notice, and freeze any pending payments during investigation;",
+          "Civil Legal Action & Injunctions: Pursue urgent court injunctions, damages, lost profits, and compensation for reputational harm;",
+          "Full Cost Recovery: Recover 100% of legal, court, and forensic investigation costs from the Employee; and",
+          "Law Enforcement Reporting: Report unlawful access, data theft, fraud, or cyber misconduct to relevant authorities in Australia and/or Nepal.",
+        ],
+      },
+    ],
+  },
+  {
+    heading: "8. DATA SECURITY, ACCESS CONTROLS & INTELLECTUAL PROPERTY (IP)",
+    clauses: [
+      {
+        n: "8.1",
+        text: "Company-Owned Systems: All domains, hosting, DNS, CRM systems, ad accounts, emails, cloud drives, and password vaults remain 100% owned and controlled by the Company, with the Director retaining primary owner and billing access.",
+      },
+      {
+        n: "8.2",
+        text: "Mandatory MFA & Compromise Reporting: Multi-factor authentication (MFA) must remain enabled on all Company accounts. If any device with access to Company systems is lost, stolen, hacked, or compromised, the Employee must report it immediately so credentials can be rotated.",
+      },
+      {
+        n: "8.3",
+        text: "100% Intellectual Property Ownership: All work created, written, designed, coded, or compiled by the Employee in connection with the Company\u2014including SOPs, checklists, scripts, code, website edits, SEO audits, content, spreadsheets, databases, and creatives\u2014becomes the sole and exclusive property of Squeaky Kleaners Pty Ltd immediately upon creation.",
+      },
+    ],
+  },
+  {
+    heading: "9. NON-SOLICITATION & NON-CIRCUMVENTION",
+    clauses: [
+      {
+        n: "9.1",
+        text: "12-Month Client & Lead Restraint: During this Agreement and for 12 months after exit (or, if a court determines 12 months is unenforceable, 6 months; or 3 months), the Employee must not directly or indirectly solicit, contact, divert, or take off-platform any Company client, lead, real estate agent, strata contact, or supplier.",
+      },
+      {
+        n: "9.2",
+        text: "Anti-Poaching of Team: During this Agreement and for 12 months after exit, the Employee must not entice, solicit, recruit, or poach any other Employee, remote team member, or field subcontractor of the Company.",
+      },
+    ],
+  },
+  {
+    heading: "10. TERMINATION, 7-DAY RESIGNATION NOTICE & HANDOVER",
+    clauses: [
+      {
+        n: "10.1",
+        text: "7-Day Written Notice Required for Resignation: If the Employee wishes to resign or voluntarily end this Agreement, the Employee MUST provide a minimum of 7 days\u2019 prior written notice to the Company. Failure to serve the full 7-day written notice period entitles the Company to deduct or withhold pending settlement amounts to cover operational disruption and handover losses.",
+      },
+      {
+        n: "10.2",
+        text: "Company\u2019s Immediate Dismissal Rights: The Company may dismiss and terminate the Employee immediately at any time, without notice or warning, for failure to meet KPIs (Clause 4.2), sharing internal information with other team members or outsiders (Clause 6), login sharing or unauthorised outsourcing, dishonesty, misconduct, fraud, repeated unexcused outages, or any breach of this Agreement.",
+      },
+      {
+        n: "10.3",
+        text: "Mandatory Exit Handover Before Final Pay: Final settlement of any undisputed accrued amount is strictly conditional upon the Employee completing a full handover of active tasks, work-in-progress, SOPs, and credentials, revoking/returning all admin access, and confirming in writing that all Company and client files have been permanently deleted from personal devices.",
+      },
+    ],
+  },
+  {
+    heading: "11. INDEMNITY, GOVERNING LAW & GENERAL PROTECTIONS",
+    clauses: [
+      {
+        n: "11.1",
+        text: "Full Employee Indemnity: The Employee indemnifies and holds harmless the Company, its Director, officers, and representatives from and against all losses, claims, penalties, damages, and legal expenses arising from the Employee\u2019s breach of this Agreement, negligence, data leaks, IP infringement, or unlawful conduct.",
+      },
+      {
+        n: "11.2",
+        text: "No Company Liability for Personal/Business Losses: To the maximum extent permitted by law, the Company is not liable for any loss of anticipated income, personal device breakdowns, electricity/internet failures, or indirect/consequential losses.",
+      },
+      {
+        n: "11.3",
+        text: "Governing Law & Severability: This Agreement is governed by the laws of New South Wales, Australia, without limiting the Company\u2019s right to pursue injunctions or enforcement proceedings in Nepal where necessary. If any clause or part of a clause is found invalid or unenforceable, it shall be narrowed or severed to the minimum extent needed so all remaining provisions stay in full force and effect.",
+      },
+      {
+        n: "11.4",
+        text: "Entire Agreement & Survival: This Agreement represents the entire understanding between the parties and supersedes all prior verbal or written discussions. Clauses 1.2, 5.3, 6, 7, 8, 9, 10.3, and 11 survive termination or resignation indefinitely.",
+      },
+    ],
+  },
+];
+
+export const ROLE_AGREEMENT_SECTIONS: ContractSection[] = [
+  {
+    heading: "2. REPORTING LINE & MANDATORY MASTER PROTOCOL COMPLIANCE",
+    clauses: [
+      {
+        text: "Reporting & Master Protocol terms:",
+        bullets: [
+          "Standard Reporting Line: The Employee reports directly to, and follows day-to-day operational direction, task prioritisation, QA feedback, and escalation procedures from, the Operations Manager (Nepal).",
+          "Operations Manager Exception: Only the Operations Manager reports directly to the Director / Owner of Squeaky Kleaners Pty Ltd (Australia).",
+          "Master Protocol Compliance: The Employee must strictly comply with the Company\u2019s Master Remote Employee Agreement (Master Protocol) at all times\u2014including working laptop/device requirements, primary + backup internet, power backup, internal secrecy (zero sharing even with other team members), data security/MFA, KPI standards, and 7-day written resignation notice.",
+          "Order of Precedence: If any term in this Role Agreement conflicts with the Master Remote Employee Agreement, the Master Remote Employee Agreement prevails unless explicitly signed off otherwise in writing by the Director.",
+        ],
+      },
+    ],
+  },
+  {
+    heading: "3. THREE (3) MONTH PROBATION PERIOD",
+    clauses: [
+      {
+        text: "Probation terms:",
+        bullets: [
+          "Duration: The Employee is subject to a mandatory 3-month probation period starting from the Start Date listed in Section 1.",
+          "Review & Confirmation: During probation, the Company will assess attendance, shift reliability, responsiveness, communication quality, adherence to the Master Protocol, and KPI performance.",
+          "Anytime Dismissal During Probation: In line with the Master Protocol, if the Employee fails to meet required KPIs, standards, or conduct expectations at any time during (or after) the 3-month probation period, the Company may dismiss the Employee immediately without prior warning, notice period, or severance beyond undisputed amounts for verified work already completed.",
+        ],
+      },
+    ],
+  },
+  {
+    heading: "4. WORKING HOURS & SHIFT SELECTION",
+    clauses: [
+      {
+        text: "Shift commitment:",
+        bullets: [
+          "Shift Commitment: The Employee must complete their agreed daily hours strictly within the assigned Shift / Timing populated in Section 1.",
+          "Shift Changes: Any permanent change to shift timing or working hours requires prior written approval from the Operations Manager (or the Director, for the Operations Manager role).",
+        ],
+      },
+    ],
+  },
+  {
+    heading: "6. ACKNOWLEDGEMENT & SIGNATURES",
+    clauses: [
+      {
+        text: "By signing below, the Employee confirms that they have read, understood, and accepted this Role Agreement together with the Master Remote Employee Agreement (Master Protocol), including the 3-month probation period, remote Nepal status (no Australian employee entitlements), anytime KPI dismissal rights, strict zero-sharing secrecy policy, and 7-day written resignation notice.",
+      },
+    ],
+  },
+];
+
+const ROLE_GROUP_LABELS: Record<string, string> = {
+  SALES_REP: "Sales Representative",
+  MANAGER: "Operations Manager (Nepal)",
+  DESIGN: "Website & SEO Designer",
+  CLEANER: "Subcontractor Cleaner",
+  OWNER: "Director / Owner",
+};
+
+const ROLE_DEFAULT_KPIS: Record<string, string> = {
+  SALES_REP:
+    "Respond to incoming leads promptly within agreed SLA; follow up open quotes & AM/PM shift handoffs accurately in Squeaky CRM; send quotes and verify advance deposits; maintain professional phone/Ringotel & email communication.",
+  MANAGER:
+    "Oversee daily AM/PM shift operations, cleaner dispatch, deposit verification, QA photo checks, team KPI tracking, and escalate operational issues directly to the Director / Owner (Australia).",
+  DESIGN:
+    "Complete assigned Website & SEO tasks on schedule; maintain WordPress pages, landing pages, Google Search Console indexing/performance, and upload deliverables with clear progress updates in Squeaky CRM.",
+  CLEANER:
+    "Accept and complete assigned jobs punctually to Squeaky Kleaners checklist standards; upload timestamped Before & After handover photos; verify final payment prior to closing jobs.",
+};
+
+export function getDefaultRoleScheduleForGroups(
+  groupIds: string[],
+  shift?: string | null
+): {
+  assignedRole: string;
+  reportingTo: string;
+  selectedShift: string;
+  dutiesKpis: string;
+} {
+  const primary =
+    groupIds.find((g) => g === "MANAGER") ||
+    groupIds.find((g) => g === "SALES_REP") ||
+    groupIds.find((g) => g === "DESIGN") ||
+    groupIds.find((g) => g === "CLEANER") ||
+    groupIds[0] ||
+    "SALES_REP";
+
+  const assignedRole =
+    groupIds.length > 0
+      ? groupIds.map((g) => ROLE_GROUP_LABELS[g] || g).join(" / ")
+      : ROLE_GROUP_LABELS[primary] || "Remote Team Member";
+
+  const isOpsManager = groupIds.includes("MANAGER");
+  const reportingTo = isOpsManager
+    ? "Director / Owner (Australia)"
+    : "Operations Manager (Nepal)";
+
+  const shiftNorm = (shift || "ANY").toUpperCase();
+  const selectedShift =
+    shiftNorm === "AM"
+      ? "AM Shift (Morning — Aligned with Greater Sydney AEST/AEDT)"
+      : shiftNorm === "PM"
+        ? "PM Shift (Evening — Aligned with Greater Sydney AEST/AEDT)"
+        : "Aligned with Greater Sydney AEST/AEDT operational hours";
+
+  const dutiesKpis =
+    ROLE_DEFAULT_KPIS[primary] ||
+    "Perform assigned remote operational duties accurately in Squeaky CRM in compliance with all Company KPIs, SLAs, and Master Protocol requirements.";
+
+  return { assignedRole, reportingTo, selectedShift, dutiesKpis };
+}
+
 export const CONTRACT_TEMPLATES: Record<
   ContractTemplateId,
   ContractTemplateDefinition
@@ -768,6 +1112,9 @@ export const CONTRACT_TEMPLATES: Record<
     title: CONTRACT_TITLE,
     subtitle: CONTRACT_SUBTITLE,
     intro: CONTRACT_INTRO,
+    partyHeading: "2. The Contractor (Sole Trader / Subcontractor) (\u201CContractor\u201D)",
+    idNumberLabel: "ABN",
+    requiresAustralianAbn: true,
     sectionCount: 16,
     sections: CONTRACT_SECTIONS,
     acceptanceCheckboxes: {
@@ -789,6 +1136,9 @@ export const CONTRACT_TEMPLATES: Record<
     subtitle:
       "(Comprehensive 18-Section Agreement — Applicable to ABN Subcontractors)",
     intro: CONTRACT_INTRO,
+    partyHeading: "2. The Contractor (Sole Trader / Subcontractor) (\u201CContractor\u201D)",
+    idNumberLabel: "ABN",
+    requiresAustralianAbn: true,
     sectionCount: 18,
     sections: COMPREHENSIVE_CONTRACT_SECTIONS,
     acceptanceCheckboxes: {
@@ -800,14 +1150,66 @@ export const CONTRACT_TEMPLATES: Record<
         "I unconditionally accept and agree to be bound by all terms, including the Confidentiality, Legal Action for Leaks, Deduction, Indemnity, and Non-Solicitation provisions.",
     },
   },
+  REMOTE_NEPAL: {
+    id: "REMOTE_NEPAL",
+    label: "Remote Employee Agreement — Nepal Team (11 Sections)",
+    shortLabel: "Remote Nepal (11s)",
+    description:
+      "Master Remote Employee Agreement for Nepal-based team (No AU entitlements, KPI dismissal, 7-day resignation notice, zero internal sharing).",
+    title: "MASTER REMOTE EMPLOYEE AGREEMENT (NEPAL TEAM)",
+    subtitle: "Greater Sydney, New South Wales, Australia — Remote Nepal Engagement",
+    intro: "This Master Remote Employee Agreement (\u201CAgreement\u201D) is entered into on:",
+    keyNotice:
+      "KEY NOTICE: This is a remote Nepal-based Employee Agreement drafted strictly for the Company\u2019s operational protection. The Employee operates exclusively from Nepal and holds NO Australian employment entitlements. The Company may dismiss the Employee immediately at any time for failing to meet KPIs, and internal information may NOT be shared with anyone\u2014including other team members.",
+    partyHeading: "2. The Employee (Remote — Nepal) (\u201CEmployee\u201D)",
+    idNumberLabel: "Citizenship / PAN / ID No.",
+    requiresAustralianAbn: false,
+    sectionCount: 11,
+    sections: REMOTE_NEPAL_CONTRACT_SECTIONS,
+    acceptanceCheckboxes: {
+      understanding:
+        "I have read, understood, and unconditionally accepted all 11 sections of this Master Remote Employee Agreement (Nepal Team).",
+      independent:
+        "I acknowledge that I operate exclusively from Nepal, hold NO Australian employment entitlements, and am solely responsible for my local Nepal tax/PAN compliance, hardware, internet, and power backup.",
+      terms:
+        "I agree that I may be dismissed anytime for KPI failure, must provide 7 days\u2019 written notice upon resignation, and must NOT share any internal Company information with anyone\u2014including other team members.",
+    },
+  },
+  ROLE_AGREEMENT: {
+    id: "ROLE_AGREEMENT",
+    label: "Schedule A — Role Agreement & Appointment Form (Nepal Team)",
+    shortLabel: "Schedule A (Role)",
+    description:
+      "Post-import Role Agreement attaching to the Master Remote Employee Agreement (auto-populates employee role, reporting line, shift & KPIs).",
+    title: "SCHEDULE A \u2014 ROLE AGREEMENT & APPOINTMENT FORM (NEPAL TEAM)",
+    subtitle:
+      "Attaches to and forms part of the Master Remote Employee Agreement (Nepal Team)",
+    intro:
+      "This Schedule A attaches to and forms part of the Master Remote Employee Agreement (Nepal Team) on:",
+    partyHeading: "1. EMPLOYEE & ROLE DETAILS",
+    idNumberLabel: "Citizenship / PAN / ID No.",
+    requiresAustralianAbn: false,
+    sectionCount: 6,
+    sections: ROLE_AGREEMENT_SECTIONS,
+    acceptanceCheckboxes: {
+      understanding:
+        "I have read, understood, and accepted this Schedule A Role Agreement together with the Master Remote Employee Agreement (Master Protocol).",
+      independent:
+        "I acknowledge the mandatory 3-month probation period, remote Nepal status (no Australian employee entitlements), and assigned reporting line & shift.",
+      terms:
+        "I accept the anytime KPI dismissal rights, strict zero-sharing secrecy policy (even with other team members), and 7-day written resignation notice.",
+    },
+  },
 };
 
 export function normalizeContractTemplateId(
   value: unknown
 ): ContractTemplateId {
-  return String(value || "").trim().toUpperCase() === "COMPREHENSIVE"
-    ? "COMPREHENSIVE"
-    : "STANDARD";
+  const v = String(value || "").trim().toUpperCase();
+  if (v === "COMPREHENSIVE") return "COMPREHENSIVE";
+  if (v === "REMOTE_NEPAL") return "REMOTE_NEPAL";
+  if (v === "ROLE_AGREEMENT") return "ROLE_AGREEMENT";
+  return "STANDARD";
 }
 
 export function getContractTemplate(
@@ -836,6 +1238,7 @@ export interface ContractFormValues {
   insuranceProvider: string;
   insurancePolicyNumber: string;
   startDate: string;
+  roleSchedule?: RoleScheduleDetails;
 }
 
 export type ContractFieldErrors = Partial<Record<keyof ContractFormValues, string>>;
@@ -879,21 +1282,32 @@ export function isValidAbn(abn: string): boolean {
   return sum % 89 === 0;
 }
 
-export function validateContractForm(v: ContractFormValues): ContractFieldErrors {
+export function validateContractForm(
+  v: ContractFormValues,
+  templateType?: string | null
+): ContractFieldErrors {
+  const tpl = getContractTemplate(templateType);
   const e: ContractFieldErrors = {};
 
   if (v.fullLegalName.length < 3) e.fullLegalName = "Full legal name is required.";
-  if (!isValidAbn(v.abn)) e.abn = "Enter a valid 11-digit ABN.";
-  if (v.address.length < 8) e.address = "Full street address is required.";
+  if (tpl.requiresAustralianAbn) {
+    if (!isValidAbn(v.abn)) e.abn = "Enter a valid 11-digit ABN.";
+  } else {
+    if (v.abn.length < 4)
+      e.abn = "Enter a valid Citizenship, PAN, or Government ID number.";
+  }
+  if (v.address.length < 5) e.address = "Full residential address is required.";
   if (v.phone.replace(/\D/g, "").length < 8) e.phone = "Enter a valid phone number.";
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email)) e.email = "Enter a valid email address.";
 
   if (v.emergencyPhone && v.emergencyPhone.replace(/\D/g, "").length < 8)
     e.emergencyPhone = "Enter a valid emergency phone number.";
 
-  if (v.bankBsb && !/^\d{6}$/.test(v.bankBsb)) e.bankBsb = "BSB must be 6 digits.";
-  if (v.bankAccountNumber && !/^\d{5,9}$/.test(v.bankAccountNumber))
-    e.bankAccountNumber = "Account number must be 5\u20139 digits.";
+  if (tpl.requiresAustralianAbn) {
+    if (v.bankBsb && !/^\d{6}$/.test(v.bankBsb)) e.bankBsb = "BSB must be 6 digits.";
+    if (v.bankAccountNumber && !/^\d{5,9}$/.test(v.bankAccountNumber))
+      e.bankAccountNumber = "Account number must be 5\u20139 digits.";
+  }
 
   if (!/^\d{4}-\d{2}-\d{2}$/.test(v.startDate)) e.startDate = "Start date is required.";
 

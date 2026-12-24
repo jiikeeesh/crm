@@ -279,32 +279,59 @@ export async function buildContractPdf(
   const signDateFormatted = formatAuDate(input.signedAt);
   paragraph(`${tpl.intro} ${signDateFormatted}`, { gap: 6 });
 
-  // ---- Parties -----------------------------------------------------------
-  heading("PARTIES");
-  partyTable("1. The Company (\u201CCompany\u201D)", [
-    ["Legal Name", COMPANY.legalName],
-    ["ABN", COMPANY.abn],
-    ["Registered Address", COMPANY.address],
-  ]);
-  partyTable(
-    "2. The Contractor (Sole Trader / Subcontractor) (\u201CContractor\u201D)",
-    [
+  if (tpl.keyNotice) {
+    paragraph(tpl.keyNotice, {
+      font: bold,
+      size: 9,
+      indent: 8,
+      color: NAVY,
+      gap: 8,
+    });
+  }
+
+  // ---- Parties / Schedule A Employee & Role Details ---------------------
+  if (tpl.id === "ROLE_AGREEMENT" && input.form.roleSchedule) {
+    const rs = input.form.roleSchedule;
+    heading("1. EMPLOYEE & ROLE DETAILS");
+    kvRows(
+      [
+        ["Employee Full Legal Name", input.form.fullLegalName],
+        ["Citizenship / PAN / ID No.", input.form.abn],
+        ["Assigned Role / Title", rs.assignedRole],
+        ["Work Mode & Location", rs.workMode],
+        ["Reporting To", rs.reportingTo],
+        ["Start Date", formatAuDate(input.form.startDate)],
+        ["Probation Period", rs.probationPeriod],
+        ["Employment Type & Hours", rs.employmentTypeHours],
+        ["Selected Shift / Timing", rs.selectedShift],
+        ["Agreed Pay / Compensation", rs.agreedCompensation],
+      ],
+      165
+    );
+  } else {
+    heading("PARTIES");
+    partyTable("1. The Company (\u201CCompany\u201D)", [
+      ["Legal Name", COMPANY.legalName],
+      ["ABN", COMPANY.abn],
+      ["Registered Address", COMPANY.address],
+    ]);
+    partyTable(tpl.partyHeading, [
       ["Full Legal Name", input.form.fullLegalName],
-      ["ABN", input.form.abn],
+      [tpl.idNumberLabel, input.form.abn],
       ["Address", input.form.address],
       ["Phone", input.form.phone],
       ["Email", input.form.email],
-    ]
-  );
+    ]);
 
-  // ---- Engagement details ------------------------------------------------
-  heading("ENGAGEMENT DETAILS");
-  kvRows([
-    ["Role / Service Type", input.roleTitle],
-    ["Payment Structure", formatPayStructure(input.payType, input.payRate)],
-    ["Start Date", formatAuDate(input.form.startDate)],
-    ["GST Registered", input.form.gstRegistered ? "Yes" : "No"],
-  ]);
+    // ---- Engagement details ------------------------------------------------
+    heading("ENGAGEMENT DETAILS");
+    kvRows([
+      ["Role / Service Type", input.roleTitle],
+      ["Payment Structure", formatPayStructure(input.payType, input.payRate)],
+      ["Start Date", formatAuDate(input.form.startDate)],
+      ["GST Registered", input.form.gstRegistered ? "Yes" : "No"],
+    ]);
+  }
 
   // ---- Contract clauses --------------------------------------------------
   for (const section of tpl.sections) {
@@ -317,6 +344,18 @@ export async function buildContractPdf(
         if (clause.after) paragraph(clause.after, { indent: 14, gap: 4 });
         else y -= 2;
       }
+    }
+    if (
+      tpl.id === "ROLE_AGREEMENT" &&
+      section.heading.startsWith("4.") &&
+      input.form.roleSchedule?.dutiesKpis
+    ) {
+      heading("5. ROLE-SPECIFIC DUTIES & KPIS");
+      paragraph(
+        `Assigned Duties / KPIs / Role Notes (${input.form.roleSchedule.assignedRole}):`,
+        { font: bold, gap: 2 }
+      );
+      paragraph(input.form.roleSchedule.dutiesKpis, { indent: 8, gap: 6 });
     }
   }
 

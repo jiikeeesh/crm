@@ -22,6 +22,9 @@ export function PublicContractForm({
   defaultName,
   defaultEmail,
   defaultStartDate,
+  defaultAbn = "",
+  defaultAddress = "",
+  defaultPhone = "",
 }: {
   token: string;
   contractId: string;
@@ -29,6 +32,9 @@ export function PublicContractForm({
   defaultName: string;
   defaultEmail: string;
   defaultStartDate: string;
+  defaultAbn?: string;
+  defaultAddress?: string;
+  defaultPhone?: string;
 }) {
   const tpl = getContractTemplate(templateType);
   const [state, action, pending] = useActionState(
@@ -154,10 +160,12 @@ export function PublicContractForm({
         </div>
       )}
 
-      {/* Contractor Personal & ABN Details */}
+      {/* Contractor / Employee Personal & ID Details */}
       <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-4">
         <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wide">
-          1. Contractor Details (Sole Trader / Subcontractor)
+          {tpl.requiresAustralianAbn
+            ? "1. Contractor Details (Sole Trader / Subcontractor)"
+            : "1. Employee Details (Remote — Nepal)"}
         </h3>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
@@ -185,13 +193,20 @@ export function PublicContractForm({
 
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">
-              ABN (11 Digits) *
+              {tpl.requiresAustralianAbn
+                ? "ABN (11 Digits) *"
+                : "Citizenship / PAN / ID No. *"}
             </label>
             <input
               name="abn"
               required
-              inputMode="numeric"
-              placeholder="e.g. 51 824 753 556"
+              defaultValue={defaultAbn}
+              inputMode={tpl.requiresAustralianAbn ? "numeric" : "text"}
+              placeholder={
+                tpl.requiresAustralianAbn
+                  ? "e.g. 51 824 753 556"
+                  : "e.g. Citizenship No. or PAN"
+              }
               className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-xl bg-white"
             />
             {fe.abn && <p className="text-xs text-rose-600 mt-1">{fe.abn}</p>}
@@ -199,12 +214,19 @@ export function PublicContractForm({
 
           <div className="sm:col-span-2">
             <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Street Address *
+              {tpl.requiresAustralianAbn
+                ? "Street Address *"
+                : "Residential Address (Nepal) *"}
             </label>
             <input
               name="address"
               required
-              placeholder="e.g. 12 Example St, Parramatta NSW 2150"
+              defaultValue={defaultAddress}
+              placeholder={
+                tpl.requiresAustralianAbn
+                  ? "e.g. 12 Example St, Parramatta NSW 2150"
+                  : "e.g. Kathmandu / Pokhara, Nepal"
+              }
               className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white"
             />
             {fe.address && (
@@ -220,7 +242,10 @@ export function PublicContractForm({
               name="phone"
               type="tel"
               required
-              placeholder="04XX XXX XXX"
+              defaultValue={defaultPhone}
+              placeholder={
+                tpl.requiresAustralianAbn ? "04XX XXX XXX" : "+977 98XXXXXXXX"
+              }
               className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white"
             />
             {fe.phone && (

@@ -7,6 +7,7 @@ import {
   formatAuDateTime,
   formatPayStructure,
   getContractTemplate,
+  type ContractFormValues,
 } from "@/lib/contract-template";
 import { PublicContractForm } from "./PublicContractForm";
 import { AlertTriangle, CheckCircle2, Download } from "lucide-react";
@@ -31,6 +32,15 @@ export default async function PublicContractPage({
       : null;
 
   const tpl = getContractTemplate(contract?.templateType);
+  let prefilledForm: Partial<ContractFormValues> | null = null;
+  if (contract?.formData) {
+    try {
+      prefilledForm = JSON.parse(contract.formData) as Partial<ContractFormValues>;
+    } catch {
+      prefilledForm = null;
+    }
+  }
+  const roleSchedule = prefilledForm?.roleSchedule || null;
 
   return (
     <div className="min-h-screen bg-[#f1f5f9] py-8 px-4">
@@ -207,6 +217,47 @@ export default async function PublicContractPage({
               </div>
 
               <div className="space-y-5 text-sm text-slate-700 leading-relaxed">
+                {tpl.keyNotice && (
+                  <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 border-l-4 border-l-[#07222b] text-[13px] text-slate-800 leading-relaxed">
+                    <strong className="text-[#07222b]">KEY NOTICE:</strong>{" "}
+                    {tpl.keyNotice.replace(/^KEY NOTICE:\s*/i, "")}
+                  </div>
+                )}
+                {tpl.id === "ROLE_AGREEMENT" && roleSchedule && (
+                  <section className="space-y-2.5">
+                    <h3 className="text-xs font-extrabold text-[#07222b] uppercase tracking-wide border-b border-slate-100 pb-1">
+                      1. EMPLOYEE &amp; ROLE DETAILS
+                    </h3>
+                    <div className="overflow-hidden rounded-xl border border-slate-200 text-xs">
+                      <table className="w-full text-left">
+                        <tbody className="divide-y divide-slate-200">
+                          {[
+                            ["Employee Full Legal Name", prefilledForm?.fullLegalName || contract.recipientName],
+                            ["Citizenship / PAN / ID No.", prefilledForm?.abn || "To be confirmed below"],
+                            ["Assigned Role / Title", roleSchedule.assignedRole],
+                            ["Work Mode & Location", roleSchedule.workMode],
+                            ["Reporting To", roleSchedule.reportingTo],
+                            ["Start Date", formatAuDate(contract.startDate)],
+                            ["Probation Period", roleSchedule.probationPeriod],
+                            ["Employment Type & Hours", roleSchedule.employmentTypeHours],
+                            ["Selected Shift / Timing", roleSchedule.selectedShift],
+                            ["Agreed Pay / Compensation", roleSchedule.agreedCompensation],
+                          ].map(([label, val]) => (
+                            <tr key={label} className="bg-white">
+                              <td className="px-3.5 py-2.5 font-semibold text-slate-700 bg-slate-50 w-2/5">
+                                {label}
+                              </td>
+                              <td className="px-3.5 py-2.5 font-bold text-slate-900">
+                                {val}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </section>
+                )}
+
                 {tpl.sections.map((sec) => (
                   <section key={sec.heading} className="space-y-2">
                     <h3 className="text-xs font-extrabold text-[#07222b] uppercase tracking-wide border-b border-slate-100 pb-1">
@@ -236,6 +287,20 @@ export default async function PublicContractPage({
                     ))}
                   </section>
                 ))}
+
+                {tpl.id === "ROLE_AGREEMENT" && roleSchedule?.dutiesKpis && (
+                  <section className="space-y-2">
+                    <h3 className="text-xs font-extrabold text-[#07222b] uppercase tracking-wide border-b border-slate-100 pb-1">
+                      5. ROLE-SPECIFIC DUTIES &amp; KPIS
+                    </h3>
+                    <div className="p-4 rounded-xl bg-[#f3f8f8] border border-[#cde0e3] text-[13px] text-slate-800 whitespace-pre-line leading-relaxed">
+                      <div className="text-xs font-bold text-[#07222b] mb-1">
+                        Assigned Duties / KPIs / Role Notes ({roleSchedule.assignedRole}):
+                      </div>
+                      {roleSchedule.dutiesKpis}
+                    </div>
+                  </section>
+                )}
               </div>
             </div>
 
@@ -244,9 +309,12 @@ export default async function PublicContractPage({
               token={token}
               contractId={contract.id}
               templateType={tpl.id}
-              defaultName={contract.recipientName || ""}
-              defaultEmail={contract.recipientEmail}
-              defaultStartDate={contract.startDate || ""}
+              defaultName={prefilledForm?.fullLegalName || contract.recipientName || ""}
+              defaultEmail={prefilledForm?.email || contract.recipientEmail}
+              defaultStartDate={prefilledForm?.startDate || contract.startDate || ""}
+              defaultAbn={prefilledForm?.abn || ""}
+              defaultAddress={prefilledForm?.address || ""}
+              defaultPhone={prefilledForm?.phone || ""}
             />
           </>
         )}
