@@ -232,20 +232,36 @@ function buildMimeMessage(params: {
 export async function sendTitanEmail(
   input: TitanEmailInput
 ): Promise<TitanEmailResult> {
+  let hostingerFallbackNote: string | null = null;
+
   // Use Hostinger Mail HTTPS API for no-reply@squeakycrm.com (works natively on Cloudflare Workers)
   if (
     input.senderProfile === "NOREPLY" &&
     process.env.HOSTINGER_MAIL_API_KEY &&
     process.env.HOSTINGER_MAILBOX_ID
   ) {
-    return sendHostingerMailApi(input);
+    const hostingerRes = await sendHostingerMailApi(input);
+    if (hostingerRes.ok) {
+      return hostingerRes;
+    }
+    // If Hostinger Mail API rate-limits Cloudflare's shared IP (HTTP 429) or transiently fails,
+    // automatically fall back to Titan SMTP (info@ or sales@) so delivery still succeeds.
+    const hasTitanFallback = Boolean(
+      (process.env.TITAN_INFO_USER && process.env.TITAN_INFO_PASS) ||
+        (process.env.TITAN_SMTP_USER && process.env.TITAN_SMTP_PASS)
+    );
+    if (!hasTitanFallback) {
+      return hostingerRes;
+    }
+    hostingerFallbackNote = hostingerRes.response;
   }
 
   const useNoReply =
+    !hostingerFallbackNote &&
     input.senderProfile === "NOREPLY" &&
     Boolean(process.env.TITAN_NOREPLY_USER && process.env.TITAN_NOREPLY_PASS);
   const useInfo =
-    input.senderProfile === "INFO" &&
+    (input.senderProfile === "INFO" || Boolean(hostingerFallbackNote)) &&
     Boolean(process.env.TITAN_INFO_USER && process.env.TITAN_INFO_PASS);
 
   const host = (
