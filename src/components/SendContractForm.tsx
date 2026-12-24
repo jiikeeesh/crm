@@ -5,11 +5,19 @@ import { sendContractAction } from "@/actions/contracts";
 import { CONTRACT_TEMPLATES, type ContractTemplateId } from "@/lib/contract-template";
 import { Check, Copy, FileText, Send } from "lucide-react";
 
-export function SendContractForm() {
+export function SendContractForm({
+  allowedTemplates = ["STANDARD"],
+}: {
+  allowedTemplates?: ContractTemplateId[];
+}) {
+  const sendableTemplates = allowedTemplates.filter(
+    (t) => t !== "ROLE_AGREEMENT"
+  );
   const [state, action, pending] = useActionState(sendContractAction, undefined);
   const [copied, setCopied] = useState(false);
-  const [selectedTemplate, setSelectedTemplate] =
-    useState<ContractTemplateId>("COMPREHENSIVE");
+  const [selectedTemplate, setSelectedTemplate] = useState<ContractTemplateId>(
+    sendableTemplates[0] || "STANDARD"
+  );
 
   const copyLink = async (url: string) => {
     try {
@@ -79,10 +87,23 @@ export function SendContractForm() {
           <label className="block text-xs font-semibold text-slate-600">
             Contract Type *
           </label>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-            {(
-              ["COMPREHENSIVE", "STANDARD", "REMOTE_NEPAL"] as ContractTemplateId[]
-            ).map((tplId) => {
+          {sendableTemplates.length === 0 ? (
+            <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs">
+              Your role does not currently have access to send any contract
+              templates. Ask an Admin/Developer to grant access in Admin &rarr;
+              Approvals &amp; Roles.
+            </div>
+          ) : (
+            <div
+              className={`grid grid-cols-1 ${
+                sendableTemplates.length >= 3
+                  ? "md:grid-cols-3"
+                  : sendableTemplates.length === 2
+                    ? "sm:grid-cols-2"
+                    : ""
+              } gap-2.5`}
+            >
+              {sendableTemplates.map((tplId) => {
                 const tpl = CONTRACT_TEMPLATES[tplId];
                 const active = selectedTemplate === tplId;
                 return (
@@ -113,9 +134,9 @@ export function SendContractForm() {
                     </div>
                   </label>
                 );
-              }
-            )}
-          </div>
+              })}
+            </div>
+          )}
         </div>
 
         <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-end">
@@ -182,8 +203,8 @@ export function SendContractForm() {
                 type="number"
                 step="0.01"
                 min="0"
-                defaultValue="50"
-                placeholder="50"
+                defaultValue="35"
+                placeholder="35"
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white"
               />
             </div>

@@ -3,17 +3,21 @@ import { getDb } from "@/db";
 import { ensureSeeded } from "@/db/seed";
 import { contracts, userGroups, users } from "@/db/schema";
 import { requirePagePermission } from "@/lib/auth";
-import { hasPermission } from "@/lib/rbac";
+import { getContractTemplatePermission, hasPermission } from "@/lib/rbac";
 import { getAppBaseUrl } from "@/lib/app-url";
 import { AppShell } from "@/components/AppShell";
 import { SendContractForm } from "@/components/SendContractForm";
-import { ContractRowActions } from "@/components/ContractRowActions";
+import {
+  ContractsDirectoryCards,
+  type ContractCardItem,
+} from "@/components/ContractsDirectoryCards";
 import { ContractsAutoSync } from "@/components/ContractsAutoSync";
 import { getDateTimeFormatter } from "@/lib/timezone";
 import {
   formatPayStructure,
   getContractTemplate,
   getDefaultRoleScheduleForGroups,
+  type ContractTemplateId,
 } from "@/lib/contract-template";
 import { FileSignature, Send } from "lucide-react";
 
@@ -37,11 +41,21 @@ const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
 export default async function ContractsPage() {
   const user = await requirePagePermission("contracts:manage");
   const canDelete = hasPermission(user, "records:delete");
+  const canSendRoleAgreement = hasPermission(user, "contracts:role_agreement");
   const db = await getDb();
   await ensureSeeded(db);
   const formatDateTime = await getDateTimeFormatter();
 
-  const [allContracts, allUsers, allUserGroupRows, baseUrl] = await Promise.all([
+  const allowedTemplates: ContractTemplateId[] = [];
+  if (hasPermission(user, "contracts:standard"))
+    allowedTemplates.push("STANDARD");
+  if (hasPermission(user, "contracts:comprehensive"))
+    allowedTemplates.push("COMPREHENSIVE");
+  if (hasPermission(user, "contracts:remote_nepal"))
+    allowedTemplates.push("REMOTE_NEPAL");
+  if (canSendRoleAgreement) allowedTemplates.push("ROLE_AGREEMENT");
+
+  const [rawContracts, allUsers, allUserGroupRows, baseUrl] = await Promise.all([
     db.select().from(contracts).orderBy(desc(contracts.createdAt)),
     db
       .select({
@@ -57,6 +71,11 @@ export default async function ContractsPage() {
     getAppBaseUrl(),
   ]);
 
+  // Filter contracts strictly by each contract template's RBAC permission
+  const allContracts = rawContracts.filter((c) =>
+    hasPermission(user, getContractTemplatePermission(c.templateType))
+  );
+
   const devUserIds = new Set(
     allUserGroupRows
       .filter((g) => g.groupId === "DEVELOPER")
@@ -69,8 +88,24 @@ export default async function ContractsPage() {
     userGroupsMap.set(r.userId, arr);
   }
   const userShiftMap = new Map(allUsers.map((u) => [u.id, u.shift]));
+  const userMap = new Map(
+    allUsers.map((u) => [
+      u.id,
+      devUserIds.has(u.id)
+        ? "Management"
+        : u.staffCode
+          ? `${u.name} (${u.staffCode})`
+          : u.name,
+    ])
+  );
+
   const getRoleDefaultsForContract = (c: (typeof allContracts)[number]) => {
-    if (c.status !== "IMPORTED" || !c.importedUserId || c.templateType === "ROLE_AGREEMENT") {
+    if (
+      !canSendRoleAgreement ||
+      c.status !== "IMPORTED" ||
+      !c.importedUserId ||
+      c.templateType === "ROLE_AGREEMENT"
+    ) {
       return null;
     }
     const groups = userGroupsMap.get(c.importedUserId) || [];
@@ -88,16 +123,33 @@ export default async function ContractsPage() {
       startDate: c.startDate || new Date().toISOString().slice(0, 10),
     };
   };
-  const userMap = new Map(
-    allUsers.map((u) => [
-      u.id,
-      devUserIds.has(u.id)
-        ? "Management"
-        : u.staffCode
-          ? `${u.name} (${u.staffCode})`
-          : u.name,
-    ])
-  );
+
+  const cardItems: ContractCardItem[] = allContracts.map((c) => {
+    const badge = STATUS_BADGE[c.status] || STATUS_BADGE.PENDING;
+    const tpl = getContractTemplate(c.templateType);
+    return {
+      id: c.id,
+      templateType: c.templateType,
+      templateShortLabel: tpl.shortLabel,
+      templateLabel: tpl.label,
+      recipientName: c.recipientName || "",
+      recipientEmail: c.recipientEmail,
+      roleTitle: c.roleTitle,
+      paySummary: formatPayStructure(c.payType, c.payRate),
+      startDate: c.startDate,
+      status: c.status,
+      statusLabel: badge.label,
+      statusCls: badge.cls,
+      sentByLabel: userMap.get(c.sentById) || c.sentById,
+      sentAtFormatted: formatDateTime(c.createdAt),
+      signedAtFormatted: c.signedAt ? formatDateTime(c.signedAt) : null,
+      contractUrl: `${baseUrl}/contract/${c.token}`,
+      importedUserLabel: c.importedUserId
+        ? userMap.get(c.importedUserId) || c.importedUserId
+        : null,
+      roleAgreementDefaults: getRoleDefaultsForContract(c),
+    };
+  });
 
   const pendingCount = allContracts.filter((c) => c.status === "PENDING").length;
   const signedCount = allContracts.filter((c) => c.status === "SIGNED").length;
@@ -114,9 +166,8 @@ export default async function ContractsPage() {
             Contracts &amp; Staff Onboarding
           </h1>
           <p className="text-sm text-slate-500">
-            Send Sole Trader / Subcontractor Agreements via email, collect
-            digital signatures, download signed PDFs, and import signed
-            contractors directly into CRM Staff.
+            Send digital agreements via email, collect e-signatures, download
+            signed PDFs, and import signed team members into CRM Staff.
           </p>
         </div>
 
@@ -163,182 +214,25 @@ export default async function ContractsPage() {
             <Send className="w-4 h-4 text-[#0a6c7a]" />
             Send a New Contractor Agreement
           </summary>
-          <SendContractForm />
+          <SendContractForm allowedTemplates={allowedTemplates} />
         </details>
 
-        {/* Contracts List */}
-        <div className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-2">
+        {/* Contracts Directory (Card Grid matching Approvals & Roles) */}
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="text-sm font-bold text-slate-900">
               Sent Contracts ({allContracts.length})
               <span className="ml-2 text-[11px] font-medium text-slate-400">
-                Synced across Sales, Manager, Admin &amp; Developer
+                Filtered by your role&apos;s contract permissions
               </span>
             </div>
             <ContractsAutoSync />
           </div>
 
-          {allContracts.length === 0 ? (
-            <div className="p-8 text-center text-sm text-slate-400">
-              No contracts sent yet. Use the form above to email your first
-              digital contractor agreement.
-            </div>
-          ) : (
-            <>
-              {/* Mobile Cards (< md) */}
-              <div className="md:hidden divide-y divide-slate-100">
-                {allContracts.map((c) => {
-                  const badge = STATUS_BADGE[c.status] || STATUS_BADGE.PENDING;
-                  const contractUrl = `${baseUrl}/contract/${c.token}`;
-                  return (
-                    <div key={c.id} className="p-4 space-y-3">
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="font-mono text-xs font-bold text-[#0a6c7a]">
-                              {c.id}
-                            </span>
-                            <span className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-[10px] font-semibold text-slate-600">
-                              {getContractTemplate(c.templateType).shortLabel}
-                            </span>
-                          </div>
-                          <div className="text-sm font-bold text-slate-900">
-                            {c.recipientName || "Awaiting Contractor Details"}
-                          </div>
-                          <div className="text-xs text-slate-500">
-                            {c.recipientEmail}
-                          </div>
-                        </div>
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border shrink-0 ${badge.cls}`}
-                        >
-                          {badge.label}
-                        </span>
-                      </div>
-                      <div className="text-xs text-slate-600 space-y-0.5">
-                        <div>
-                          <strong>{c.roleTitle}</strong> &bull;{" "}
-                          {formatPayStructure(c.payType, c.payRate)}
-                        </div>
-                        <div className="text-[11px] text-slate-400">
-                          Sent by{" "}
-                          <strong className="text-slate-600">
-                            {userMap.get(c.sentById) || c.sentById}
-                          </strong>{" "}
-                          &bull; {formatDateTime(c.createdAt)}
-                          {c.signedAt
-                            ? ` • Signed: ${formatDateTime(c.signedAt)}`
-                            : ""}
-                        </div>
-                      </div>
-                      <ContractRowActions
-                        contractId={c.id}
-                        contractUrl={contractUrl}
-                        status={c.status}
-                        templateType={c.templateType}
-                        canDelete={canDelete}
-                        roleAgreementDefaults={getRoleDefaultsForContract(c)}
-                        importedUserLabel={
-                          c.importedUserId
-                            ? userMap.get(c.importedUserId) || c.importedUserId
-                            : null
-                        }
-                      />
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* Desktop Table (md and up) */}
-              <div className="hidden md:block overflow-x-auto">
-                <table className="w-full text-sm text-left">
-                  <thead className="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-500">
-                    <tr>
-                      <th className="px-4 py-3">Contract &amp; Recipient</th>
-                      <th className="px-4 py-3">Role &amp; Rate</th>
-                      <th className="px-4 py-3">Status</th>
-                      <th className="px-4 py-3">Sent / Signed</th>
-                      <th className="px-4 py-3">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {allContracts.map((c) => {
-                      const badge =
-                        STATUS_BADGE[c.status] || STATUS_BADGE.PENDING;
-                      const contractUrl = `${baseUrl}/contract/${c.token}`;
-                      return (
-                        <tr key={c.id} className="align-top hover:bg-slate-50/60">
-                          <td className="px-4 py-3">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="font-mono text-xs font-bold text-[#0a6c7a]">
-                                {c.id}
-                              </span>
-                              <span className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-[10px] font-semibold text-slate-600">
-                                {getContractTemplate(c.templateType).shortLabel}
-                              </span>
-                            </div>
-                            <div className="font-semibold text-slate-900">
-                              {c.recipientName || "Awaiting Contractor Details"}
-                            </div>
-                            <div className="text-xs text-slate-500">
-                              {c.recipientEmail}
-                            </div>
-                          </td>
-                          <td className="px-4 py-3 text-xs text-slate-700">
-                            <div className="font-semibold">{c.roleTitle}</div>
-                            <div className="text-slate-500">
-                              {formatPayStructure(c.payType, c.payRate)}
-                            </div>
-                            {c.startDate && (
-                              <div className="text-[11px] text-slate-400">
-                                Start: {c.startDate}
-                              </div>
-                            )}
-                          </td>
-                          <td className="px-4 py-3">
-                            <span
-                              className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold border ${badge.cls}`}
-                            >
-                              {badge.label}
-                            </span>
-                          </td>
-                          <td className="px-4 py-3 text-xs text-slate-500">
-                            <div>
-                              Sent by{" "}
-                              <strong className="text-slate-700">
-                                {userMap.get(c.sentById) || c.sentById}
-                              </strong>
-                            </div>
-                            <div>Sent: {formatDateTime(c.createdAt)}</div>
-                            <div>
-                              Signed:{" "}
-                              {c.signedAt ? formatDateTime(c.signedAt) : "—"}
-                            </div>
-                          </td>
-                          <td className="px-4 py-3">
-                            <ContractRowActions
-                              contractId={c.id}
-                              contractUrl={contractUrl}
-                              status={c.status}
-                              templateType={c.templateType}
-                              canDelete={canDelete}
-                              roleAgreementDefaults={getRoleDefaultsForContract(c)}
-                              importedUserLabel={
-                                c.importedUserId
-                                  ? userMap.get(c.importedUserId) ||
-                                    c.importedUserId
-                                  : null
-                              }
-                            />
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </>
-          )}
+          <ContractsDirectoryCards
+            contracts={cardItems}
+            canDelete={canDelete}
+          />
         </div>
       </div>
     </AppShell>

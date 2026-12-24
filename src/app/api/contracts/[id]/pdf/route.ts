@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { contracts } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
-import { hasPermission } from "@/lib/rbac";
+import { getContractTemplatePermission, hasPermission } from "@/lib/rbac";
 import { buildContractPdf } from "@/lib/contract-pdf";
 import type { ContractFormValues } from "@/lib/contract-template";
 
@@ -25,6 +25,9 @@ export async function GET(
 
   if (!row) {
     return NextResponse.json({ error: "Contract not found." }, { status: 404 });
+  }
+  if (!hasPermission(user, getContractTemplatePermission(row.templateType))) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
   if (
     (row.status !== "SIGNED" && row.status !== "IMPORTED") ||

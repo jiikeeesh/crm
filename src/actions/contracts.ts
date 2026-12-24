@@ -38,7 +38,11 @@ import {
   buildContractSignedEmail,
   buildTemporaryPasswordEmail,
 } from "@/lib/titan-smtp";
-import type { GroupId } from "@/lib/rbac";
+import {
+  getContractTemplatePermission,
+  hasPermission,
+  type GroupId,
+} from "@/lib/rbac";
 
 const IMPORTABLE_GROUPS = [
   "CLEANER",
@@ -80,6 +84,11 @@ export async function sendContractAction(
   const recipientName = String(formData.get("recipientName") || "").trim();
   const templateType = normalizeContractTemplateId(formData.get("templateType"));
   const templateDef = getContractTemplate(templateType);
+  if (!hasPermission(actor, getContractTemplatePermission(templateType))) {
+    return {
+      error: `Your role does not have permission to send ${templateDef.label}.`,
+    };
+  }
   const roleTitle =
     String(formData.get("roleTitle") || "Subcontractor Cleaner").trim() ||
     "Subcontractor Cleaner";
@@ -89,7 +98,7 @@ export async function sendContractAction(
   const payRate =
     payRateRaw !== null && String(payRateRaw).trim() !== ""
       ? Number(payRateRaw)
-      : 50;
+      : 35;
   const startDate = String(formData.get("startDate") || "").trim() || null;
 
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipientEmail)) {
@@ -745,7 +754,7 @@ export async function sendRoleAgreementAction(
   _prevState: SendRoleAgreementState | undefined,
   formData: FormData
 ): Promise<SendRoleAgreementState> {
-  const actor = await requirePermission("contracts:manage");
+  const actor = await requirePermission("contracts:role_agreement");
   const db = await getDb();
 
   const sourceContractId = String(formData.get("sourceContractId") || "").trim();
