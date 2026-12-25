@@ -34,6 +34,7 @@ import {
   Briefcase,
   Globe,
   Mail,
+  Users,
 } from "lucide-react";
 
 export default async function JobsPage({
@@ -43,6 +44,7 @@ export default async function JobsPage({
 }) {
   const user = await requirePagePermission("jobs:read");
   const sp = await searchParams;
+  const canReadLeads = hasPermission(user, "leads:read");
   const filterUnassigned = sp.filter === "unassigned";
   const canDispatch = hasPermission(user, "jobs:dispatch");
   const canManageWebSeo = hasPermission(user, "websites_seo:manage");
@@ -143,8 +145,17 @@ export default async function JobsPage({
                 : "Sales Reps can request dispatch from a Manager/Owner. Owners & Managers send job offers to Cleaners, who Accept or Decline in the Cleaner Portal."}
             </p>
           </div>
-          {(canManageWebSeo || canUseStaffMail) && (
+          {(canReadLeads || canManageWebSeo || canUseStaffMail) && (
             <div className="inline-flex flex-wrap items-center gap-1.5 bg-white border border-slate-200 rounded-xl p-1 shadow-xs shrink-0 self-start sm:self-center">
+              {canReadLeads && (
+                <Link
+                  href="/leads"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-slate-600 hover:bg-slate-100 text-xs font-semibold transition whitespace-nowrap"
+                >
+                  <Users className="w-3.5 h-3.5" />
+                  Leads &amp; Pipeline
+                </Link>
+              )}
               <Link
                 href="/jobs"
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition whitespace-nowrap ${
@@ -162,7 +173,7 @@ export default async function JobsPage({
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-slate-600 hover:bg-slate-100 text-xs font-semibold transition whitespace-nowrap"
                 >
                   <Globe className="w-3.5 h-3.5" />
-                  Websites &amp; SEO
+                  Website
                 </Link>
               )}
               {canUseStaffMail && (

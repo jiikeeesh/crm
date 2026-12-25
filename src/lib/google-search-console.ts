@@ -161,6 +161,7 @@ export interface GscAnalyticsResponse {
   hasClientSecret: boolean;
   redirectUri: string;
   siteUrl: string | null;
+  availableSites?: string[];
   days: number;
   startDate: string;
   endDate: string;
@@ -221,7 +222,8 @@ function mapRows(rows: RawGscRow[]): GscRowItem[] {
 
 export async function fetchGscAnalytics(
   db: Database,
-  daysInput = 28
+  daysInput = 28,
+  overrideSiteUrl?: string | null
 ): Promise<GscAnalyticsResponse> {
   const cfg = getGscOAuthConfig();
   const days = daysInput === 7 || daysInput === 90 ? daysInput : 28;
@@ -265,12 +267,18 @@ export async function fetchGscAnalytics(
 
   try {
     const accessToken = await mintGscAccessToken(refreshToken);
+    const sites = await listGscSites(accessToken).catch(() => []);
+    const availableSites = sites.map((s) => s.siteUrl).filter(Boolean);
+
+    const requestedSite = (overrideSiteUrl || "").trim();
     let siteUrl =
+      (requestedSite && availableSites.includes(requestedSite)
+        ? requestedSite
+        : "") ||
       (process.env.GOOGLE_GSC_SITE_URL || "").trim() ||
       (settings?.gscSiteUrl || "").trim();
 
     if (!siteUrl) {
-      const sites = await listGscSites(accessToken);
       siteUrl = pickPreferredSiteUrl(sites) || "";
       if (siteUrl) {
         await db
@@ -284,6 +292,7 @@ export async function fetchGscAnalytics(
       return {
         ...empty,
         connected: true,
+        availableSites,
         error:
           "Connected to Google, but no verified Search Console property was found on this Google account.",
       };
@@ -300,13 +309,13 @@ export async function fetchGscAnalytics(
         startDate,
         endDate,
         dimensions: ["query"],
-        rowLimit: 10,
+        rowLimit: 25,
       }),
       queryGsc(accessToken, siteUrl, {
         startDate,
         endDate,
         dimensions: ["page"],
-        rowLimit: 10,
+        rowLimit: 25,
       }),
     ]);
 
@@ -337,6 +346,7 @@ export async function fetchGscAnalytics(
       hasClientSecret: cfg.hasClientSecret,
       redirectUri: cfg.redirectUri,
       siteUrl,
+      availableSites,
       days,
       startDate,
       endDate,

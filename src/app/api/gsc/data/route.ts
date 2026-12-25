@@ -19,7 +19,8 @@ export async function GET(request: Request) {
 
   const url = new URL(request.url);
   const days = Number(url.searchParams.get("days") || 28);
+  const siteUrl = url.searchParams.get("siteUrl") || undefined;
   const db = await getDb();
-  const data = await fetchGscAnalytics(db, days);
+  const data = await fetchGscAnalytics(db, days, siteUrl);
   return NextResponse.json(data);
 }

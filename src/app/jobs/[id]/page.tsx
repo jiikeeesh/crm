@@ -18,6 +18,8 @@ import { requirePagePermission } from "@/lib/auth";
 import { hasPermission } from "@/lib/rbac";
 import { AppShell } from "@/components/AppShell";
 import { CleanerJobPhotos } from "@/components/CleanerJobPhotos";
+import { BeforeAfterSlider } from "@/components/BeforeAfterSlider";
+import { StepProgressBar } from "@/components/StepProgressBar";
 import {
   assignCleanerAction,
   logCleanerNotificationAction,
@@ -190,53 +192,27 @@ export default async function JobDetailPage({
           )}
         </div>
 
-        {/* 8-Stage Job Workflow Stepper */}
-        <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-xs font-bold uppercase tracking-wide text-slate-500">
-              Job Workflow Progress ({currentStageIndex + 1} /{" "}
-              {JOB_LIFECYCLE_STAGES.length})
-            </h2>
-            {canManage && nextStage && (
+        {/* 8-Stage Job Workflow Stepper (Steps Style #8) */}
+        <StepProgressBar
+          title="Job Workflow Progress"
+          currentIndex={currentStageIndex}
+          steps={JOB_LIFECYCLE_STAGES.map((s) => ({ label: s.label }))}
+          rightSlot={
+            canManage && nextStage ? (
               <form action={updateJobStatusAction}>
                 <input type="hidden" name="jobId" value={job.id} />
                 <input type="hidden" name="status" value={nextStage.value} />
                 <input type="hidden" name="notes" value={job.notes || ""} />
                 <button
                   type="submit"
-                  className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold rounded-lg cursor-pointer"
+                  className="px-3.5 py-1.5 bg-[#0a6c7a] hover:bg-[#085864] text-white text-xs font-semibold rounded-full cursor-pointer shadow-xs"
                 >
                   Advance → {nextStage.label}
                 </button>
               </form>
-            )}
-          </div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
-            {JOB_LIFECYCLE_STAGES.map((stage, idx) => {
-              const isDone = idx < currentStageIndex;
-              const isCurrent = idx === currentStageIndex;
-              return (
-                <div
-                  key={stage.value}
-                  className={`p-2.5 rounded-lg border text-center transition ${
-                    isCurrent
-                      ? "bg-indigo-600 text-white border-indigo-600 shadow-sm"
-                      : isDone
-                        ? "bg-emerald-50 text-emerald-800 border-emerald-200"
-                        : "bg-slate-50 text-slate-400 border-slate-200"
-                  }`}
-                >
-                  <div className="text-[10px] font-bold opacity-80">
-                    Step {idx + 1}
-                  </div>
-                  <div className="text-[11px] font-semibold mt-0.5 leading-tight">
-                    {stage.label}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
+            ) : undefined
+          }
+        />
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Left 2 Columns: Cleaner Offer / Sales Dispatch Request / Lifecycle */}
@@ -527,6 +503,13 @@ export default async function JobDetailPage({
                   view full size.
                 </p>
               </div>
+              <BeforeAfterSlider
+                photos={photosForJob.map((p) => ({
+                  id: p.id,
+                  phase: p.phase,
+                  createdAt: p.createdAt,
+                }))}
+              />
               <CleanerJobPhotos
                 jobId={job.id}
                 photos={photosForJob.map((p) => ({

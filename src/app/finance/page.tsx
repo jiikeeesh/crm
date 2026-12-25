@@ -14,6 +14,7 @@ import {
 import { requirePagePermission } from "@/lib/auth";
 import { hasPermission } from "@/lib/rbac";
 import { AppShell } from "@/components/AppShell";
+import { PillPagination } from "@/components/PillPagination";
 import { StripeInvoicesPanel } from "@/components/StripeInvoicesPanel";
 import { SydneyClockPill } from "@/components/SydneyClockPill";
 import {
@@ -35,7 +36,7 @@ import { AlertTriangle, CheckCircle2, Lock, ShieldCheck, Trash2, Wallet, X } fro
 export default async function FinancePage({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string }>;
+  searchParams: Promise<{ tab?: string; page?: string }>;
 }) {
   const user = await requirePagePermission("finance:view");
   const sp = await searchParams;
@@ -92,6 +93,20 @@ export default async function FinancePage({
   const verifiedTotal = allPayments
     .filter((p) => p.status === "VERIFIED" || p.status === "REMITTED")
     .reduce((sum, p) => sum + p.amount, 0);
+
+  const PAYMENTS_PAGE_SIZE = 20;
+  const totalPaymentPages = Math.max(
+    1,
+    Math.ceil(allPayments.length / PAYMENTS_PAGE_SIZE)
+  );
+  const currentPaymentPage = Math.min(
+    totalPaymentPages,
+    Math.max(1, Number.parseInt(sp.page || "1", 10) || 1)
+  );
+  const paginatedPayments = allPayments.slice(
+    (currentPaymentPage - 1) * PAYMENTS_PAGE_SIZE,
+    currentPaymentPage * PAYMENTS_PAGE_SIZE
+  );
 
   return (
     <AppShell user={user} activePath="/finance">
@@ -452,7 +467,7 @@ export default async function FinancePage({
 
           {/* Mobile Payment Cards (< md) */}
           <div className="md:hidden divide-y divide-slate-100">
-            {allPayments.map((p) => (
+            {paginatedPayments.map((p) => (
               <div key={p.id} className="p-4 space-y-2">
                 <div className="flex items-start justify-between gap-2">
                   <div>
@@ -604,7 +619,7 @@ export default async function FinancePage({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {allPayments.map((p) => (
+              {paginatedPayments.map((p) => (
                 <tr key={p.id} className="hover:bg-slate-50">
                   <td className="px-4 py-3 font-mono font-semibold text-indigo-700">
                     {p.id}
@@ -772,25 +787,40 @@ export default async function FinancePage({
             </tbody>
           </table>
           </div>
+          <PillPagination
+            currentPage={currentPaymentPage}
+            totalPages={totalPaymentPages}
+            totalItems={allPayments.length}
+            pageSize={PAYMENTS_PAGE_SIZE}
+            makeHref={(p) => (p > 1 ? `/finance?page=${p}` : "/finance")}
+          />
         </div>
         </>
         )}
 
-        {/* Immutable Audit Trail (Dedicated Finance Tab) */}
+        {/* Immutable Audit Trail (Terminal Page Style — Dedicated Finance Tab) */}
         {activeTab === "audit" && canViewAudit && (
-        <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <ShieldCheck className="w-4 h-4 text-indigo-600" />
-              <h2 className="text-sm font-bold text-slate-900">
-                Immutable Audit Trail (Latest {recentAudits.length} Events)
+        <div className="bg-[#07222b] text-slate-100 border border-[#123d4a] rounded-2xl shadow-sm overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-[#123d4a] bg-[#051920] flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-3">
+              <span className="inline-flex items-center gap-1.5" aria-hidden="true">
+                <span className="w-2.5 h-2.5 rounded-full bg-rose-400/90" />
+                <span className="w-2.5 h-2.5 rounded-full bg-[#f5b841]" />
+                <span className="w-2.5 h-2.5 rounded-full bg-emerald-400/90" />
+              </span>
+              <ShieldCheck className="w-4 h-4 text-[#f5b841]" />
+              <h2 className="text-xs sm:text-sm font-mono font-bold text-white">
+                squeaky-crm://audit-trail{" "}
+                <span className="text-[#9ed6e0]/75 font-normal">
+                  ({recentAudits.length} immutable events)
+                </span>
               </h2>
             </div>
             {isDeveloper && recentAudits.length > 0 && (
               <form action={clearAllAuditLogsAction}>
                 <button
                   type="submit"
-                  className="inline-flex items-center gap-1 px-2.5 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold rounded-lg cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 border border-rose-400/40 text-xs font-semibold rounded-lg cursor-pointer"
                 >
                   <Trash2 className="w-3 h-3" />
                   Clear All Audit Logs
@@ -800,15 +830,15 @@ export default async function FinancePage({
           </div>
 
           {/* Mobile Audit Cards (< md) */}
-          <div className="md:hidden divide-y divide-slate-100">
+          <div className="md:hidden divide-y divide-[#123d4a]">
             {recentAudits.map((a) => (
-              <div key={a.id} className="p-4 space-y-1 text-xs">
+              <div key={a.id} className="p-4 space-y-1.5 text-xs font-mono">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-semibold text-indigo-700">
+                  <span className="font-bold text-[#f5b841]">
                     {a.action}
                   </span>
                   <div className="flex items-center gap-1.5">
-                    <span className="font-mono text-[11px] text-slate-400">
+                    <span className="text-[11px] text-[#9ed6e0]/70">
                       {a.id}
                     </span>
                     {isDeveloper && (
@@ -817,7 +847,7 @@ export default async function FinancePage({
                         <button
                           type="submit"
                           title="Delete audit log"
-                          className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer"
+                          className="p-1 text-slate-400 hover:text-rose-400 cursor-pointer"
                         >
                           <X className="w-3.5 h-3.5" />
                         </button>
@@ -825,63 +855,63 @@ export default async function FinancePage({
                     )}
                   </div>
                 </div>
-                <div className="text-slate-700">
+                <div className="text-slate-200">
                   {userMap.get(a.actorId) || a.actorId} •{" "}
-                  <span className="font-mono">
+                  <span className="text-emerald-300">
                     {a.entityType}:{a.entityId}
                   </span>
                 </div>
-                <div className="text-[11px] text-slate-400">
+                <div className="text-[11px] text-[#9ed6e0]/60">
                   {formatDateTime(a.createdAt)}
                 </div>
-                <div className="font-mono text-[11px] text-slate-500 break-all bg-slate-50 p-2 rounded">
+                <div className="text-[11px] text-slate-300 break-all bg-[#051920] border border-[#123d4a] p-2 rounded-lg">
                   {a.details}
                 </div>
               </div>
             ))}
           </div>
 
-          {/* Desktop Audit Table (md and up) */}
+          {/* Desktop Terminal Audit Table (md and up) */}
           <div className="hidden md:block overflow-x-auto">
-          <table className="w-full text-xs text-left">
-            <thead className="bg-slate-50 border-b border-slate-200 uppercase text-slate-500">
+          <table className="w-full text-xs text-left font-mono">
+            <thead className="bg-[#051920]/80 border-b border-[#123d4a] uppercase text-[#9ed6e0]/70 text-[11px]">
               <tr>
                 <th className="px-4 py-2.5">Audit ID</th>
                 <th className="px-4 py-2.5">Timestamp</th>
                 <th className="px-4 py-2.5">User</th>
                 <th className="px-4 py-2.5">Action</th>
                 <th className="px-4 py-2.5">Record</th>
-                <th className="px-4 py-2.5">Details</th>
+                <th className="px-4 py-2.5">Payload</th>
                 {isDeveloper && <th className="px-4 py-2.5"></th>}
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-[#123d4a]/70">
               {recentAudits.map((a) => (
-                <tr key={a.id}>
-                  <td className="px-4 py-2 font-mono text-slate-500">{a.id}</td>
-                  <td className="px-4 py-2 text-slate-500">
+                <tr key={a.id} className="hover:bg-[#0e3642]/50 transition-colors">
+                  <td className="px-4 py-2.5 text-[#9ed6e0]/75">{a.id}</td>
+                  <td className="px-4 py-2.5 text-slate-400 whitespace-nowrap">
                     {formatDateTime(a.createdAt)}
                   </td>
-                  <td className="px-4 py-2 font-medium text-slate-800">
+                  <td className="px-4 py-2.5 font-sans font-semibold text-white">
                     {userMap.get(a.actorId) || a.actorId}
                   </td>
-                  <td className="px-4 py-2 font-semibold text-indigo-700">
+                  <td className="px-4 py-2.5 font-bold text-[#f5b841]">
                     {a.action}
                   </td>
-                  <td className="px-4 py-2 font-mono">
+                  <td className="px-4 py-2.5 text-emerald-300">
                     {a.entityType}:{a.entityId}
                   </td>
-                  <td className="px-4 py-2 font-mono text-slate-600 max-w-md truncate">
+                  <td className="px-4 py-2.5 text-slate-300 max-w-md truncate">
                     {a.details}
                   </td>
                   {isDeveloper && (
-                    <td className="px-4 py-2 text-right">
+                    <td className="px-4 py-2.5 text-right">
                       <form action={deleteAuditLogAction}>
                         <input type="hidden" name="auditId" value={a.id} />
                         <button
                           type="submit"
                           title="Delete audit log"
-                          className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer"
+                          className="p-1 text-slate-400 hover:text-rose-400 cursor-pointer"
                         >
                           <X className="w-3.5 h-3.5" />
                         </button>

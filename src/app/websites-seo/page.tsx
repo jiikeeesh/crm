@@ -24,6 +24,7 @@ import {
   Briefcase,
   Globe,
   Mail,
+  Users,
   Plus,
   Calendar,
   MessageSquare,
@@ -165,7 +166,7 @@ export default async function WebsitesSeoPage({
           <div className="min-w-0 flex-1">
             <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
               <Globe className="w-6 h-6 text-[#0a6c7a] shrink-0" />
-              Websites &amp; SEO
+              Website
             </h1>
             <p className="text-sm text-slate-500">
               Send website updates and SEO tasks with due dates, track progress,
@@ -174,6 +175,15 @@ export default async function WebsitesSeoPage({
           </div>
           {canManageJobs && (
             <div className="inline-flex flex-wrap items-center gap-1.5 bg-white border border-slate-200 rounded-xl p-1 shadow-xs shrink-0 self-start sm:self-center">
+              {hasPermission(user, "leads:read") && (
+                <Link
+                  href="/leads"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-slate-600 hover:bg-slate-100 text-xs font-semibold transition whitespace-nowrap"
+                >
+                  <Users className="w-3.5 h-3.5" />
+                  Leads &amp; Pipeline
+                </Link>
+              )}
               <Link
                 href="/jobs"
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-slate-600 hover:bg-slate-100 text-xs font-semibold transition whitespace-nowrap"
@@ -186,7 +196,7 @@ export default async function WebsitesSeoPage({
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0a6c7a] text-white text-xs font-semibold whitespace-nowrap"
               >
                 <Globe className="w-3.5 h-3.5" />
-                Websites &amp; SEO
+                Website
               </Link>
               {canUseStaffMail && (
                 <Link

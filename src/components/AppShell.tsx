@@ -41,6 +41,7 @@ interface NavItem {
   ownerOrDevOnly?: boolean;
   hideForManagement?: boolean;
   hideIfHasAnalytics?: boolean;
+  hideIfHasJobs?: boolean;
   mobileSecondary?: boolean;
 }
 
@@ -87,6 +88,7 @@ const NAV_ITEMS: NavItem[] = [
     icon: Users,
     iconName: "Users",
     permission: "leads:read",
+    hideIfHasJobs: true,
   },
   {
     href: "/jobs",
@@ -124,8 +126,8 @@ const NAV_ITEMS: NavItem[] = [
   },
   {
     href: "/websites-seo",
-    label: "Websites & SEO",
-    shortLabel: "Web & SEO",
+    label: "Website",
+    shortLabel: "Website",
     icon: Globe,
     iconName: "Globe",
     permission: "websites_seo:manage",
@@ -190,6 +192,7 @@ export async function AppShell({
   const isOwnerOrDev =
     user.groups.includes("OWNER") || user.groups.includes("DEVELOPER");
   const hasAnalyticsView = hasPermission(user, "analytics:view");
+  const hasJobsRead = hasPermission(user, "jobs:read");
 
   const visibleNav = NAV_ITEMS.filter((item) => {
     if (item.cleanerOnly && !isCleanerOnlyNav) return false;
@@ -198,6 +201,7 @@ export async function AppShell({
     if (item.ownerOrDevOnly && !isOwnerOrDev) return false;
     if (item.hideForManagement && isManagement) return false;
     if (item.hideIfHasAnalytics && hasAnalyticsView) return false;
+    if (item.hideIfHasJobs && hasJobsRead) return false;
     return !item.permission || hasPermission(user, item.permission);
   });
 

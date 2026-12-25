@@ -16,6 +16,7 @@ import {
 import { requirePagePermission } from "@/lib/auth";
 import { hasPermission } from "@/lib/rbac";
 import { AppShell } from "@/components/AppShell";
+import { StepProgressBar } from "@/components/StepProgressBar";
 import {
   addLeadActivityAction,
   approveDepositExceptionAndBookAction,
@@ -156,6 +157,19 @@ export default async function LeadDetailPage({
   const canDirectDelete = hasPermission(user, "records:delete");
   const canRequestDelete = hasPermission(user, "delete:request_lead");
 
+  const leadStepIndex =
+    lead.status === "BOOKED" || Boolean(linkedJob)
+      ? 4
+      : lead.depositStatus === "VERIFIED" ||
+          lead.depositStatus === "EXCEPTION_APPROVED" ||
+          lead.depositStatus === "SUBMITTED"
+        ? 3
+        : Boolean(lead.quoteApprovedAt)
+          ? 2
+          : Boolean(lead.quoteSentAt) || lead.status === "QUOTED"
+            ? 1
+            : 0;
+
   return (
     <AppShell user={user} activePath="/leads">
       <div className="space-y-6">
@@ -213,6 +227,19 @@ export default async function LeadDetailPage({
             </Link>
           )}
         </div>
+
+        {/* 5-Stage Lead Conversion Stepper (Steps Style #8) */}
+        <StepProgressBar
+          title="Lead Conversion Progress"
+          currentIndex={leadStepIndex}
+          steps={[
+            { label: "Enquiry Received" },
+            { label: "Quote Sent" },
+            { label: "Quote Approved" },
+            { label: "Advance Deposit" },
+            { label: "Job Booked" },
+          ]}
+        />
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Left 2 columns: Lead Details + Shared Activity Timeline */}

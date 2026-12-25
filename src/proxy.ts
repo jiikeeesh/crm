@@ -88,6 +88,7 @@ export async function proxy(request: NextRequest) {
     !pathname.startsWith("/api/notifications/") &&
     !pathname.startsWith("/api/websites-seo/") &&
     !pathname.startsWith("/api/gsc/") &&
+    !pathname.startsWith("/api/seo/") &&
     !pathname.startsWith("/api/auth/callback/google")
   ) {
     return NextResponse.redirect(new URL("/designer", request.url));

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { GscAnalyticsResponse } from "@/lib/google-search-console";
+import type { SeoPageAuditResult } from "@/app/api/seo/audit/route";
 import {
   AlertCircle,
   BarChart3,
@@ -56,18 +57,34 @@ const SEO_CHECKLIST_ITEMS = [
 
 const CHECKLIST_STORAGE_KEY = "sk_seo_checklist_v1";
 
+const DEFAULT_AUDIT_URLS = [
+  "https://squeakykleaners.com.au/",
+  "https://squeakykleaners.com.au/services-2/carpet-upholstery/",
+  "https://squeakykleaners.com.au/end-of-lease-cleaning/",
+  "https://squeakykleaners.com.au/rubbish-removal/",
+  "https://squeakykleaners.com.au/contact/",
+];
+
 export function SeoIntelligenceHub({
   returnPath,
 }: {
   returnPath: "/seo" | "/analytics?tab=seo" | "/designer" | "/analytics";
 }) {
   const [days, setDays] = useState<7 | 28 | 90>(28);
+  const [selectedSite, setSelectedSite] = useState<string>("");
   const [data, setData] = useState<GscAnalyticsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [netErr, setNetErr] = useState<string | null>(null);
   const [querySearch, setQuerySearch] = useState("");
 
-  // SERP Snippet Preview Simulator state
+  // Live Site Page Auditor + SERP Snippet Preview Simulator state
+  const [auditUrl, setAuditUrl] = useState(DEFAULT_AUDIT_URLS[0]);
+  const [auditIdx, setAuditIdx] = useState(0);
+  const [auditing, setAuditing] = useState(false);
+  const [auditErr, setAuditErr] = useState<string | null>(null);
+  const [auditResult, setAuditResult] = useState<SeoPageAuditResult | null>(
+    null
+  );
   const [serpTitle, setSerpTitle] = useState(
     "End of Lease & Carpet Cleaning Sydney | Squeaky Kleaners"
   );
@@ -110,26 +127,31 @@ export function SeoIntelligenceHub({
     });
   };
 
-  const fetchGsc = useCallback(async (selectedDays: 7 | 28 | 90) => {
-    const res = await fetch(`/api/gsc/data?days=${selectedDays}`, {
-      cache: "no-store",
-    });
-    if (!res.ok) {
-      return {
-        ok: false as const,
-        error: `Could not load Search Console data (HTTP ${res.status}).`,
-      };
-    }
-    const json = (await res.json()) as GscAnalyticsResponse;
-    return { ok: true as const, data: json };
-  }, []);
+  const fetchGsc = useCallback(
+    async (selectedDays: 7 | 28 | 90, siteOverride?: string) => {
+      const qs = new URLSearchParams({ days: String(selectedDays) });
+      if (siteOverride) qs.set("siteUrl", siteOverride);
+      const res = await fetch(`/api/gsc/data?${qs.toString()}`, {
+        cache: "no-store",
+      });
+      if (!res.ok) {
+        return {
+          ok: false as const,
+          error: `Could not load Search Console data (HTTP ${res.status}).`,
+        };
+      }
+      const json = (await res.json()) as GscAnalyticsResponse;
+      return { ok: true as const, data: json };
+    },
+    []
+  );
 
   const loadData = useCallback(
-    async (selectedDays: 7 | 28 | 90) => {
+    async (selectedDays: 7 | 28 | 90, siteOverride?: string) => {
       setLoading(true);
       setNetErr(null);
       try {
-        const result = await fetchGsc(selectedDays);
+        const result = await fetchGsc(selectedDays, siteOverride);
         if (!result.ok) {
           setNetErr(result.error);
         } else {
@@ -146,7 +168,7 @@ export function SeoIntelligenceHub({
 
   useEffect(() => {
     let active = true;
-    fetchGsc(days)
+    fetchGsc(days, selectedSite || undefined)
       .then((result) => {
         if (!active) return;
         if (!result.ok) {
@@ -167,7 +189,64 @@ export function SeoIntelligenceHub({
     return () => {
       active = false;
     };
-  }, [days, fetchGsc]);
+  }, [days, selectedSite, fetchGsc]);
+
+  // Combined list of real pages to inspect (GSC top pages + GSC site properties + core URLs)
+  const auditCandidateUrls = useMemo(() => {
+    const urls: string[] = [];
+    for (const p of data?.topPages || []) {
+      if (p.key && /^https?:\/\//i.test(p.key)) urls.push(p.key);
+    }
+    for (const s of data?.availableSites || []) {
+      if (/^https?:\/\//i.test(s)) urls.push(s);
+      else if (s.startsWith("sc-domain:")) {
+        urls.push(`https://${s.replace(/^sc-domain:/, "")}/`);
+      }
+    }
+    for (const u of DEFAULT_AUDIT_URLS) urls.push(u);
+    return Array.from(new Set(urls));
+  }, [data]);
+
+  const runLiveAudit = useCallback(async (targetUrl: string) => {
+    setAuditing(true);
+    setAuditErr(null);
+    setAuditUrl(targetUrl);
+    try {
+      const res = await fetch(
+        `/api/seo/audit?url=${encodeURIComponent(targetUrl)}`,
+        { cache: "no-store" }
+      );
+      const json = (await res.json()) as SeoPageAuditResult & {
+        error?: string;
+      };
+      if (!res.ok || json.error) {
+        setAuditErr(json.error || `Audit failed (HTTP ${res.status}).`);
+        setAuditResult(null);
+        return;
+      }
+      setAuditResult(json);
+      if (json.title) setSerpTitle(json.title);
+      if (json.metaDescription) setSerpDesc(json.metaDescription);
+      try {
+        const parsed = new URL(json.finalUrl || targetUrl);
+        setSerpSlug(parsed.pathname.replace(/^\/+/, ""));
+      } catch {
+        // ignore
+      }
+    } catch {
+      setAuditErr("Network error while auditing live page.");
+      setAuditResult(null);
+    } finally {
+      setAuditing(false);
+    }
+  }, []);
+
+  const handleCycleNextSite = () => {
+    if (auditCandidateUrls.length === 0) return;
+    const nextIdx = (auditIdx + 1) % auditCandidateUrls.length;
+    setAuditIdx(nextIdx);
+    void runLiveAudit(auditCandidateUrls[nextIdx]);
+  };
 
   // Live SEO Quick-Win Suggestions derived from Search Console queries & pages
   const seoInsights = useMemo(() => {
@@ -182,7 +261,7 @@ export function SeoIntelligenceHub({
 
     // 2. Low-CTR / High-Impression queries (Impressions >= 25, CTR < 3%)
     const lowCtrQueries = queries
-      .filter((q) => q.impressions >= 25 && q.ctr < 0.03)
+      .filter((q) => q.impressions >= 25 && q.ctr < 3)
       .sort((a, b) => b.impressions - a.impressions)
       .slice(0, 6);
 
@@ -194,7 +273,7 @@ export function SeoIntelligenceHub({
 
     // 4. Pages needing better CTR (Impressions >= 30, CTR < 2.5%)
     const lowCtrPages = pages
-      .filter((p) => p.impressions >= 30 && p.ctr < 0.025)
+      .filter((p) => p.impressions >= 30 && p.ctr < 2.5)
       .sort((a, b) => b.impressions - a.impressions)
       .slice(0, 5);
 
@@ -251,6 +330,21 @@ export function SeoIntelligenceHub({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {data?.connected &&
+              (data.availableSites || []).length > 1 && (
+                <select
+                  aria-label="Select Search Console property"
+                  value={selectedSite || data.siteUrl || ""}
+                  onChange={(e) => setSelectedSite(e.target.value)}
+                  className="px-2.5 py-1.5 text-xs font-semibold border border-slate-200 rounded-lg bg-white text-slate-800"
+                >
+                  {(data.availableSites || []).map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                </select>
+              )}
             {data?.connected && (
               <>
                 <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs">
@@ -271,7 +365,9 @@ export function SeoIntelligenceHub({
                 </div>
                 <button
                   type="button"
-                  onClick={() => void loadData(days)}
+                  onClick={() =>
+                    void loadData(days, selectedSite || undefined)
+                  }
                   disabled={loading}
                   className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold cursor-pointer disabled:opacity-50"
                 >
@@ -376,7 +472,7 @@ export function SeoIntelligenceHub({
                     <Percent className="w-4 h-4 text-emerald-600" />
                   </div>
                   <div className="text-2xl font-extrabold text-emerald-700 mt-1.5">
-                    {((data.totals?.ctr ?? 0) * 100).toFixed(2)}%
+                    {(data.totals?.ctr ?? 0).toFixed(2)}%
                   </div>
                   <div className="text-[11px] text-slate-500 mt-0.5">
                     Click-through rate
@@ -477,7 +573,7 @@ export function SeoIntelligenceHub({
                                 {row.impressions}
                               </td>
                               <td className="px-3 py-2 text-right text-slate-600">
-                                {(row.ctr * 100).toFixed(1)}%
+                                {row.ctr.toFixed(1)}%
                               </td>
                               <td className="px-3 py-2 text-right font-mono text-slate-600">
                                 {row.position.toFixed(1)}
@@ -535,7 +631,7 @@ export function SeoIntelligenceHub({
                                 {row.impressions}
                               </td>
                               <td className="px-3 py-2 text-right text-slate-600">
-                                {(row.ctr * 100).toFixed(1)}%
+                                {row.ctr.toFixed(1)}%
                               </td>
                               <td className="px-3 py-2 text-right font-mono text-slate-600">
                                 {row.position.toFixed(1)}
@@ -645,7 +741,7 @@ export function SeoIntelligenceHub({
                       </div>
                     </div>
                     <span className="px-2 py-0.5 rounded-md bg-rose-50 border border-rose-200 text-rose-700 font-mono text-[11px] font-bold shrink-0">
-                      {(q.ctr * 100).toFixed(1)}%
+                      {q.ctr.toFixed(1)}%
                     </span>
                   </div>
                 ))}
@@ -681,7 +777,7 @@ export function SeoIntelligenceHub({
                         {q.key}
                       </div>
                       <div className="text-[11px] text-slate-500">
-                        {q.clicks} clicks • {(q.ctr * 100).toFixed(1)}% CTR
+                        {q.clicks} clicks • {q.ctr.toFixed(1)}% CTR
                       </div>
                     </div>
                     <span className="px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-700 font-mono text-[11px] font-bold shrink-0">
@@ -697,17 +793,70 @@ export function SeoIntelligenceHub({
 
       {/* 3. SERP Snippet Simulator + Interactive Sydney SEO Checklist */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* SERP Preview Tool */}
+        {/* SERP Preview Tool + Live Multi-Site Page Auditor */}
         <div className="bg-white border border-slate-200 rounded-2xl shadow-xs p-5 space-y-4">
-          <div>
-            <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-              <Globe className="w-4 h-4 text-[#0a6c7a]" />
-              Google SERP Title &amp; Meta Snippet Tester
-            </h3>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Draft high-CTR titles and meta descriptions before updating WordPress.
-            </p>
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                <Globe className="w-4 h-4 text-[#0a6c7a]" />
+                Google SERP Title &amp; Live Page SEO Auditor
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Switch or refresh across your website pages to inspect real live
+                SEO tags and see what you can do better.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleCycleNextSite}
+              disabled={auditing}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0a6c7a] hover:bg-[#085864] disabled:opacity-50 text-white text-xs font-bold cursor-pointer shrink-0 shadow-xs"
+            >
+              <RefreshCw
+                className={`w-3.5 h-3.5 ${auditing ? "animate-spin" : ""}`}
+              />
+              {auditing ? "Scanning..." : "Refresh / Next Site"}
+            </button>
           </div>
+
+          {/* Site / Page Selector + Live Audit Trigger */}
+          <div className="flex flex-col sm:flex-row gap-2">
+            <select
+              aria-label="Choose a website page to audit"
+              value={
+                auditCandidateUrls.includes(auditUrl) ? auditUrl : "__custom"
+              }
+              onChange={(e) => {
+                if (e.target.value !== "__custom") {
+                  const idx = auditCandidateUrls.indexOf(e.target.value);
+                  if (idx >= 0) setAuditIdx(idx);
+                  void runLiveAudit(e.target.value);
+                }
+              }}
+              className="flex-1 px-3 py-2 text-xs border border-slate-300 rounded-xl bg-white font-medium text-slate-800"
+            >
+              {auditCandidateUrls.map((u) => (
+                <option key={u} value={u}>
+                  {u.replace(/^https?:\/\//i, "")}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={() => void runLiveAudit(auditUrl)}
+              disabled={auditing}
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 disabled:opacity-50 text-slate-800 text-xs font-bold cursor-pointer shrink-0"
+            >
+              <Search className="w-3.5 h-3.5 text-[#0a6c7a]" />
+              Audit Live
+            </button>
+          </div>
+
+          {auditErr && (
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+              {auditErr}
+            </div>
+          )}
 
           {/* Live Google Search Preview Box */}
           <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
@@ -716,7 +865,14 @@ export function SeoIntelligenceHub({
                 SK
               </span>
               <span className="truncate">
-                https://squeakykleaners.com.au/{serpSlug.replace(/^\/+/, "")}
+                {(() => {
+                  try {
+                    const u = new URL(auditUrl);
+                    return `${u.origin}/${serpSlug.replace(/^\/+/, "")}`;
+                  } catch {
+                    return `https://squeakykleaners.com.au/${serpSlug.replace(/^\/+/, "")}`;
+                  }
+                })()}
               </span>
             </div>
             <div className="text-[17px] font-medium text-[#1a0dab] leading-snug line-clamp-1">
@@ -726,6 +882,66 @@ export function SeoIntelligenceHub({
               {serpDesc || "Enter a meta description..."}
             </div>
           </div>
+
+          {/* Live Audit Score + "What You Can Do Better" Recommendations */}
+          {auditResult && (
+            <div className="rounded-xl border border-[#cde0e3] bg-[#f3f8f8]/70 p-3.5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-xs font-bold text-[#07222b] flex items-center gap-2">
+                  <span>Live On-Page SEO Score:</span>
+                  <span
+                    className={`px-2.5 py-0.5 rounded-full text-xs font-extrabold border ${
+                      auditResult.score >= 80
+                        ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                        : auditResult.score >= 60
+                          ? "bg-amber-50 text-amber-800 border-amber-200"
+                          : "bg-rose-50 text-rose-700 border-rose-200"
+                    }`}
+                  >
+                    {auditResult.score} / 100
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-1.5 text-[10px] font-semibold text-slate-600">
+                  <span className="px-2 py-0.5 rounded bg-white border border-slate-200">
+                    H1: {auditResult.h1Count}
+                  </span>
+                  <span className="px-2 py-0.5 rounded bg-white border border-slate-200">
+                    Words: {auditResult.wordCount}
+                  </span>
+                  <span className="px-2 py-0.5 rounded bg-white border border-slate-200">
+                    Missing Alt: {auditResult.missingAltImages}/
+                    {auditResult.totalImages}
+                  </span>
+                  <span className="px-2 py-0.5 rounded bg-white border border-slate-200">
+                    Schema: {auditResult.hasJsonLd ? "Yes" : "No"}
+                  </span>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                  What You Can Do Better on This Page
+                </div>
+                {auditResult.recommendations.map((rec, i) => (
+                  <div
+                    key={`${rec.title}-${i}`}
+                    className={`p-2.5 rounded-lg border text-xs ${
+                      rec.severity === "critical"
+                        ? "bg-rose-50 border-rose-200 text-rose-900"
+                        : rec.severity === "warning"
+                          ? "bg-amber-50/80 border-amber-200 text-amber-950"
+                          : "bg-emerald-50/70 border-emerald-200 text-emerald-900"
+                    }`}
+                  >
+                    <div className="font-bold">{rec.title}</div>
+                    <div className="text-[11px] opacity-90 mt-0.5">
+                      {rec.detail}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div className="space-y-3">
             <div>

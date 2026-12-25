@@ -11,8 +11,10 @@ import {
   users,
 } from "@/db/schema";
 import { requirePagePermission } from "@/lib/auth";
+import { hasPermission } from "@/lib/rbac";
 import { syncWebsiteLeads } from "@/lib/website-leads-sync";
 import { AppShell } from "@/components/AppShell";
+import { PillPagination } from "@/components/PillPagination";
 import { AirbnbQuoteCalculator } from "@/components/AirbnbQuoteCalculator";
 import { addLeadActivityAction, createLeadAction } from "@/actions/leads";
 import {
@@ -22,7 +24,19 @@ import {
   LEAD_STATUS_COLORS,
 } from "@/lib/format";
 import { getDateTimeFormatter } from "@/lib/timezone";
-import { AlertTriangle, Plus, Clock, ArrowLeftRight, Layers, Lock, Tag } from "lucide-react";
+import {
+  AlertTriangle,
+  Plus,
+  Clock,
+  ArrowLeftRight,
+  Layers,
+  Lock,
+  Tag,
+  Users,
+  Briefcase,
+  Globe,
+  Mail,
+} from "lucide-react";
 import { SERVICE_CATEGORIES } from "@/lib/services";
 import {
   DEFAULT_LEAD_SOURCES,
@@ -44,6 +58,7 @@ export default async function LeadsPage({
     category?: string;
     service?: string;
     source?: string;
+    page?: string;
     error?: string;
   }>;
 }) {
@@ -181,6 +196,20 @@ export default async function LeadsPage({
       ? sourceLeads
       : sourceLeads.filter((l) => l.status === statusFilter);
 
+  const LEADS_PAGE_SIZE = 20;
+  const totalLeadsPages = Math.max(
+    1,
+    Math.ceil(filteredLeads.length / LEADS_PAGE_SIZE)
+  );
+  const currentLeadsPage = Math.min(
+    totalLeadsPages,
+    Math.max(1, Number.parseInt(sp.page || "1", 10) || 1)
+  );
+  const paginatedLeads = filteredLeads.slice(
+    (currentLeadsPage - 1) * LEADS_PAGE_SIZE,
+    currentLeadsPage * LEADS_PAGE_SIZE
+  );
+
   const servicesInSelectedCategory =
     categoryFilter === "ALL"
       ? []
@@ -191,16 +220,19 @@ export default async function LeadsPage({
     service?: string;
     source?: string;
     status?: string;
+    page?: number;
   }) => {
     const nextCat = overrides.category ?? categoryFilter;
     const nextSvc = overrides.service ?? serviceFilter;
     const nextSrc = overrides.source ?? sourceFilter;
     const nextSt = overrides.status ?? statusFilter;
+    const nextPage = overrides.page ?? 1;
     const qs = new URLSearchParams();
     if (nextCat !== "ALL") qs.set("category", nextCat);
     if (nextSvc !== "ALL") qs.set("service", nextSvc);
     if (nextSrc !== "ALL") qs.set("source", nextSrc);
     if (nextSt !== "ALL") qs.set("status", nextSt);
+    if (nextPage > 1) qs.set("page", String(nextPage));
     const q = qs.toString();
     return q ? `/leads?${q}` : "/leads";
   };
@@ -225,20 +257,59 @@ export default async function LeadsPage({
 
   const allowedShiftOptions = getAllowedShiftOptions(user);
   const shiftRoutingHint = getShiftRoutingHint(user);
+  const canReadJobs = hasPermission(user, "jobs:read");
+  const canManageWebSeo = hasPermission(user, "websites_seo:manage");
+  const canUseStaffMail = hasPermission(user, "staff_mail:send");
 
   return (
-    <AppShell user={user} activePath="/leads">
+    <AppShell user={user} activePath={canReadJobs ? "/jobs" : "/leads"}>
       <div className="space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="min-w-0 flex-1">
             <h1 className="text-2xl font-bold text-slate-900">
-              Leads & Shared Sales Pipeline
+              Leads &amp; Shared Sales Pipeline
             </h1>
             <p className="text-sm text-slate-500">
               One record, one ID (SK-L001). Shared across AM/PM shifts with full
               attribution (Owner, Converted By, Assisted By).
             </p>
           </div>
+          {canReadJobs && (
+            <div className="inline-flex flex-wrap items-center gap-1.5 bg-white border border-slate-200 rounded-xl p-1 shadow-xs shrink-0 self-start sm:self-center">
+              <Link
+                href="/leads"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0a6c7a] text-white text-xs font-semibold whitespace-nowrap"
+              >
+                <Users className="w-3.5 h-3.5" />
+                Leads &amp; Pipeline
+              </Link>
+              <Link
+                href="/jobs"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-slate-600 hover:bg-slate-100 text-xs font-semibold transition whitespace-nowrap"
+              >
+                <Briefcase className="w-3.5 h-3.5" />
+                Cleaning Jobs
+              </Link>
+              {canManageWebSeo && (
+                <Link
+                  href="/websites-seo"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-slate-600 hover:bg-slate-100 text-xs font-semibold transition whitespace-nowrap"
+                >
+                  <Globe className="w-3.5 h-3.5" />
+                  Website
+                </Link>
+              )}
+              {canUseStaffMail && (
+                <Link
+                  href="/jobs?tab=staff-mail"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-slate-600 hover:bg-slate-100 text-xs font-semibold transition whitespace-nowrap"
+                >
+                  <Mail className="w-3.5 h-3.5" />
+                  Staff Mail
+                </Link>
+              )}
+            </div>
+          )}
         </div>
 
         {sp.error && (
@@ -773,7 +844,7 @@ export default async function LeadsPage({
 
         {/* Mobile Card View (< md) */}
         <div className="md:hidden space-y-3">
-          {filteredLeads.map((lead) => {
+          {paginatedLeads.map((lead) => {
             const overdue =
               lead.status !== "BOOKED" &&
               lead.status !== "LOST" &&
@@ -874,7 +945,7 @@ export default async function LeadsPage({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {filteredLeads.map((lead) => {
+              {paginatedLeads.map((lead) => {
                 const overdue =
                   lead.status !== "BOOKED" &&
                   lead.status !== "LOST" &&
@@ -983,6 +1054,13 @@ export default async function LeadsPage({
               )}
             </tbody>
           </table>
+          <PillPagination
+            currentPage={currentLeadsPage}
+            totalPages={totalLeadsPages}
+            totalItems={filteredLeads.length}
+            pageSize={LEADS_PAGE_SIZE}
+            makeHref={(p) => buildLeadsHref({ page: p })}
+          />
         </div>
       </div>
     </AppShell>
