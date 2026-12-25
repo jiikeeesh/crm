@@ -193,6 +193,16 @@ export async function AppShell({
     user.groups.includes("OWNER") || user.groups.includes("DEVELOPER");
   const hasAnalyticsView = hasPermission(user, "analytics:view");
   const hasJobsRead = hasPermission(user, "jobs:read");
+  const hasLeadsRead = hasPermission(user, "leads:read");
+  const jobBoardHref = hasLeadsRead ? "/leads" : "/jobs";
+  const effectiveActivePath =
+    hasJobsRead &&
+    (activePath === "/jobs" ||
+      activePath === "/leads" ||
+      activePath.startsWith("/jobs/") ||
+      activePath.startsWith("/leads/"))
+      ? jobBoardHref
+      : activePath;
 
   const visibleNav = NAV_ITEMS.filter((item) => {
     if (item.cleanerOnly && !isCleanerOnlyNav) return false;
@@ -203,7 +213,9 @@ export async function AppShell({
     if (item.hideIfHasAnalytics && hasAnalyticsView) return false;
     if (item.hideIfHasJobs && hasJobsRead) return false;
     return !item.permission || hasPermission(user, item.permission);
-  });
+  }).map((item) =>
+    item.href === "/jobs" ? { ...item, href: jobBoardHref } : item
+  );
 
   // Keep mobile bottom bar crisp (max 5 items like Instagram):
   // If user has > 5 nav items (e.g. Owner/Manager), move Cleaners & Alerts icons to the top bar.
@@ -229,7 +241,7 @@ export async function AppShell({
       {/* PC & Tablet Collapsible Left Sidebar (md and up) */}
       <CollapsibleSidebar
         items={sidebarItems}
-        activePath={activePath}
+        activePath={effectiveActivePath}
         initialCollapsed={initialCollapsed}
         user={{
           id: user.id,
@@ -270,8 +282,8 @@ export async function AppShell({
           {topBarShortcuts.map((item) => {
             const Icon = item.icon;
             const active =
-              activePath === item.href ||
-              activePath.startsWith(item.href + "/");
+              effectiveActivePath === item.href ||
+              effectiveActivePath.startsWith(item.href + "/");
             return (
               <Link
                 key={item.href}
@@ -320,8 +332,9 @@ export async function AppShell({
           {bottomNavItems.map((item) => {
             const Icon = item.icon;
             const active =
-              activePath === item.href ||
-              (item.href !== "/" && activePath.startsWith(item.href + "/"));
+              effectiveActivePath === item.href ||
+              (item.href !== "/" &&
+                effectiveActivePath.startsWith(item.href + "/"));
             return (
               <Link
                 key={item.href}
