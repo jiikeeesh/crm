@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { GscAnalyticsResponse } from "@/lib/google-search-console";
 import type { SeoPageAuditResult } from "@/app/api/seo/audit/route";
 import type { GeminiSeoAnalysisResponse } from "@/app/api/seo/gemini/route";
+import type { SavedSeoRecord } from "@/app/api/seo/records/route";
 import {
   AlertCircle,
   BarChart3,
@@ -13,6 +14,7 @@ import {
   Eye,
   Gauge,
   Globe,
+  History,
   Lightbulb,
   Link2,
   MousePointerClick,
@@ -22,6 +24,7 @@ import {
   Send,
   Sparkles,
   Target,
+  Trash2,
   TrendingUp,
 } from "lucide-react";
 
@@ -80,6 +83,12 @@ export function SeoIntelligenceHub({
   const [netErr, setNetErr] = useState<string | null>(null);
   const [querySearch, setQuerySearch] = useState("");
 
+  // Live Sitemap URLs state (fetched directly from sitemap_index.xml / sitemap.xml)
+  const [sitemapUrls, setSitemapUrls] = useState<string[]>([]);
+  const [sitemapLoading, setSitemapLoading] = useState(false);
+  const [sitemapSource, setSitemapSource] = useState<string | null>(null);
+  const [sitemapErr, setSitemapErr] = useState<string | null>(null);
+
   // Live Site Page Auditor + SERP Snippet Preview Simulator state
   const [auditUrl, setAuditUrl] = useState(DEFAULT_AUDIT_URLS[0]);
   const [auditIdx, setAuditIdx] = useState(0);
@@ -96,6 +105,18 @@ export function SeoIntelligenceHub({
   const [aiResult, setAiResult] = useState<GeminiSeoAnalysisResponse | null>(
     null
   );
+
+  // Page-specific Gemini Deep Audit state (inside Live Page SEO Auditor card)
+  const [pageAiLoading, setPageAiLoading] = useState(false);
+  const [pageAiErr, setPageAiErr] = useState<string | null>(null);
+  const [pageAiResult, setPageAiResult] =
+    useState<GeminiSeoAnalysisResponse | null>(null);
+
+  // Saved SEO Audit & Gemini History (D1)
+  const [savedRecords, setSavedRecords] = useState<SavedSeoRecord[]>([]);
+  const [loadingRecords, setLoadingRecords] = useState(false);
+  const [expandedRecordId, setExpandedRecordId] = useState<string | null>(null);
+  const [deletingRecordId, setDeletingRecordId] = useState<string | null>(null);
   const [serpTitle, setSerpTitle] = useState(
     "End of Lease & Carpet Cleaning Sydney | Squeaky Kleaners"
   );
@@ -202,8 +223,66 @@ export function SeoIntelligenceHub({
     };
   }, [days, selectedSite, fetchGsc]);
 
-  // Combined list of real pages to inspect (GSC top pages + GSC site properties + core URLs)
+  const importLiveSitemap = useCallback(async (siteOverride?: string) => {
+    setSitemapLoading(true);
+    setSitemapErr(null);
+    try {
+      const qs = siteOverride
+        ? `?site=${encodeURIComponent(siteOverride)}`
+        : "";
+      const res = await fetch(`/api/seo/sitemap${qs}`, { cache: "no-store" });
+      const json = (await res.json()) as {
+        ok?: boolean;
+        urls?: string[];
+        sitemapUrl?: string;
+        error?: string;
+      };
+      if (!res.ok || !json.urls) {
+        setSitemapErr(json.error || "Could not import live sitemap.");
+      } else {
+        setSitemapUrls(json.urls);
+        setSitemapSource(json.sitemapUrl || null);
+        if (json.urls.length > 0) {
+          setAuditUrl(json.urls[0]);
+          setAuditIdx(0);
+        }
+      }
+    } catch {
+      setSitemapErr("Network error while importing sitemap.");
+    } finally {
+      setSitemapLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const siteParam = selectedSite || data?.siteUrl || "";
+    const qs = siteParam ? `?site=${encodeURIComponent(siteParam)}` : "";
+    fetch(`/api/seo/sitemap${qs}`, { cache: "no-store" })
+      .then((res) =>
+        res.ok
+          ? (res.json() as Promise<{ urls?: string[]; sitemapUrl?: string }>)
+          : null
+      )
+      .then((json) => {
+        if (active && json?.urls && json.urls.length > 0) {
+          setSitemapUrls(json.urls);
+          setSitemapSource(json.sitemapUrl || null);
+        }
+      })
+      .catch(() => {
+        // ignore
+      });
+    return () => {
+      active = false;
+    };
+  }, [selectedSite, data?.siteUrl]);
+
+  // Prefer fresh Live Sitemap URLs when imported so old deleted/stale URLs don't clutter the list
   const auditCandidateUrls = useMemo(() => {
+    if (sitemapUrls.length > 0) {
+      return sitemapUrls;
+    }
     const urls: string[] = [];
     for (const p of data?.topPages || []) {
       if (p.key && /^https?:\/\//i.test(p.key)) urls.push(p.key);
@@ -216,48 +295,242 @@ export function SeoIntelligenceHub({
     }
     for (const u of DEFAULT_AUDIT_URLS) urls.push(u);
     return Array.from(new Set(urls));
-  }, [data]);
+  }, [sitemapUrls, data]);
 
-  const runLiveAudit = useCallback(async (targetUrl: string) => {
-    setAuditing(true);
-    setAuditErr(null);
-    setAuditUrl(targetUrl);
+  const loadSavedRecords = useCallback(async () => {
+    setLoadingRecords(true);
     try {
-      const res = await fetch(
-        `/api/seo/audit?url=${encodeURIComponent(targetUrl)}`,
-        { cache: "no-store" }
-      );
-      const json = (await res.json()) as SeoPageAuditResult & {
-        error?: string;
-      };
-      if (!res.ok || json.error) {
-        setAuditErr(json.error || `Audit failed (HTTP ${res.status}).`);
-        setAuditResult(null);
-        return;
-      }
-      setAuditResult(json);
-      if (json.title) setSerpTitle(json.title);
-      if (json.metaDescription) setSerpDesc(json.metaDescription);
-      try {
-        const parsed = new URL(json.finalUrl || targetUrl);
-        setSerpSlug(parsed.pathname.replace(/^\/+/, ""));
-      } catch {
-        // ignore
+      const res = await fetch("/api/seo/records", { cache: "no-store" });
+      if (res.ok) {
+        const json = (await res.json()) as { records?: SavedSeoRecord[] };
+        setSavedRecords(json.records || []);
       }
     } catch {
-      setAuditErr("Network error while auditing live page.");
-      setAuditResult(null);
+      // ignore
     } finally {
-      setAuditing(false);
+      setLoadingRecords(false);
     }
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/seo/records", { cache: "no-store" })
+      .then((res) =>
+        res.ok ? (res.json() as Promise<{ records?: SavedSeoRecord[] }>) : null
+      )
+      .then((json) => {
+        if (active && json?.records) setSavedRecords(json.records);
+      })
+      .catch(() => {
+        // ignore
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const saveSeoRecord = useCallback(
+    async (record: {
+      recordType: "PAGE_AUDIT" | "GEMINI_ADVISOR";
+      targetUrl: string;
+      score?: number | null;
+      summary: string;
+      payload: unknown;
+    }) => {
+      try {
+        const res = await fetch("/api/seo/records", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(record),
+        });
+        if (res.ok) {
+          const json = (await res.json()) as { record?: SavedSeoRecord };
+          if (json.record) {
+            setSavedRecords((prev) => [json.record!, ...prev].slice(0, 40));
+          }
+        }
+      } catch {
+        // non-fatal
+      }
+    },
+    []
+  );
+
+  const deleteSeoRecord = async (id: string) => {
+    setDeletingRecordId(id);
+    try {
+      const res = await fetch(
+        `/api/seo/records?id=${encodeURIComponent(id)}`,
+        { method: "DELETE" }
+      );
+      if (res.ok) {
+        setSavedRecords((prev) => prev.filter((r) => r.id !== id));
+        if (expandedRecordId === id) setExpandedRecordId(null);
+      }
+    } finally {
+      setDeletingRecordId(null);
+    }
+  };
+
+  const clearAllSeoRecords = async () => {
+    setDeletingRecordId("__ALL__");
+    try {
+      const res = await fetch("/api/seo/records?all=1", { method: "DELETE" });
+      if (res.ok) {
+        setSavedRecords([]);
+        setExpandedRecordId(null);
+      }
+    } finally {
+      setDeletingRecordId(null);
+    }
+  };
+
+  const runLiveAudit = useCallback(
+    async (targetUrl: string, withGemini = false) => {
+      setAuditing(true);
+      setAuditErr(null);
+      setPageAiErr(null);
+      setPageAiResult(null);
+      setAuditUrl(targetUrl);
+      try {
+        const res = await fetch(
+          `/api/seo/audit?url=${encodeURIComponent(targetUrl)}`,
+          { cache: "no-store" }
+        );
+        const json = (await res.json()) as SeoPageAuditResult & {
+          error?: string;
+        };
+        if (!res.ok || json.error) {
+          setAuditErr(json.error || `Audit failed (HTTP ${res.status}).`);
+          setAuditResult(null);
+          return;
+        }
+        setAuditResult(json);
+        if (json.title) setSerpTitle(json.title);
+        if (json.metaDescription) setSerpDesc(json.metaDescription);
+        try {
+          const parsed = new URL(json.finalUrl || targetUrl);
+          setSerpSlug(parsed.pathname.replace(/^\/+/, ""));
+        } catch {
+          // ignore
+        }
+
+        if (!withGemini) {
+          void saveSeoRecord({
+            recordType: "PAGE_AUDIT",
+            targetUrl: json.finalUrl || targetUrl,
+            score: json.score,
+            summary: `Score ${json.score}/100 • Title (${json.title.length}c) • Meta (${json.metaDescription.length}c) • H1: ${json.h1Count}`,
+            payload: { audit: json },
+          });
+          return;
+        }
+
+        // Automatically run Gemini Deep Page Audit on this freshly scanned page
+        setPageAiLoading(true);
+        try {
+          const gRes = await fetch("/api/seo/gemini", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              mode: "page_audit",
+              siteUrl: data?.siteUrl || json.finalUrl,
+              days,
+              startDate: data?.startDate || null,
+              endDate: data?.endDate || null,
+              gscConnected: Boolean(data?.connected),
+              totals: data?.connected ? data.totals : null,
+              topQueries: data?.connected ? data.topQueries : [],
+              topPages: data?.connected ? data.topPages : [],
+              pageAudit: json,
+            }),
+          });
+          const gJson = (await gRes.json()) as GeminiSeoAnalysisResponse & {
+            error?: string;
+          };
+          if (!gRes.ok || gJson.error) {
+            setPageAiErr(
+              gJson.error || `Gemini page analysis failed (HTTP ${gRes.status}).`
+            );
+          } else {
+            setPageAiResult(gJson);
+            void saveSeoRecord({
+              recordType: "PAGE_AUDIT",
+              targetUrl: json.finalUrl || targetUrl,
+              score: json.score,
+              summary: gJson.summary || `Score ${json.score}/100 (Gemini Audit)`,
+              payload: { audit: json, gemini: gJson },
+            });
+          }
+        } catch {
+          setPageAiErr("Network error while running Gemini page analysis.");
+        } finally {
+          setPageAiLoading(false);
+        }
+      } catch {
+        setAuditErr("Network error while auditing live page.");
+        setAuditResult(null);
+      } finally {
+        setAuditing(false);
+      }
+    },
+    [data, days, saveSeoRecord]
+  );
 
   const handleCycleNextSite = () => {
     if (auditCandidateUrls.length === 0) return;
     const nextIdx = (auditIdx + 1) % auditCandidateUrls.length;
     setAuditIdx(nextIdx);
-    void runLiveAudit(auditCandidateUrls[nextIdx]);
+    void runLiveAudit(auditCandidateUrls[nextIdx], false);
   };
+
+  const runGeminiOnCurrentPage = useCallback(async () => {
+    if (!auditResult) {
+      await runLiveAudit(auditUrl, true);
+      return;
+    }
+    setPageAiLoading(true);
+    setPageAiErr(null);
+    try {
+      const gRes = await fetch("/api/seo/gemini", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mode: "page_audit",
+          siteUrl: data?.siteUrl || auditResult.finalUrl,
+          days,
+          startDate: data?.startDate || null,
+          endDate: data?.endDate || null,
+          gscConnected: Boolean(data?.connected),
+          totals: data?.connected ? data.totals : null,
+          topQueries: data?.connected ? data.topQueries : [],
+          topPages: data?.connected ? data.topPages : [],
+          pageAudit: auditResult,
+        }),
+      });
+      const gJson = (await gRes.json()) as GeminiSeoAnalysisResponse & {
+        error?: string;
+      };
+      if (!gRes.ok || gJson.error) {
+        setPageAiErr(
+          gJson.error || `Gemini page analysis failed (HTTP ${gRes.status}).`
+        );
+      } else {
+        setPageAiResult(gJson);
+        void saveSeoRecord({
+          recordType: "PAGE_AUDIT",
+          targetUrl: auditResult.finalUrl,
+          score: auditResult.score,
+          summary: gJson.summary || `Score ${auditResult.score}/100 (Gemini)`,
+          payload: { audit: auditResult, gemini: gJson },
+        });
+      }
+    } catch {
+      setPageAiErr("Network error while running Gemini page analysis.");
+    } finally {
+      setPageAiLoading(false);
+    }
+  }, [auditResult, auditUrl, data, days, runLiveAudit, saveSeoRecord]);
 
   const runGeminiSeoAnalysis = useCallback(
     async (customPrompt?: string) => {
@@ -268,26 +541,17 @@ export function SeoIntelligenceHub({
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
+            mode: "advisor",
             question: (customPrompt ?? aiQuestion).trim(),
             siteUrl: data?.siteUrl || auditUrl,
             days,
+            startDate: data?.startDate || null,
+            endDate: data?.endDate || null,
+            gscConnected: Boolean(data?.connected),
             totals: data?.connected ? data.totals : null,
             topQueries: data?.connected ? data.topQueries : [],
             topPages: data?.connected ? data.topPages : [],
-            pageAudit: auditResult
-              ? {
-                  url: auditResult.finalUrl,
-                  score: auditResult.score,
-                  title: auditResult.title,
-                  metaDescription: auditResult.metaDescription,
-                  h1Count: auditResult.h1Count,
-                  firstH1: auditResult.firstH1,
-                  wordCount: auditResult.wordCount,
-                  missingAltImages: auditResult.missingAltImages,
-                  totalImages: auditResult.totalImages,
-                  hasJsonLd: auditResult.hasJsonLd,
-                }
-              : null,
+            pageAudit: auditResult || null,
           }),
         });
         const json = (await res.json()) as GeminiSeoAnalysisResponse & {
@@ -297,6 +561,16 @@ export function SeoIntelligenceHub({
           setAiErr(json.error || `Gemini analysis failed (HTTP ${res.status}).`);
         } else {
           setAiResult(json);
+          void saveSeoRecord({
+            recordType: "GEMINI_ADVISOR",
+            targetUrl: data?.siteUrl || auditUrl,
+            score: auditResult?.score ?? null,
+            summary: json.summary || "Gemini SEO Advisor Analysis",
+            payload: {
+              question: (customPrompt ?? aiQuestion).trim(),
+              gemini: json,
+            },
+          });
         }
       } catch {
         setAiErr("Network error while contacting Gemini AI.");
@@ -304,7 +578,7 @@ export function SeoIntelligenceHub({
         setAiLoading(false);
       }
     },
-    [aiQuestion, auditResult, auditUrl, data, days]
+    [aiQuestion, auditResult, auditUrl, data, days, saveSeoRecord]
   );
 
   // Live SEO Quick-Win Suggestions derived from Search Console queries & pages
@@ -1051,27 +1325,56 @@ export function SeoIntelligenceHub({
         <div className="bg-white border border-slate-200 rounded-2xl shadow-xs p-5 space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
-              <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+              <h3 className="text-sm font-bold text-slate-900 flex flex-wrap items-center gap-2">
                 <Globe className="w-4 h-4 text-[#0a6c7a]" />
                 Google SERP Title &amp; Live Page SEO Auditor
+                {sitemapUrls.length > 0 && (
+                  <span
+                    title={sitemapSource || "Live XML Sitemap"}
+                    className="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[10px] font-bold"
+                  >
+                    Live Sitemap ({sitemapUrls.length} URLs)
+                  </span>
+                )}
               </h3>
               <p className="text-xs text-slate-500 mt-0.5">
-                Switch or refresh across your website pages to inspect real live
-                SEO tags and see what you can do better.
+                Import your latest XML sitemap, switch across live pages, and
+                audit with Gemini to see what you can do better.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={handleCycleNextSite}
-              disabled={auditing}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0a6c7a] hover:bg-[#085864] disabled:opacity-50 text-white text-xs font-bold cursor-pointer shrink-0 shadow-xs"
-            >
-              <RefreshCw
-                className={`w-3.5 h-3.5 ${auditing ? "animate-spin" : ""}`}
-              />
-              {auditing ? "Scanning..." : "Refresh / Next Site"}
-            </button>
+            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() =>
+                  void importLiveSitemap(selectedSite || data?.siteUrl || undefined)
+                }
+                disabled={sitemapLoading}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#e9f6f8] hover:bg-[#d5eef2] disabled:opacity-50 text-[#0a6c7a] border border-[#cde0e3] text-xs font-bold cursor-pointer"
+              >
+                <RefreshCw
+                  className={`w-3.5 h-3.5 ${sitemapLoading ? "animate-spin" : ""}`}
+                />
+                {sitemapLoading ? "Importing..." : "Import Sitemap"}
+              </button>
+              <button
+                type="button"
+                onClick={handleCycleNextSite}
+                disabled={auditing}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0a6c7a] hover:bg-[#085864] disabled:opacity-50 text-white text-xs font-bold cursor-pointer shadow-xs"
+              >
+                <RefreshCw
+                  className={`w-3.5 h-3.5 ${auditing ? "animate-spin" : ""}`}
+                />
+                {auditing ? "Scanning..." : "Next Page"}
+              </button>
+            </div>
           </div>
+
+          {sitemapErr && (
+            <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs">
+              {sitemapErr}
+            </div>
+          )}
 
           {/* Site / Page Selector + Live Audit Trigger */}
           <div className="flex flex-col sm:flex-row gap-2">
@@ -1097,12 +1400,25 @@ export function SeoIntelligenceHub({
             </select>
             <button
               type="button"
-              onClick={() => void runLiveAudit(auditUrl)}
+              onClick={() => void runLiveAudit(auditUrl, true)}
+              disabled={auditing || pageAiLoading}
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#f5b841] hover:bg-[#eab034] disabled:opacity-50 text-[#07222b] text-xs font-extrabold cursor-pointer shrink-0 shadow-xs"
+            >
+              <Sparkles
+                className={`w-3.5 h-3.5 ${
+                  auditing || pageAiLoading ? "animate-spin" : ""
+                }`}
+              />
+              {auditing || pageAiLoading ? "Auditing..." : "Audit + Gemini"}
+            </button>
+            <button
+              type="button"
+              onClick={() => void runLiveAudit(auditUrl, false)}
               disabled={auditing}
-              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 disabled:opacity-50 text-slate-800 text-xs font-bold cursor-pointer shrink-0"
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 disabled:opacity-50 text-slate-800 text-xs font-bold cursor-pointer shrink-0"
             >
               <Search className="w-3.5 h-3.5 text-[#0a6c7a]" />
-              Audit Live
+              Quick Audit
             </button>
           </div>
 
@@ -1173,8 +1489,21 @@ export function SeoIntelligenceHub({
               </div>
 
               <div className="space-y-1.5">
-                <div className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
-                  What You Can Do Better on This Page
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                    What You Can Do Better on This Page
+                  </div>
+                  <button
+                    type="button"
+                    disabled={pageAiLoading}
+                    onClick={() => void runGeminiOnCurrentPage()}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#07222b] hover:bg-[#0a3c48] disabled:opacity-50 text-[#f5b841] text-[11px] font-bold cursor-pointer"
+                  >
+                    <Bot className="w-3 h-3" />
+                    {pageAiLoading
+                      ? "Gemini Analyzing..."
+                      : "Deep Improve with Gemini"}
+                  </button>
                 </div>
                 {auditResult.recommendations.map((rec, i) => (
                   <div
@@ -1194,6 +1523,60 @@ export function SeoIntelligenceHub({
                   </div>
                 ))}
               </div>
+
+              {pageAiErr && (
+                <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs">
+                  {pageAiErr}
+                </div>
+              )}
+
+              {pageAiResult && (
+                <div className="rounded-xl bg-[#07222b] text-slate-100 p-3.5 space-y-2.5 border border-[#123d4a]">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-[#f5b841] flex items-center gap-1.5">
+                      <Sparkles className="w-3.5 h-3.5" />
+                      Gemini Page Rewrite &amp; Deep Audit
+                    </span>
+                    {(pageAiResult.suggestedTitle ||
+                      pageAiResult.suggestedMetaDescription) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (pageAiResult.suggestedTitle)
+                            setSerpTitle(pageAiResult.suggestedTitle);
+                          if (pageAiResult.suggestedMetaDescription)
+                            setSerpDesc(pageAiResult.suggestedMetaDescription);
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-[#f5b841] hover:bg-[#eab034] text-[#07222b] text-[10px] font-extrabold cursor-pointer"
+                      >
+                        Apply Rewrite to SERP Preview
+                      </button>
+                    )}
+                  </div>
+                  {pageAiResult.summary && (
+                    <p className="text-[11px] text-[#cdeaf0] leading-relaxed">
+                      {pageAiResult.summary}
+                    </p>
+                  )}
+                  {pageAiResult.suggestedH1 && (
+                    <div className="text-[11px] bg-white/10 rounded-lg px-2.5 py-1.5">
+                      <strong className="text-[#f5b841]">Better H1:</strong>{" "}
+                      {pageAiResult.suggestedH1}
+                    </div>
+                  )}
+                  {pageAiResult.priorityActions.slice(0, 4).map((act, idx) => (
+                    <div
+                      key={`${act.title}-${idx}`}
+                      className="text-[11px] bg-white/5 border border-white/10 rounded-lg p-2"
+                    >
+                      <div className="font-bold text-white">
+                        {idx + 1}. {act.title}
+                      </div>
+                      <div className="text-slate-300 mt-0.5">{act.detail}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
@@ -1335,6 +1718,210 @@ export function SeoIntelligenceHub({
               </a>
             </div>
           </div>
+        </div>
+      </div>
+
+      {/* 5. Saved SEO Audit & Gemini History (View Old Records & Delete) */}
+      <div className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
+        <div className="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+              <History className="w-4 h-4 text-[#0a6c7a]" />
+              Saved SEO Audit &amp; Gemini Records ({savedRecords.length})
+            </h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              View previous page audits and Gemini SEO reports, or delete old
+              records to keep your workspace clean.
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void loadSavedRecords()}
+              disabled={loadingRecords}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold cursor-pointer disabled:opacity-50"
+            >
+              <RefreshCw
+                className={`w-3.5 h-3.5 ${loadingRecords ? "animate-spin" : ""}`}
+              />
+              Refresh
+            </button>
+            {savedRecords.length > 0 && (
+              <button
+                type="button"
+                disabled={deletingRecordId === "__ALL__"}
+                onClick={() => void clearAllSeoRecords()}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold cursor-pointer disabled:opacity-50"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                {deletingRecordId === "__ALL__"
+                  ? "Deleting..."
+                  : "Delete All Old Records"}
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="divide-y divide-slate-100">
+          {savedRecords.length === 0 ? (
+            <div className="px-5 py-8 text-center text-xs text-slate-400">
+              No saved SEO audit or Gemini records yet. Run{" "}
+              <strong>Audit + Gemini</strong> or{" "}
+              <strong>Analyze My SEO Now</strong> above to save your first
+              record.
+            </div>
+          ) : (
+            savedRecords.map((rec) => {
+              const isExpanded = expandedRecordId === rec.id;
+              let parsedPayload: {
+                question?: string;
+                audit?: SeoPageAuditResult;
+                gemini?: GeminiSeoAnalysisResponse;
+              } = {};
+              if (isExpanded) {
+                try {
+                  parsedPayload = JSON.parse(rec.payloadJson);
+                } catch {
+                  parsedPayload = {};
+                }
+              }
+              return (
+                <div key={rec.id} className="p-4 hover:bg-slate-50/70">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                            rec.recordType === "GEMINI_ADVISOR"
+                              ? "bg-indigo-50 text-[#0a6c7a] border-indigo-200"
+                              : "bg-amber-50 text-amber-800 border-amber-200"
+                          }`}
+                        >
+                          {rec.recordType === "GEMINI_ADVISOR"
+                            ? "Gemini Advisor"
+                            : "Page Audit"}
+                        </span>
+                        {rec.score !== null && (
+                          <span className="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[10px] font-bold">
+                            Score {rec.score}/100
+                          </span>
+                        )}
+                        <span className="font-mono text-[11px] text-slate-500 truncate max-w-xs">
+                          {rec.targetUrl.replace(/^https?:\/\//i, "")}
+                        </span>
+                      </div>
+                      <div className="text-xs text-slate-800 font-medium line-clamp-2">
+                        {rec.summary}
+                      </div>
+                      <div className="text-[11px] text-slate-400">
+                        {rec.createdByName} &bull;{" "}
+                        {new Date(rec.createdAt).toLocaleString()}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedRecordId(isExpanded ? null : rec.id)
+                        }
+                        className="px-3 py-1.5 rounded-lg bg-[#e9f6f8] hover:bg-[#d5eef2] text-[#0a6c7a] text-xs font-bold cursor-pointer"
+                      >
+                        {isExpanded ? "Hide" : "View Record"}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={deletingRecordId === rec.id}
+                        onClick={() => void deleteSeoRecord(rec.id)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold cursor-pointer disabled:opacity-50"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        Delete
+                      </button>
+                    </div>
+                  </div>
+
+                  {isExpanded && (
+                    <div className="mt-3 pt-3 border-t border-slate-200 space-y-2.5 text-xs">
+                      {parsedPayload.question && (
+                        <div className="text-slate-600">
+                          <strong>Prompt:</strong> {parsedPayload.question}
+                        </div>
+                      )}
+                      {parsedPayload.gemini?.suggestedTitle && (
+                        <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 space-y-1">
+                          <div>
+                            <strong>Suggested Title:</strong>{" "}
+                            {parsedPayload.gemini.suggestedTitle}
+                          </div>
+                          {parsedPayload.gemini.suggestedMetaDescription && (
+                            <div>
+                              <strong>Suggested Meta:</strong>{" "}
+                              {parsedPayload.gemini.suggestedMetaDescription}
+                            </div>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (parsedPayload.gemini?.suggestedTitle)
+                                setSerpTitle(parsedPayload.gemini.suggestedTitle);
+                              if (
+                                parsedPayload.gemini?.suggestedMetaDescription
+                              )
+                                setSerpDesc(
+                                  parsedPayload.gemini.suggestedMetaDescription
+                                );
+                            }}
+                            className="mt-1 px-2.5 py-1 rounded-md bg-[#0a6c7a] text-white text-[11px] font-bold cursor-pointer"
+                          >
+                            Load into SERP Tester
+                          </button>
+                        </div>
+                      )}
+                      {(parsedPayload.gemini?.priorityActions || []).length >
+                        0 && (
+                        <div className="space-y-1.5">
+                          {(parsedPayload.gemini?.priorityActions || []).map(
+                            (a, idx) => (
+                              <div
+                                key={`${a.title}-${idx}`}
+                                className="p-2.5 rounded-lg bg-slate-50 border border-slate-200"
+                              >
+                                <div className="font-bold text-slate-900">
+                                  {idx + 1}. {a.title}
+                                </div>
+                                <div className="text-[11px] text-slate-600 mt-0.5">
+                                  {a.detail}
+                                </div>
+                              </div>
+                            )
+                          )}
+                        </div>
+                      )}
+                      {(parsedPayload.audit?.recommendations || []).length >
+                        0 && (
+                        <div className="space-y-1">
+                          <div className="text-[11px] font-bold text-slate-500 uppercase">
+                            Page Audit Findings
+                          </div>
+                          {(parsedPayload.audit?.recommendations || []).map(
+                            (r, idx) => (
+                              <div
+                                key={`${r.title}-${idx}`}
+                                className="text-[11px] text-slate-700"
+                              >
+                                • <strong>{r.title}:</strong> {r.detail}
+                              </div>
+                            )
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })
+          )}
         </div>
       </div>
     </div>

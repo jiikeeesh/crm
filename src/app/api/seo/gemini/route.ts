@@ -12,14 +12,19 @@ export interface GeminiSeoAnalysisResponse {
   }[];
   suggestedTitle: string;
   suggestedMetaDescription: string;
+  suggestedH1?: string;
   keywordIdeas: string[];
   rawText?: string;
 }
 
 interface SeoGeminiRequestBody {
+  mode?: "advisor" | "page_audit";
   question?: string;
   siteUrl?: string | null;
   days?: number;
+  startDate?: string | null;
+  endDate?: string | null;
+  gscConnected?: boolean;
   totals?: {
     clicks: number;
     impressions: number;
@@ -47,6 +52,10 @@ interface SeoGeminiRequestBody {
     metaDescription: string;
     h1Count: number;
     firstH1: string;
+    h2Headings?: string[];
+    internalLinksCount?: number;
+    externalLinksCount?: number;
+    pageExcerpt?: string;
     wordCount: number;
     missingAltImages: number;
     totalImages: number;
@@ -114,23 +123,82 @@ export async function POST(request: Request) {
     body = {};
   }
 
+  const mode = body.mode === "page_audit" ? "page_audit" : "advisor";
   const question =
     (body.question || "").trim() ||
-    "Analyze our live Google Search Console data and website audit, and give specific, high-impact SEO improvements we should do next for Squeaky Kleaners in Greater Sydney.";
+    (mode === "page_audit"
+      ? "Perform a deep on-page SEO audit of this exact webpage HTML (Title, Meta Description, H1, H2s, content excerpt, links, schema, images) and give concrete, copy-pasteable improvements."
+      : "Analyze our exact live Google Search Console data and website audit, and give specific, high-impact SEO improvements we should do next for Squeaky Kleaners in Greater Sydney.");
+
+  // Format all numbers with explicit units so Gemini never misreads CTR or invents metrics
+  const gscSummary =
+    body.gscConnected && body.totals
+      ? {
+          connected: true,
+          property: body.siteUrl || "https://squeakykleaners.com.au/",
+          dateRange:
+            body.startDate && body.endDate
+              ? `${body.startDate} to ${body.endDate} (${body.days || 28} days)`
+              : `Last ${body.days || 28} days`,
+          totalClicks: body.totals.clicks,
+          totalImpressions: body.totals.impressions,
+          averageCtrPercent: `${Number(body.totals.ctr || 0).toFixed(2)}%`,
+          averageGooglePosition: `#${Number(body.totals.position || 0).toFixed(1)}`,
+          topQueries: (body.topQueries || []).slice(0, 15).map((q) => ({
+            query: q.key,
+            clicks: q.clicks,
+            impressions: q.impressions,
+            ctrPercent: `${Number(q.ctr || 0).toFixed(2)}%`,
+            avgPosition: `#${Number(q.position || 0).toFixed(1)}`,
+          })),
+          topPages: (body.topPages || []).slice(0, 12).map((p) => ({
+            url: p.key,
+            clicks: p.clicks,
+            impressions: p.impressions,
+            ctrPercent: `${Number(p.ctr || 0).toFixed(2)}%`,
+            avgPosition: `#${Number(p.position || 0).toFixed(1)}`,
+          })),
+        }
+      : {
+          connected: false,
+          note: "Google Search Console data is not connected or has no metrics in this request. Do NOT invent any clicks, impressions, or CTR numbers.",
+        };
 
   const contextPayload = {
     business:
       "Squeaky Kleaners Pty Ltd (Greater Sydney, NSW, Australia) — End of Lease / Bond Cleaning, Carpet & Upholstery Steam Cleaning, Tile & Grout, Pressure Cleaning, Airbnb Cleaning, and Rubbish Removal.",
-    siteUrl: body.siteUrl || "https://squeakykleaners.com.au/",
-    daysWindow: body.days || 28,
-    searchConsoleTotals: body.totals || null,
-    topQueries: (body.topQueries || []).slice(0, 15),
-    topPages: (body.topPages || []).slice(0, 12),
-    livePageAudit: body.pageAudit || null,
+    analysisMode: mode,
+    googleSearchConsole: gscSummary,
+    liveAuditedPage: body.pageAudit
+      ? {
+          url: body.pageAudit.url,
+          onPageScoreOutOf100: body.pageAudit.score,
+          currentTitle: body.pageAudit.title,
+          currentTitleLengthChars: body.pageAudit.title.length,
+          currentMetaDescription: body.pageAudit.metaDescription,
+          currentMetaDescriptionLengthChars:
+            body.pageAudit.metaDescription.length,
+          h1Count: body.pageAudit.h1Count,
+          currentH1: body.pageAudit.firstH1,
+          h2Headings: (body.pageAudit.h2Headings || []).slice(0, 10),
+          wordCount: body.pageAudit.wordCount,
+          internalLinksCount: body.pageAudit.internalLinksCount ?? null,
+          externalLinksCount: body.pageAudit.externalLinksCount ?? null,
+          missingAltImages: `${body.pageAudit.missingAltImages} of ${body.pageAudit.totalImages}`,
+          hasJsonLdSchema: body.pageAudit.hasJsonLd,
+          visibleTextExcerpt: (body.pageAudit.pageExcerpt || "").slice(0, 800),
+        }
+      : null,
   };
 
   const prompt = [
-    "You are an expert Australian local SEO strategist helping Squeaky Kleaners grow organic Google rankings and leads across Greater Sydney, NSW.",
+    "You are an expert Australian local SEO strategist advising Squeaky Kleaners Pty Ltd (Greater Sydney, NSW).",
+    "",
+    "STRICT DATA ACCURACY RULES:",
+    "1. ONLY reference exact numbers, URLs, titles, headings, and search queries that appear in the LIVE CRM SEO CONTEXT JSON below.",
+    "2. NEVER fabricate, guess, or inflate clicks, impressions, CTR percentages, rankings, or page URLs.",
+    "3. Note that averageCtrPercent and ctrPercent are ALREADY formatted as percentages (e.g. '4.52%' means 4.52%, NOT 452%).",
+    "4. If liveAuditedPage is provided, directly critique its REAL currentTitle, currentMetaDescription, currentH1, h2Headings, and visibleTextExcerpt.",
     "",
     `USER REQUEST: ${question}`,
     "",
@@ -139,15 +207,16 @@ export async function POST(request: Request) {
     "",
     "Respond ONLY with valid JSON (no markdown fences) matching this exact structure:",
     "{",
-    '  "summary": "2-3 concise sentences summarizing current SEO status and the biggest immediate opportunity.",',
+    '  "summary": "2-3 concise, strictly factual sentences citing real metrics/findings from the JSON above.",',
     '  "priorityActions": [',
-    '    { "priority": "HIGH" | "QUICK_WIN" | "MEDIUM", "title": "Short action title", "detail": "Concrete step referencing our real URLs, queries, or Sydney suburbs." }',
+    '    { "priority": "HIGH" | "QUICK_WIN" | "MEDIUM", "title": "Short action title", "detail": "Specific, actionable fix referencing real URLs, real H1/title/meta text, or real GSC queries from the JSON." }',
     "  ],",
     '  "suggestedTitle": "Optimized 50-60 char SEO title for the audited/main page",',
-    '  "suggestedMetaDescription": "Optimized 130-155 char meta description with Sydney & CTA",',
+    '  "suggestedMetaDescription": "Optimized 135-155 char meta description with Sydney & strong CTA",',
+    '  "suggestedH1": "Optimized primary H1 headline for the audited page (if applicable)",',
     '  "keywordIdeas": ["5-8 high-intent Sydney local keyword ideas to target next"]',
     "}",
-    "Provide 4 to 6 specific, practical priorityActions tailored to the data provided.",
+    "Provide 4 to 6 high-impact, concrete priorityActions.",
   ].join("\n");
 
   const customModel = (process.env.GEMINI_MODEL || "").trim();
@@ -169,7 +238,7 @@ export async function POST(request: Request) {
         body: JSON.stringify({
           contents: [{ role: "user", parts: [{ text: prompt }] }],
           generationConfig: {
-            temperature: 0.4,
+            temperature: 0.3,
             responseMimeType: "application/json",
           },
         }),
@@ -207,6 +276,7 @@ export async function POST(request: Request) {
           priorityActions: [],
           suggestedTitle: "",
           suggestedMetaDescription: "",
+          suggestedH1: "",
           keywordIdeas: [],
           rawText,
         });
@@ -245,6 +315,7 @@ export async function POST(request: Request) {
         suggestedMetaDescription: String(
           parsed.suggestedMetaDescription || ""
         ).trim(),
+        suggestedH1: String(parsed.suggestedH1 || "").trim(),
         keywordIdeas,
       });
     } catch (err) {

@@ -17,6 +17,10 @@ export interface SeoPageAuditResult {
   metaDescription: string;
   h1Count: number;
   firstH1: string;
+  h2Headings: string[];
+  internalLinksCount: number;
+  externalLinksCount: number;
+  pageExcerpt: string;
   canonical: string;
   hasJsonLd: boolean;
   hasOgTags: boolean;
@@ -128,10 +132,28 @@ export async function GET(request: Request) {
       ? decodeHtmlEntities(metaDescMatch[1])
       : "";
 
-    // Extract <h1> tags
+    // Extract <h1> & <h2> tags
     const h1Matches = Array.from(html.matchAll(/<h1[^>]*>([\s\S]*?)<\/h1>/gi));
     const h1Count = h1Matches.length;
     const firstH1 = h1Matches[0] ? stripTags(h1Matches[0][1]) : "";
+    const h2Headings = Array.from(html.matchAll(/<h2[^>]*>([\s\S]*?)<\/h2>/gi))
+      .map((m) => stripTags(m[1]))
+      .filter(Boolean)
+      .slice(0, 10);
+
+    // Count internal vs external links
+    const hrefMatches = Array.from(
+      html.matchAll(/<a[^>]+href=["']([^"'#]+)["']/gi)
+    ).map((m) => m[1].trim());
+    let internalLinksCount = 0;
+    let externalLinksCount = 0;
+    for (const href of hrefMatches) {
+      if (href.startsWith("/") || href.includes(parsed.hostname)) {
+        internalLinksCount++;
+      } else if (/^https?:\/\//i.test(href)) {
+        externalLinksCount++;
+      }
+    }
 
     // Extract canonical
     const canonMatch =
@@ -171,6 +193,7 @@ export async function GET(request: Request) {
       .replace(/\s+/g, " ")
       .trim();
     const wordCount = bodyClean ? bodyClean.split(" ").length : 0;
+    const pageExcerpt = bodyClean.slice(0, 900);
 
     // Score & actionable "What Can Do Better" recommendations
     let score = 100;
@@ -329,6 +352,10 @@ export async function GET(request: Request) {
       metaDescription,
       h1Count,
       firstH1,
+      h2Headings,
+      internalLinksCount,
+      externalLinksCount,
+      pageExcerpt,
       canonical,
       hasJsonLd,
       hasOgTags,
