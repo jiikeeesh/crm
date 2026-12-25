@@ -59,6 +59,27 @@ export interface SidebarNavItem {
 }
 
 const STORAGE_KEY = "sk_sidebar_collapsed";
+let clientCollapsedPref: boolean | null = null;
+
+function readClientCollapsed(fallback: boolean): boolean {
+  if (clientCollapsedPref !== null) return clientCollapsedPref;
+  if (typeof window !== "undefined") {
+    try {
+      const saved = window.localStorage.getItem(STORAGE_KEY);
+      if (saved === "1") {
+        clientCollapsedPref = true;
+        return true;
+      }
+      if (saved === "0") {
+        clientCollapsedPref = false;
+        return false;
+      }
+    } catch {
+      // ignore
+    }
+  }
+  return fallback;
+}
 
 export function CollapsibleSidebar({
   items,
@@ -77,7 +98,10 @@ export function CollapsibleSidebar({
     groups: string[];
   };
 }) {
-  const [collapsed, setCollapsed] = useState(initialCollapsed);
+  const [collapsed, setCollapsed] = useState<boolean>(() =>
+    readClientCollapsed(initialCollapsed)
+  );
+  const [animateWidth, setAnimateWidth] = useState(false);
   const [pendingHref, setPendingHref] = useState<string | null>(null);
   const [bellRinging, setBellRinging] = useState(false);
   const [hasLiveAlert, setHasLiveAlert] = useState(false);
@@ -103,29 +127,27 @@ export function CollapsibleSidebar({
   }, []);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => {
-      try {
-        const saved = window.localStorage.getItem(STORAGE_KEY);
-        if (saved === "1") {
-          setCollapsed(true);
-          document.cookie = `${STORAGE_KEY}=1; path=/; max-age=31536000; SameSite=Lax`;
-        } else if (saved === "0") {
-          setCollapsed(false);
-          document.cookie = `${STORAGE_KEY}=0; path=/; max-age=31536000; SameSite=Lax`;
-        } else if (window.innerWidth < 1024) {
-          // Default to compact icon sidebar on tablet viewports (768px–1023px)
-          setCollapsed(true);
-        }
-      } catch {
-        // localStorage unavailable
+    try {
+      const saved = window.localStorage.getItem(STORAGE_KEY);
+      if (saved === "1" || saved === "0") {
+        const isCol = saved === "1";
+        clientCollapsedPref = isCol;
+        document.cookie = `${STORAGE_KEY}=${saved}; path=/; max-age=31536000; SameSite=Lax`;
+      } else if (window.innerWidth < 1024 && clientCollapsedPref === null) {
+        clientCollapsedPref = true;
+        const timer = window.setTimeout(() => setCollapsed(true), 0);
+        return () => window.clearTimeout(timer);
       }
-    }, 0);
-    return () => window.clearTimeout(timer);
+    } catch {
+      // localStorage unavailable
+    }
   }, []);
 
   const toggle = () => {
+    setAnimateWidth(true);
     setCollapsed((prev) => {
       const next = !prev;
+      clientCollapsedPref = next;
       const val = next ? "1" : "0";
       try {
         window.localStorage.setItem(STORAGE_KEY, val);
@@ -148,9 +170,9 @@ export function CollapsibleSidebar({
         </div>
       )}
       <aside
-        className={`hidden md:flex shrink-0 bg-[#07222b] text-slate-200 flex-col border-r border-[#123d4a] sticky top-0 h-screen transition-[width] duration-200 ease-in-out ${
-          collapsed ? "w-[74px]" : "w-64"
-        }`}
+        className={`hidden md:flex shrink-0 bg-[#07222b] text-slate-200 flex-col border-r border-[#123d4a] sticky top-0 h-screen ${
+          animateWidth ? "transition-[width] duration-200 ease-in-out" : ""
+        } ${collapsed ? "w-[74px]" : "w-64"}`}
       >
       <div className="h-1 bg-gradient-to-r from-[#f5b841] via-[#e89c1e] to-[#0a6c7a]" />
 
