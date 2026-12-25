@@ -282,40 +282,44 @@ export default async function AdminPage({
           </div>
         )}
 
-        {/* Admin Tab Bar */}
-        <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
-          {tabs.map((t) => {
-            const Icon = t.icon;
-            const active = activeTab === t.id;
-            return (
-              <Link
-                key={t.id}
-                href={`/admin?tab=${t.id}`}
-                className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold border transition ${
-                  active
-                    ? "bg-[#0a6c7a] text-white border-[#0a6c7a] shadow-xs"
-                    : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
-                }`}
-              >
-                <Icon className="w-4 h-4 shrink-0" />
-                <span>{t.label}</span>
-                {t.count !== undefined && (
-                  <span
-                    className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
-                      active
-                        ? "bg-white/20 text-white"
-                        : (t.id === "requests" && pendingDeleteReqs.length > 0) ||
-                            (t.id === "alerts" && unreadAlertsCount > 0)
-                          ? "bg-rose-100 text-rose-700"
-                          : "bg-slate-100 text-slate-600"
-                    }`}
-                  >
-                    {t.count}
-                  </span>
-                )}
-              </Link>
-            );
-          })}
+        {/* Unified Pill Tab Bar (matching Analytics & Billing & Legal) */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="inline-flex flex-wrap items-center gap-1 bg-white border border-slate-200 rounded-full p-1 shadow-xs">
+            {tabs.map((t) => {
+              const Icon = t.icon;
+              const active = activeTab === t.id;
+              return (
+                <Link
+                  key={t.id}
+                  href={`/admin?tab=${t.id}`}
+                  prefetch={true}
+                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-full text-xs sm:text-sm font-semibold transition whitespace-nowrap ${
+                    active
+                      ? "bg-[#0a6c7a] text-white shadow-xs"
+                      : "text-slate-600 hover:text-slate-900 hover:bg-slate-50"
+                  }`}
+                >
+                  <Icon className="w-4 h-4 shrink-0" />
+                  <span>{t.label}</span>
+                  {t.count !== undefined && (
+                    <span
+                      className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
+                        active
+                          ? "bg-white/20 text-white"
+                          : (t.id === "requests" &&
+                                pendingDeleteReqs.length > 0) ||
+                              (t.id === "alerts" && unreadAlertsCount > 0)
+                            ? "bg-rose-100 text-rose-700"
+                            : "bg-slate-100 text-slate-600"
+                      }`}
+                    >
+                      {t.count}
+                    </span>
+                  )}
+                </Link>
+              );
+            })}
+          </div>
         </div>
         {activeTab === "staff" && (
           <div className="space-y-4">

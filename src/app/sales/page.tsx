@@ -292,10 +292,16 @@ export default async function SalesDashboardPage() {
           </div>
         </div>
 
+        {/* Sales Mailbox (Titan) + Ringotel Business Phone — Side-by-Side */}
+        <div
+          className={`grid grid-cols-1 ${
+            canAccessRingotel ? "lg:grid-cols-2" : ""
+          } gap-5`}
+        >
         {/* Sales Email (Titan) Login & Quick Access Card */}
-        <div className="bg-white border border-[#cde0e3] rounded-2xl p-5 shadow-xs space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex items-start gap-3.5 min-w-0">
+        <div className="bg-white border border-[#cde0e3] rounded-2xl p-5 shadow-xs flex flex-col justify-between gap-4">
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+            <div className="flex items-start gap-3 min-w-0">
               <span className="p-2.5 rounded-xl bg-[#07222b] text-[#f5b841] shrink-0">
                 <Mail className="w-5 h-5" />
               </span>
@@ -305,8 +311,7 @@ export default async function SalesDashboardPage() {
                 </h2>
                 <p className="text-xs text-slate-600 mt-0.5">
                   Sign in to the official Squeaky Kleaners Sales inbox to reply
-                  to customer enquiries, send quotes, and monitor incoming web
-                  leads.
+                  to customer enquiries and send quotes.
                 </p>
               </div>
             </div>
@@ -314,16 +319,16 @@ export default async function SalesDashboardPage() {
               href={TITAN_WEBMAIL_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#0a6c7a] hover:bg-[#085864] text-white text-xs font-semibold shrink-0 transition"
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0a6c7a] hover:bg-[#085864] text-white text-xs font-semibold shrink-0 transition"
             >
-              Launch Titan Webmail
+              Launch Webmail
               <ExternalLink className="w-3.5 h-3.5" />
             </a>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs pt-2 border-t border-slate-100">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs pt-3 border-t border-slate-100">
             <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-              <div className="text-[11px] font-semibold uppercase text-slate-500">
+              <div className="text-[10px] font-semibold uppercase text-slate-500">
                 Sales Email Account
               </div>
               <div className="font-mono font-bold text-slate-900 mt-1 break-all select-all">
@@ -331,18 +336,18 @@ export default async function SalesDashboardPage() {
               </div>
             </div>
             <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-              <div className="text-[11px] font-semibold uppercase text-slate-500">
+              <div className="text-[10px] font-semibold uppercase text-slate-500">
                 IMAP / SMTP (Mobile Mail App)
               </div>
-              <div className="font-mono text-slate-800 mt-1">
-                imap.titan.email:993 &bull; smtp.titan.email:465 (SSL/TLS)
+              <div className="font-mono text-[11px] text-slate-800 mt-1 break-all">
+                imap.titan.email:993 &bull; smtp.titan.email:465
               </div>
             </div>
-            <div className="p-3 rounded-xl bg-amber-50/70 border border-amber-200">
-              <div className="text-[11px] font-semibold uppercase text-amber-800">
+            <div className="sm:col-span-2 p-3 rounded-xl bg-amber-50/70 border border-amber-200">
+              <div className="text-[10px] font-semibold uppercase text-amber-800">
                 Password Access
               </div>
-              <div className="text-amber-900 mt-1">
+              <div className="text-amber-900 mt-0.5">
                 Use the shared Sales mailbox password provided by your Manager
                 or Admin.
               </div>
@@ -352,9 +357,9 @@ export default async function SalesDashboardPage() {
 
         {/* Ringotel Business Phone (Customer Calls) Card */}
         {canAccessRingotel && (
-        <div className="bg-white border border-[#cde0e3] rounded-2xl p-5 shadow-xs space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex items-start gap-3.5 min-w-0">
+        <div className="bg-white border border-[#cde0e3] rounded-2xl p-5 shadow-xs flex flex-col justify-between gap-4">
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+            <div className="flex items-start gap-3 min-w-0">
               <span className="p-2.5 rounded-xl bg-[#07222b] text-[#f5b841] shrink-0">
                 <Phone className="w-5 h-5" />
               </span>
@@ -372,16 +377,16 @@ export default async function SalesDashboardPage() {
               href={RINGOTEL_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#0a6c7a] hover:bg-[#085864] text-white text-xs font-semibold shrink-0 transition"
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0a6c7a] hover:bg-[#085864] text-white text-xs font-semibold shrink-0 transition"
             >
               Open Ringotel
               <ExternalLink className="w-3.5 h-3.5" />
             </a>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs pt-2 border-t border-slate-100">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs pt-3 border-t border-slate-100">
             <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-              <div className="text-[11px] font-semibold uppercase text-slate-500">
+              <div className="text-[10px] font-semibold uppercase text-slate-500">
                 Ringotel Username
               </div>
               <div className="font-mono font-bold text-slate-900 mt-1 select-all">
@@ -389,7 +394,7 @@ export default async function SalesDashboardPage() {
               </div>
             </div>
             <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-              <div className="text-[11px] font-semibold uppercase text-slate-500">
+              <div className="text-[10px] font-semibold uppercase text-slate-500">
                 Purpose &amp; Portal
               </div>
               <div className="text-slate-800 mt-1">
@@ -404,11 +409,11 @@ export default async function SalesDashboardPage() {
                 </a>
               </div>
             </div>
-            <div className="p-3 rounded-xl bg-amber-50/70 border border-amber-200">
-              <div className="text-[11px] font-semibold uppercase text-amber-800">
+            <div className="sm:col-span-2 p-3 rounded-xl bg-amber-50/70 border border-amber-200">
+              <div className="text-[10px] font-semibold uppercase text-amber-800">
                 Password Access
               </div>
-              <div className="text-amber-900 mt-1">
+              <div className="text-amber-900 mt-0.5">
                 Password is provided separately with your Sales login details by
                 your Manager or Admin.
               </div>
@@ -416,6 +421,7 @@ export default async function SalesDashboardPage() {
           </div>
         </div>
         )}
+        </div>
 
         {/* Morning Shift / Shift Handoff Tasks Sent to You */}
         <div className="bg-white border border-amber-200 rounded-2xl shadow-xs overflow-hidden">

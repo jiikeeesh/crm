@@ -6,6 +6,7 @@ import { contracts, userGroups, users } from "@/db/schema";
 import { requirePagePermission } from "@/lib/auth";
 import { getContractTemplatePermission, hasPermission } from "@/lib/rbac";
 import { getAppBaseUrl } from "@/lib/app-url";
+import { expireStaleContracts } from "@/lib/contract-expiry";
 import { AppShell } from "@/components/AppShell";
 import { SendContractForm } from "@/components/SendContractForm";
 import {
@@ -28,6 +29,10 @@ const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
     label: "Pending",
     cls: "bg-amber-100 text-amber-800 border-amber-200",
   },
+  INACTIVE: {
+    label: "Inactive (Expired)",
+    cls: "bg-rose-50 text-rose-700 border-rose-200",
+  },
   SIGNED: {
     label: "Signed",
     cls: "bg-sky-100 text-sky-800 border-sky-200",
@@ -45,6 +50,7 @@ export default async function ContractsPage() {
   const canViewAudit = hasPermission(user, "audit:read");
   const db = await getDb();
   await ensureSeeded(db);
+  await expireStaleContracts(db);
   const formatDateTime = await getDateTimeFormatter();
 
   // /contracts sends the main Cleaner Agreement only;

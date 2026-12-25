@@ -1,9 +1,11 @@
 import { and, eq, gte, inArray } from "drizzle-orm";
+import { getCloudflareContext } from "@opennextjs/cloudflare";
 import type { Database } from "@/db";
 import { jobs, leads, notifications, payments } from "@/db/schema";
 import { notifyManagersAndOwners, sendNotification } from "./notifications";
 import { buildLeadFollowUpEmail } from "./titan-smtp";
 import { syncWebsiteLeads } from "./website-leads-sync";
+import { expireStaleContracts } from "./contract-expiry";
 
 const TWO_DAYS_MS = 48 * 3600_000;
 let lastAutoFollowUpCheckMs = 0;
@@ -56,7 +58,10 @@ export async function runLeadTwoDayFollowUps(
     if (recentlyEmailedLeadIds.has(l.id)) continue;
     const email = (l.email || "").trim();
     try {
-      const followUp = buildLeadFollowUpEmail({ customerName: l.customerName });
+      const followUp = buildLeadFollowUpEmail({
+        customerName: l.customerName,
+        serviceType: l.serviceType,
+      });
       await sendNotification(db, {
         channel: "EMAIL",
         recipientContact: email,
@@ -138,6 +143,26 @@ export async function runReminderSweep(db: Database): Promise<{
 }> {
   // 0. Sync any new website quote leads from D1 `website_quote_leads` first
   const websiteSync = await syncWebsiteLeads(db);
+
+  // 0a. Expire unfilled contracts older than 7 days -> mark INACTIVE & alert info@ from sales@
+  try {
+    await expireStaleContracts(db);
+  } catch {
+    // Non-fatal
+  }
+
+  // 0b. Enforce 7-day automatic retention policy on Saved SEO Audit & Gemini Records
+  try {
+    const { env } = await getCloudflareContext({ async: true });
+    const sevenDaysAgo = new Date(Date.now() - 7 * 86_400_000).toISOString();
+    await env.DB.prepare(
+      `DELETE FROM seo_audit_records WHERE created_at < ?;`
+    )
+      .bind(sevenDaysAgo)
+      .run();
+  } catch {
+    // Table may not exist yet or non-fatal
+  }
 
   const now = Date.now();
   const [allLeads, allJobs, allPayments] = await Promise.all([

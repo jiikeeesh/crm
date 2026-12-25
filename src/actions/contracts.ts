@@ -43,6 +43,7 @@ import {
   hasPermission,
   type GroupId,
 } from "@/lib/rbac";
+import { isContractLinkExpired } from "@/lib/contract-expiry";
 
 const IMPORTABLE_GROUPS = [
   "CLEANER",
@@ -224,13 +225,27 @@ export async function resendContractEmailAction(formData: FormData) {
   )[0];
 
   if (!existing) throw new Error("Contract not found.");
-  if (existing.status !== "PENDING") {
-    throw new Error("Only pending contracts can be resent.");
+  if (existing.status !== "PENDING" && existing.status !== "INACTIVE") {
+    throw new Error("Only pending or inactive contracts can be resent.");
   }
 
   const baseUrl = await getAppBaseUrl();
-  const contractUrl = `${baseUrl}/contract/${existing.token}`;
+  const isReactivating =
+    existing.status === "INACTIVE" || isContractLinkExpired(existing);
+  const nextToken = isReactivating
+    ? generateSecureToken(24)
+    : existing.token;
+  const contractUrl = `${baseUrl}/contract/${nextToken}`;
   const now = new Date().toISOString();
+
+  await db
+    .update(contracts)
+    .set({
+      token: nextToken,
+      status: "PENDING",
+      lastSentAt: now,
+    })
+    .where(eq(contracts.id, existing.id));
 
   const emailContent = buildContractRequestEmail({
     name: existing.recipientName,
@@ -253,20 +268,21 @@ export async function resendContractEmailAction(formData: FormData) {
     entityId: existing.id,
   });
 
-  await db
-    .update(contracts)
-    .set({ lastSentAt: now })
-    .where(eq(contracts.id, existing.id));
-
   await logAudit(db, {
     actorId: actor.id,
-    action: "CONTRACT_RESENT",
+    action: isReactivating ? "CONTRACT_REACTIVATED_RESENT" : "CONTRACT_RESENT",
     entityType: "CONTRACT",
     entityId: existing.id,
-    details: { recipientEmail: existing.recipientEmail },
+    details: {
+      recipientEmail: existing.recipientEmail,
+      reactivated: isReactivating,
+    },
   });
 
   revalidatePath(`/contract/${existing.token}`);
+  if (nextToken !== existing.token) {
+    revalidatePath(`/contract/${nextToken}`);
+  }
   revalidatePath("/contracts");
 }
 
@@ -303,6 +319,18 @@ export async function submitPublicContractAction(
 
   if (!existing) {
     return { error: "This contract link is invalid or has expired." };
+  }
+  if (isContractLinkExpired(existing)) {
+    if (existing.status === "PENDING") {
+      await db
+        .update(contracts)
+        .set({ status: "INACTIVE" })
+        .where(eq(contracts.id, existing.id));
+    }
+    return {
+      error:
+        "This contract link has expired after 7 days. Please contact Squeaky Kleaners so our team can resend a fresh link.",
+    };
   }
   if (existing.status !== "PENDING") {
     return {

@@ -192,19 +192,21 @@ export default async function CleanerPortalPage() {
             </p>
           </div>
           {canManageCleaners && (
-            <div className="inline-flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl p-1 shadow-xs shrink-0 self-start sm:self-center">
+            <div className="inline-flex flex-wrap items-center gap-1 bg-white border border-slate-200 rounded-full p-1 shadow-xs shrink-0 self-start sm:self-center">
               <Link
                 href="/cleaners"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-slate-600 hover:bg-slate-100 text-xs font-semibold transition whitespace-nowrap"
+                prefetch={true}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-slate-600 hover:text-slate-900 hover:bg-slate-50 text-xs sm:text-sm font-semibold transition whitespace-nowrap"
               >
-                <Sparkles className="w-3.5 h-3.5" />
+                <Sparkles className="w-4 h-4" />
                 Directory
               </Link>
               <Link
                 href="/cleaner"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0a6c7a] text-white text-xs font-semibold whitespace-nowrap"
+                prefetch={true}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#0a6c7a] text-white text-xs sm:text-sm font-semibold shadow-xs transition whitespace-nowrap"
               >
-                <ClipboardCheck className="w-3.5 h-3.5" />
+                <ClipboardCheck className="w-4 h-4" />
                 Cleaner Portal
               </Link>
             </div>

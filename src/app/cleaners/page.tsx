@@ -6,15 +6,15 @@ import { cleaners, users } from "@/db/schema";
 import { requirePagePermission } from "@/lib/auth";
 import { hasPermission } from "@/lib/rbac";
 import { AppShell } from "@/components/AppShell";
+import { AddCleanerModalButton } from "@/components/AddCleanerModalButton";
+import { ConfirmDeleteFormButton } from "@/components/ConfirmDeleteFormButton";
 import {
-  createCleanerAction,
   deleteCleanerAction,
   toggleCleanerActiveAction,
   updateCleanerRateAction,
 } from "@/actions/cleaners";
 import { formatCurrency } from "@/lib/format";
 import {
-  Plus,
   Phone,
   MapPin,
   Calendar,
@@ -47,6 +47,21 @@ export default async function CleanersPage() {
 
   const userById = new Map(allUsers.map((u) => [u.id, u]));
 
+  const classified = allCleaners.map((cln) => {
+    const linkedUser = cln.userId ? userById.get(cln.userId) : undefined;
+    const isAccountInactive =
+      !cln.isActive || (linkedUser ? !linkedUser.isActive : false);
+    const needsPasswordChange =
+      !isAccountInactive && Boolean(linkedUser?.mustChangePassword);
+    return { cln, isAccountInactive, needsPasswordChange };
+  });
+
+  const activeCount = classified.filter(
+    (x) => !x.isAccountInactive && !x.needsPasswordChange
+  ).length;
+  const pendingPwCount = classified.filter((x) => x.needsPasswordChange).length;
+  const inactiveCount = classified.filter((x) => x.isAccountInactive).length;
+
   return (
     <AppShell user={user} activePath="/cleaners">
       <div className="space-y-6">
@@ -61,290 +76,236 @@ export default async function CleanersPage() {
               rates, and Cleaner Portal access.
             </p>
           </div>
-          {canManage && (
-            <div className="inline-flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl p-1 shadow-xs shrink-0 self-start sm:self-center">
+          {canManage && <AddCleanerModalButton />}
+        </div>
+
+        {/* Unified Pill Tab Switcher (matching Analytics, Billing & Legal, Job Board & Admin) */}
+        {canManage && (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="inline-flex flex-wrap items-center gap-1 bg-white border border-slate-200 rounded-full p-1 shadow-xs">
               <Link
                 href="/cleaners"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0a6c7a] text-white text-xs font-semibold whitespace-nowrap"
+                prefetch={true}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#0a6c7a] text-white text-xs sm:text-sm font-semibold shadow-xs transition whitespace-nowrap"
               >
-                <Sparkles className="w-3.5 h-3.5" />
+                <Sparkles className="w-4 h-4" />
                 Directory
               </Link>
               <Link
                 href="/cleaner"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-slate-600 hover:bg-slate-100 text-xs font-semibold transition whitespace-nowrap"
+                prefetch={true}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-slate-600 hover:text-slate-900 hover:bg-slate-50 text-xs sm:text-sm font-semibold transition whitespace-nowrap"
               >
-                <ClipboardCheck className="w-3.5 h-3.5" />
+                <ClipboardCheck className="w-4 h-4" />
                 Cleaner Portal
               </Link>
             </div>
-          )}
-        </div>
-
-        {canManage && (
-          <details className="bg-white border border-slate-200 rounded-xl shadow-sm">
-            <summary className="px-5 py-3.5 cursor-pointer flex items-center gap-2 text-sm font-semibold text-slate-900 select-none">
-              <Plus className="w-4 h-4 text-indigo-600" />
-              Add Cleaner Profile (auto-assigns CLN-ID)
-            </summary>
-            <form
-              action={createCleanerAction}
-              className="p-5 pt-2 border-t border-slate-100 grid grid-cols-1 md:grid-cols-3 gap-4"
-            >
-              <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">
-                  Full Name *
-                </label>
-                <input
-                  name="name"
-                  required
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">
-                  Phone *
-                </label>
-                <input
-                  name="phone"
-                  required
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">
-                  Email
-                </label>
-                <input
-                  name="email"
-                  type="email"
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">
-                  Service Areas *
-                </label>
-                <input
-                  name="serviceAreas"
-                  required
-                  placeholder="Downtown, Midtown, Westside"
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">
-                  Availability *
-                </label>
-                <input
-                  name="availability"
-                  required
-                  placeholder="Mon-Sat 8:00 AM - 6:00 PM"
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1">
-                    Agreed Rate *
-                  </label>
-                  <input
-                    name="agreedRate"
-                    type="number"
-                    step="0.01"
-                    required
-                    defaultValue="140"
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1">
-                    Rate Type
-                  </label>
-                  <select
-                    name="rateType"
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
-                  >
-                    <option value="FLAT">Flat ($)</option>
-                    <option value="HOURLY">Hourly ($/hr)</option>
-                    <option value="PERCENTAGE">Split (%)</option>
-                  </select>
-                </div>
-              </div>
-              <div className="md:col-span-3">
-                <label className="block text-xs font-medium text-slate-600 mb-1">
-                  Notes
-                </label>
-                <input
-                  name="notes"
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
-                />
-              </div>
-              <div className="md:col-span-3 flex justify-end">
-                <button
-                  type="submit"
-                  className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold rounded-lg cursor-pointer"
-                >
-                  Save Cleaner
-                </button>
-              </div>
-            </form>
-          </details>
+          </div>
         )}
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {allCleaners.map((cln) => {
-            const linkedUser = cln.userId ? userById.get(cln.userId) : undefined;
-            const isAccountInactive =
-              !cln.isActive || (linkedUser ? !linkedUser.isActive : false);
-            const needsPasswordChange =
-              !isAccountInactive && Boolean(linkedUser?.mustChangePassword);
+        {/* Summary KPI Strip */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 crm-stagger">
+          <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs">
+            <div className="text-xs font-medium text-slate-500">
+              Total Cleaners
+            </div>
+            <div className="text-2xl font-bold text-slate-900 mt-1">
+              {allCleaners.length}
+            </div>
+          </div>
+          <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs">
+            <div className="text-xs font-medium text-slate-500">Active</div>
+            <div className="text-2xl font-bold text-emerald-700 mt-1">
+              {activeCount}
+            </div>
+          </div>
+          <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs">
+            <div className="text-xs font-medium text-slate-500">
+              Password Pending
+            </div>
+            <div className="text-2xl font-bold text-amber-700 mt-1">
+              {pendingPwCount}
+            </div>
+          </div>
+          <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs">
+            <div className="text-xs font-medium text-slate-500">Inactive</div>
+            <div className="text-2xl font-bold text-slate-500 mt-1">
+              {inactiveCount}
+            </div>
+          </div>
+        </div>
 
-            const statusBadgeClass = isAccountInactive
-              ? "bg-slate-200 text-slate-600"
-              : needsPasswordChange
-                ? "bg-amber-100 text-amber-800 border border-amber-200"
-                : "bg-emerald-100 text-emerald-800";
+        {/* Cleaners Card Grid */}
+        {classified.length === 0 ? (
+          <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center text-sm text-slate-400">
+            No cleaner profiles yet. Click <strong>Add New Cleaner</strong> above
+            to add your first contractor.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 crm-stagger">
+            {classified.map(
+              ({ cln, isAccountInactive, needsPasswordChange }) => {
+                const statusBadgeClass = isAccountInactive
+                  ? "bg-slate-100 text-slate-600 border-slate-200"
+                  : needsPasswordChange
+                    ? "bg-amber-50 text-amber-800 border-amber-200"
+                    : "bg-emerald-50 text-emerald-800 border-emerald-200";
 
-            const statusLabel = isAccountInactive
-              ? "Inactive"
-              : needsPasswordChange
-                ? "Password Need to Change"
-                : "Active";
+                const statusLabel = isAccountInactive
+                  ? "Inactive"
+                  : needsPasswordChange
+                    ? "Password Need to Change"
+                    : "Active";
 
-            return (
-            <div
-              key={cln.id}
-              className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm flex flex-col justify-between"
-            >
-              <div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-xs font-semibold text-indigo-700">
-                    {cln.id}
-                  </span>
-                  <span
-                    className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${statusBadgeClass}`}
+                return (
+                  <div
+                    key={cln.id}
+                    className="bg-white border border-slate-200 hover:border-[#0a6c7a]/40 hover:shadow-md rounded-2xl p-5 shadow-xs flex flex-col justify-between crm-card-lift"
                   >
-                    {statusLabel}
-                  </span>
-                </div>
-                <h2 className="text-lg font-bold text-slate-900 mt-1">
-                  {cln.name}
-                </h2>
-                <div className="mt-3 space-y-1.5 text-xs text-slate-600">
-                  <div className="flex items-center gap-2">
-                    <Phone className="w-3.5 h-3.5 text-slate-400" />
-                    <span>{cln.phone}</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <MapPin className="w-3.5 h-3.5 text-slate-400" />
-                    <span>{cln.serviceAreas}</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Calendar className="w-3.5 h-3.5 text-slate-400" />
-                    <span>{cln.availability}</span>
-                  </div>
-                </div>
-                {cln.notes && (
-                  <p className="text-xs text-slate-500 mt-3 pt-3 border-t border-slate-100">
-                    {cln.notes}
-                  </p>
-                )}
-              </div>
-
-              <div className="mt-4 pt-3 border-t border-slate-100 space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="text-sm font-bold text-slate-900">
-                    {cln.rateType === "PERCENTAGE"
-                      ? `${cln.agreedRate}% split`
-                      : cln.rateType === "HOURLY"
-                        ? `${formatCurrency(cln.agreedRate)}/hr`
-                        : `${formatCurrency(cln.agreedRate)} flat`}
-                  </div>
-                  <div className="flex items-center gap-3">
-                    {canManage && (
-                      <form action={toggleCleanerActiveAction}>
-                        <input type="hidden" name="cleanerId" value={cln.id} />
-                        <button
-                          type="submit"
-                          className="text-xs font-medium text-slate-600 hover:text-slate-900 underline cursor-pointer"
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono text-xs font-bold text-[#0a6c7a]">
+                          {cln.id}
+                        </span>
+                        <span
+                          className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${statusBadgeClass}`}
                         >
-                          {cln.isActive ? "Deactivate" : "Reactivate"}
-                        </button>
-                      </form>
-                    )}
-                    {canDelete && (
-                      <form action={deleteCleanerAction}>
-                        <input type="hidden" name="cleanerId" value={cln.id} />
-                        <button
-                          type="submit"
-                          className="inline-flex items-center gap-1 text-xs font-semibold text-rose-600 hover:underline cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                          Delete
-                        </button>
-                      </form>
-                    )}
-                  </div>
-                </div>
-
-                {canEditRate && (
-                  <details
-                    key={`rate-${cln.id}-${cln.agreedRate}-${cln.rateType}`}
-                    className="group"
-                  >
-                    <summary className="text-xs font-semibold text-[#0a6c7a] hover:underline cursor-pointer select-none">
-                      Edit Rate &amp; Split
-                    </summary>
-                    <form
-                      action={updateCleanerRateAction}
-                      className="mt-2 p-3 rounded-xl bg-[#f3f8f8] border border-[#cde0e3] space-y-2"
-                    >
-                      <input type="hidden" name="cleanerId" value={cln.id} />
-                      <div className="grid grid-cols-2 gap-2">
-                        <div>
-                          <label className="block text-[10px] font-semibold text-slate-600 mb-0.5">
-                            Rate / %
-                          </label>
-                          <input
-                            name="agreedRate"
-                            type="number"
-                            step="0.01"
-                            min="0"
-                            required
-                            defaultValue={cln.agreedRate}
-                            className="w-full h-9 px-2.5 text-xs font-semibold border border-slate-300 rounded-lg bg-white"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-[10px] font-semibold text-slate-600 mb-0.5">
-                            Rate Type
-                          </label>
-                          <select
-                            name="rateType"
-                            defaultValue={cln.rateType}
-                            className="w-full h-9 px-2 text-xs border border-slate-300 rounded-lg bg-white"
+                          {statusLabel}
+                        </span>
+                      </div>
+                      <h2 className="text-lg font-bold text-slate-900 mt-1.5 truncate">
+                        {cln.name}
+                      </h2>
+                      <div className="mt-3 space-y-1.5 text-xs text-slate-600">
+                        <div className="flex items-center gap-2">
+                          <Phone className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                          <a
+                            href={`tel:${cln.phone}`}
+                            className="hover:text-[#0a6c7a] font-medium"
                           >
-                            <option value="FLAT">Flat ($)</option>
-                            <option value="HOURLY">Hourly ($/hr)</option>
-                            <option value="PERCENTAGE">Split (%)</option>
-                          </select>
+                            {cln.phone}
+                          </a>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                          <span className="truncate">{cln.serviceAreas}</span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                          <span className="truncate">{cln.availability}</span>
                         </div>
                       </div>
-                      <button
-                        type="submit"
-                        className="w-full py-1.5 bg-[#0a6c7a] hover:bg-[#085864] text-white text-xs font-bold rounded-lg cursor-pointer"
-                      >
-                        Save Rate
-                      </button>
-                    </form>
-                  </details>
-                )}
-              </div>
-            </div>
-            );
-          })}
-        </div>
+                      {cln.notes && (
+                        <p className="text-xs text-slate-500 mt-3 pt-3 border-t border-slate-100 line-clamp-2">
+                          {cln.notes}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="mt-4 pt-3 border-t border-slate-100 space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="text-sm font-extrabold text-[#07222b]">
+                          {cln.rateType === "PERCENTAGE"
+                            ? `${cln.agreedRate}% split`
+                            : cln.rateType === "HOURLY"
+                              ? `${formatCurrency(cln.agreedRate)}/hr`
+                              : `${formatCurrency(cln.agreedRate)} flat`}
+                        </div>
+                        <div className="flex items-center gap-3">
+                          {canManage && (
+                            <form action={toggleCleanerActiveAction}>
+                              <input
+                                type="hidden"
+                                name="cleanerId"
+                                value={cln.id}
+                              />
+                              <button
+                                type="submit"
+                                className="text-xs font-semibold text-slate-600 hover:text-[#0a6c7a] cursor-pointer"
+                              >
+                                {cln.isActive ? "Deactivate" : "Reactivate"}
+                              </button>
+                            </form>
+                          )}
+                          {canDelete && (
+                            <ConfirmDeleteFormButton
+                              action={deleteCleanerAction}
+                              hiddenFields={{ cleanerId: cln.id }}
+                              title={`Delete Cleaner "${cln.name}"?`}
+                              description={`This will permanently remove cleaner profile ${cln.id} (${cln.name}) from the dispatch directory.`}
+                              confirmLabel="Yes, Delete Cleaner"
+                              className="inline-flex items-center gap-1 text-xs font-semibold text-rose-600 hover:text-rose-700 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              Delete
+                            </ConfirmDeleteFormButton>
+                          )}
+                        </div>
+                      </div>
+
+                      {canEditRate && (
+                        <details
+                          key={`rate-${cln.id}-${cln.agreedRate}-${cln.rateType}`}
+                          className="group"
+                        >
+                          <summary className="text-xs font-semibold text-[#0a6c7a] hover:underline cursor-pointer select-none">
+                            Edit Rate &amp; Split
+                          </summary>
+                          <form
+                            action={updateCleanerRateAction}
+                            className="mt-2 p-3 rounded-xl bg-[#f3f8f8] border border-[#cde0e3] space-y-2"
+                          >
+                            <input
+                              type="hidden"
+                              name="cleanerId"
+                              value={cln.id}
+                            />
+                            <div className="grid grid-cols-2 gap-2">
+                              <div>
+                                <label className="block text-[10px] font-semibold text-slate-600 mb-0.5">
+                                  Rate / %
+                                </label>
+                                <input
+                                  name="agreedRate"
+                                  type="number"
+                                  step="0.01"
+                                  min="0"
+                                  required
+                                  defaultValue={cln.agreedRate}
+                                  className="w-full h-9 px-2.5 text-xs font-semibold border border-slate-300 rounded-lg bg-white"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[10px] font-semibold text-slate-600 mb-0.5">
+                                  Rate Type
+                                </label>
+                                <select
+                                  name="rateType"
+                                  defaultValue={cln.rateType}
+                                  className="w-full h-9 px-2 text-xs border border-slate-300 rounded-lg bg-white"
+                                >
+                                  <option value="PERCENTAGE">Split (%)</option>
+                                  <option value="FLAT">Flat (A$)</option>
+                                  <option value="HOURLY">Hourly (A$/hr)</option>
+                                </select>
+                              </div>
+                            </div>
+                            <button
+                              type="submit"
+                              className="w-full py-1.5 bg-[#0a6c7a] hover:bg-[#085864] text-white text-xs font-bold rounded-lg cursor-pointer"
+                            >
+                              Save Rate
+                            </button>
+                          </form>
+                        </details>
+                      )}
+                    </div>
+                  </div>
+                );
+              }
+            )}
+          </div>
+        )}
       </div>
     </AppShell>
   );

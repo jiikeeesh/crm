@@ -14,6 +14,9 @@ export interface SavedSeoRecord {
   createdAt: string;
 }
 
+const RETENTION_DAYS = 7;
+const RETENTION_MS = RETENTION_DAYS * 86_400_000;
+
 async function ensureSeoRecordsTable(d1: D1Database) {
   await d1
     .prepare(
@@ -29,6 +32,14 @@ async function ensureSeoRecordsTable(d1: D1Database) {
         created_at TEXT NOT NULL
       );`
     )
+    .run();
+}
+
+async function purgeExpiredSeoRecords(d1: D1Database) {
+  const cutoffIso = new Date(Date.now() - RETENTION_MS).toISOString();
+  await d1
+    .prepare(`DELETE FROM seo_audit_records WHERE created_at < ?;`)
+    .bind(cutoffIso)
     .run();
 }
 
@@ -54,12 +65,16 @@ export async function GET() {
   try {
     const { env } = await getCloudflareContext({ async: true });
     await ensureSeoRecordsTable(env.DB);
+    await purgeExpiredSeoRecords(env.DB);
     const { results } = await env.DB.prepare(
       `SELECT id, record_type, target_url, score, summary, payload_json, created_by_name, created_at
        FROM seo_audit_records
+       WHERE created_by_id = ?
        ORDER BY created_at DESC
        LIMIT 40;`
-    ).all();
+    )
+      .bind(user.id)
+      .all();
 
     const records: SavedSeoRecord[] = (
       (results || []) as Record<string, unknown>[]
@@ -128,6 +143,7 @@ export async function POST(request: Request) {
 
     const { env } = await getCloudflareContext({ async: true });
     await ensureSeoRecordsTable(env.DB);
+    await purgeExpiredSeoRecords(env.DB);
     await env.DB.prepare(
       `INSERT INTO seo_audit_records
         (id, record_type, target_url, score, summary, payload_json, created_by_id, created_by_name, created_at)
@@ -188,7 +204,11 @@ export async function DELETE(request: Request) {
     await ensureSeoRecordsTable(env.DB);
 
     if (all) {
-      await env.DB.prepare(`DELETE FROM seo_audit_records;`).run();
+      await env.DB.prepare(
+        `DELETE FROM seo_audit_records WHERE created_by_id = ?;`
+      )
+        .bind(user.id)
+        .run();
       return NextResponse.json({ ok: true, deletedAll: true });
     }
 
@@ -199,8 +219,10 @@ export async function DELETE(request: Request) {
       );
     }
 
-    await env.DB.prepare(`DELETE FROM seo_audit_records WHERE id = ?;`)
-      .bind(id)
+    await env.DB.prepare(
+      `DELETE FROM seo_audit_records WHERE id = ? AND created_by_id = ?;`
+    )
+      .bind(id, user.id)
       .run();
 
     return NextResponse.json({ ok: true, deletedId: id });

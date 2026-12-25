@@ -82,7 +82,7 @@ export function ContractRowActions({
           )}
         </button>
 
-        {status === "PENDING" && (
+        {(status === "PENDING" || status === "INACTIVE") && (
           <form ref={resendFormRef} action={resendContractEmailAction}>
             <input type="hidden" name="contractId" value={contractId} />
             <button
@@ -91,7 +91,7 @@ export function ContractRowActions({
               className="inline-flex items-center gap-1 px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-semibold rounded-lg cursor-pointer"
             >
               <RefreshCw className="w-3 h-3" />
-              Resend Email
+              {status === "INACTIVE" ? "Resend & Reactivate" : "Resend Email"}
             </button>
           </form>
         )}
@@ -136,9 +136,19 @@ export function ContractRowActions({
 
       <ConfirmModal
         open={confirmKind === "resend"}
-        title={`Resend Contract ${contractId}?`}
-        description="Send a fresh reminder email with the contract signing link from no-reply@squeakycrm.com to this recipient."
-        confirmLabel="Resend Email"
+        title={
+          status === "INACTIVE"
+            ? `Resend & Reactivate Contract ${contractId}?`
+            : `Resend Contract ${contractId}?`
+        }
+        description={
+          status === "INACTIVE"
+            ? "This expired contract will be reactivated with a brand-new 7-day signing link and emailed to the recipient."
+            : "Send a fresh reminder email with the contract signing link to this recipient."
+        }
+        confirmLabel={
+          status === "INACTIVE" ? "Resend & Reactivate" : "Resend Email"
+        }
         variant="warning"
         onCancel={() => setConfirmKind(null)}
         onConfirm={() => {

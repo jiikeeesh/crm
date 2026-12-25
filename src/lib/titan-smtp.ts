@@ -1508,16 +1508,20 @@ export function buildLeadInquiryThankYouEmail(params: {
   };
 }
 
-export function buildLeadFollowUpEmail(params: { customerName: string }) {
+export function buildLeadFollowUpEmail(params: {
+  customerName: string;
+  serviceType?: string | null;
+}) {
   const greeting = params.customerName.trim() || "Valued Customer";
-  const subject = `Following Up on Your Cleaning Enquiry — Squeaky Kleaners`;
+  const serviceName = (params.serviceType || "").trim() || "Cleaning Service";
+  const subject = `Following Up on Your ${serviceName} Enquiry — Squeaky Kleaners`;
 
   const text = [
     `Hi ${greeting},`,
     ``,
-    `We hope you're doing well! We're just checking in regarding your recent cleaning enquiry with Squeaky Kleaners.`,
+    `We hope you're doing well! We're just checking in regarding your recent ${serviceName} enquiry with Squeaky Kleaners.`,
     ``,
-    `If you have any questions, would like to review or adjust your quote, or are ready to lock in a preferred date, our sales team would be delighted to help.`,
+    `If you have any questions about our ${serviceName} service, would like to review or adjust your quote, or are ready to lock in a preferred date, our sales team would be delighted to help.`,
     ``,
     `You can reach our sales team anytime:`,
     `Sales Email: sales@squeakykleaners.com.au`,
@@ -1533,10 +1537,10 @@ export function buildLeadFollowUpEmail(params: { customerName: string }) {
       Hi <strong>${escapeHtml(greeting)}</strong>,
     </p>
     <p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#334155;">
-      We hope you&apos;re having a great week! We are writing to politely follow up on your recent cleaning enquiry with <strong>Squeaky Kleaners</strong>.
+      We hope you&apos;re having a great week! We are writing to politely follow up on your recent <strong>${escapeHtml(serviceName)}</strong> enquiry with <strong>Squeaky Kleaners</strong>.
     </p>
     <p style="margin:0 0 18px;font-size:14px;line-height:1.6;color:#334155;">
-      If you have any questions, would like to discuss your requirements further, or are ready to book your preferred date, our <strong>Sales Team</strong> is ready to help get everything arranged smoothly for you.
+      If you have any questions about our <strong>${escapeHtml(serviceName)}</strong> service, would like to discuss your requirements further, or are ready to book your preferred date, our <strong>Sales Team</strong> is ready to help get everything arranged smoothly for you.
     </p>
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 18px;">
       <tr>

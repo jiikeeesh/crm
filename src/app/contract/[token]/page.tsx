@@ -10,6 +10,7 @@ import {
   type ContractFormValues,
 } from "@/lib/contract-template";
 import { PublicContractForm } from "./PublicContractForm";
+import { isContractLinkExpired } from "@/lib/contract-expiry";
 import { AlertTriangle, CheckCircle2, Download } from "lucide-react";
 
 export default async function PublicContractPage({
@@ -108,6 +109,32 @@ export default async function PublicContractPage({
                 Sign In to Squeaky CRM &rarr;
               </a>
             </div>
+          </div>
+        ) : isContractLinkExpired(contract) ? (
+          <div className="bg-white border border-rose-200 rounded-2xl p-8 text-center space-y-3 shadow-xs">
+            <AlertTriangle className="w-10 h-10 text-rose-500 mx-auto" />
+            <h2 className="text-lg font-bold text-slate-900">
+              Contract Link Expired (7-Day Limit)
+            </h2>
+            <p className="text-sm text-slate-600 max-w-md mx-auto">
+              Contract <strong>{contract.id}</strong> was not completed within 7
+              days and has been marked <strong>Inactive</strong>. Please contact
+              Squeaky Kleaners at{" "}
+              <a
+                href="mailto:info@squeakykleaners.com.au"
+                className="text-[#0a6c7a] font-semibold underline"
+              >
+                info@squeakykleaners.com.au
+              </a>{" "}
+              or{" "}
+              <a
+                href="mailto:sales@squeakykleaners.com.au"
+                className="text-[#0a6c7a] font-semibold underline"
+              >
+                sales@squeakykleaners.com.au
+              </a>{" "}
+              so our team can resend a fresh contract link.
+            </p>
           </div>
         ) : contract.status !== "PENDING" ? (
           <div className="bg-white border border-emerald-200 rounded-2xl p-8 text-center space-y-4 shadow-xs">

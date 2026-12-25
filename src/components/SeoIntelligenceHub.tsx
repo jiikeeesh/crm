@@ -1766,8 +1766,8 @@ export function SeoIntelligenceHub({
               Saved SEO Audit &amp; Gemini Records ({savedRecords.length})
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
-              View previous page audits and Gemini SEO reports, or delete old
-              records to keep your workspace clean.
+              Showing only your own saved page audits &amp; Gemini SEO reports.
+              Records are automatically deleted after 7 days.
             </p>
           </div>
           <div className="flex items-center gap-2">
