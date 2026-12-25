@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
-import { desc, eq } from "drizzle-orm";
+import { notFound, redirect } from "next/navigation";
+import { and, desc, eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { ensureSeeded } from "@/db/seed";
 import {
@@ -8,6 +8,7 @@ import {
   jobs,
   leadActivities,
   leads,
+  notifications,
   paymentLinks,
   userGroups,
   users,
@@ -44,6 +45,7 @@ import {
   getDefaultShiftOption,
   getShiftRoutingHint,
   isDeveloperUser,
+  isManagerOrOwner,
 } from "@/lib/shift-handoff";
 import {
   DEFAULT_LEAD_SOURCES,
@@ -117,6 +119,35 @@ export default async function LeadDetailPage({
 
   const lead = leadRows[0];
   if (!lead) notFound();
+
+  const canViewAllLeads = isManagerOrOwner(user) || isDeveloperUser(user);
+  if (
+    !canViewAllLeads &&
+    lead.leadOwnerId !== user.id &&
+    lead.assistedById !== user.id &&
+    lead.convertedById !== user.id
+  ) {
+    const transferNotif = await db
+      .select({ id: notifications.id, eventType: notifications.eventType })
+      .from(notifications)
+      .where(
+        and(
+          eq(notifications.recipientUserId, user.id),
+          eq(notifications.entityId, lead.id)
+        )
+      )
+      .limit(10);
+    const wasTransferredToUser = transferNotif.some(
+      (n) =>
+        n.eventType === "LEAD_TRANSFERRED" ||
+        n.eventType === "LEAD_TRANSFER" ||
+        n.eventType === "SHIFT_HANDOFF" ||
+        n.eventType === "LEAD_ASSIGNED"
+    );
+    if (!wasTransferredToUser) {
+      redirect("/leads?error=unauthorized");
+    }
+  }
 
   const linkedJob = linkedJobs[0] || null;
   const userMap = new Map(allUsers.map((u) => [u.id, u.name]));

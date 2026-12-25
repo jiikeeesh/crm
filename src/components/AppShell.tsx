@@ -13,6 +13,7 @@ import {
   Bell,
   Globe,
   FileSignature,
+  Search,
 } from "lucide-react";
 import { hasPermission, type AuthUser, type Permission } from "@/lib/rbac";
 import { logoutAction } from "@/actions/auth";
@@ -39,6 +40,7 @@ interface NavItem {
   salesOnly?: boolean;
   ownerOrDevOnly?: boolean;
   hideForManagement?: boolean;
+  hideIfHasAnalytics?: boolean;
   mobileSecondary?: boolean;
 }
 
@@ -131,6 +133,15 @@ const NAV_ITEMS: NavItem[] = [
     mobileSecondary: true,
   },
   {
+    href: "/seo",
+    label: "SEO",
+    shortLabel: "SEO",
+    icon: Search,
+    iconName: "Search",
+    permission: "seo:hub",
+    hideIfHasAnalytics: true,
+  },
+  {
     href: "/contracts",
     label: "Contracts",
     shortLabel: "Contracts",
@@ -178,6 +189,7 @@ export async function AppShell({
   const isSales = user.groups.includes("SALES_REP");
   const isOwnerOrDev =
     user.groups.includes("OWNER") || user.groups.includes("DEVELOPER");
+  const hasAnalyticsView = hasPermission(user, "analytics:view");
 
   const visibleNav = NAV_ITEMS.filter((item) => {
     if (item.cleanerOnly && !isCleanerOnlyNav) return false;
@@ -185,6 +197,7 @@ export async function AppShell({
     if (item.salesOnly && !isSales) return false;
     if (item.ownerOrDevOnly && !isOwnerOrDev) return false;
     if (item.hideForManagement && isManagement) return false;
+    if (item.hideIfHasAnalytics && hasAnalyticsView) return false;
     return !item.permission || hasPermission(user, item.permission);
   });
 

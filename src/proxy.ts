@@ -78,11 +78,12 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(new URL("/cleaner", request.url));
   }
 
-  // Design role can only access Designer Dashboard, Websites & SEO, Alerts, and Notification/Attachment/GSC APIs
+  // Design role can only access Designer Dashboard, Websites & SEO, SEO, Alerts, and Notification/Attachment/GSC APIs
   if (
     isDesignOnly &&
     !pathname.startsWith("/designer") &&
     !pathname.startsWith("/websites-seo") &&
+    !pathname.startsWith("/seo") &&
     !pathname.startsWith("/notifications") &&
     !pathname.startsWith("/api/notifications/") &&
     !pathname.startsWith("/api/websites-seo/") &&

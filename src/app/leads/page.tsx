@@ -5,6 +5,7 @@ import { ensureSeeded } from "@/db/seed";
 import {
   leadActivities,
   leads,
+  notifications,
   serviceTypes,
   userGroups,
   users,
@@ -53,12 +54,15 @@ export default async function LeadsPage({
   await syncWebsiteLeads(db);
   const formatDateTime = await getDateTimeFormatter();
 
+  const canViewAllLeads = isManagerOrOwner(user) || isDeveloperUser(user);
+
   const [
-    allLeads,
+    rawLeads,
     allUsers,
     allUserGroups,
-    recentActivities,
+    rawRecentActivities,
     activeServiceTypes,
+    myLeadNotifs,
   ] = await Promise.all([
     db.select().from(leads).orderBy(desc(leads.updatedAt)),
     db.select().from(users),
@@ -67,12 +71,53 @@ export default async function LeadsPage({
       .select()
       .from(leadActivities)
       .orderBy(desc(leadActivities.createdAt))
-      .limit(8),
+      .limit(20),
     db
       .select()
       .from(serviceTypes)
       .where(eq(serviceTypes.isActive, true)),
+    canViewAllLeads
+      ? Promise.resolve([])
+      : db
+          .select({
+            entityId: notifications.entityId,
+            eventType: notifications.eventType,
+          })
+          .from(notifications)
+          .where(eq(notifications.recipientUserId, user.id)),
   ]);
+
+  const transferredLeadIds = new Set(
+    myLeadNotifs
+      .filter(
+        (n) =>
+          n.entityId &&
+          (n.eventType === "LEAD_TRANSFERRED" ||
+            n.eventType === "LEAD_TRANSFER" ||
+            n.eventType === "SHIFT_HANDOFF" ||
+            n.eventType === "LEAD_ASSIGNED")
+      )
+      .map((n) => n.entityId as string)
+  );
+
+  // Management (Owner/Manager/Developer) sees all leads; Sales Reps only see leads
+  // where they are Owner, Assisted, Converter, or Transferred/Handed-off to them.
+  const allLeads = canViewAllLeads
+    ? rawLeads
+    : rawLeads.filter(
+        (l) =>
+          l.leadOwnerId === user.id ||
+          l.assistedById === user.id ||
+          l.convertedById === user.id ||
+          transferredLeadIds.has(l.id)
+      );
+
+  const visibleLeadIds = new Set(allLeads.map((l) => l.id));
+  const recentActivities = (
+    canViewAllLeads
+      ? rawRecentActivities
+      : rawRecentActivities.filter((a) => visibleLeadIds.has(a.leadId))
+  ).slice(0, 8);
 
   const salesEligibleUserIds = new Set(
     allUserGroups

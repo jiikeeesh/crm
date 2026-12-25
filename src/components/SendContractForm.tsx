@@ -6,17 +6,17 @@ import { CONTRACT_TEMPLATES, type ContractTemplateId } from "@/lib/contract-temp
 import { Check, Copy, FileText, Send } from "lucide-react";
 
 export function SendContractForm({
-  allowedTemplates = ["STANDARD"],
+  allowedTemplates = ["COMPREHENSIVE"],
 }: {
   allowedTemplates?: ContractTemplateId[];
 }) {
   const sendableTemplates = allowedTemplates.filter(
-    (t) => t !== "ROLE_AGREEMENT"
+    (t) => t !== "ROLE_AGREEMENT" && t !== "STANDARD"
   );
   const [state, action, pending] = useActionState(sendContractAction, undefined);
   const [copied, setCopied] = useState(false);
   const [selectedTemplate, setSelectedTemplate] = useState<ContractTemplateId>(
-    sendableTemplates[0] || "STANDARD"
+    sendableTemplates[0] || "COMPREHENSIVE"
   );
 
   const copyLink = async (url: string) => {

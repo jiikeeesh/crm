@@ -345,7 +345,7 @@ export default async function AdminPage({
               roles={allGroups.map((g) => ({ id: g.id, name: g.name }))}
               currentUserId={user.id}
               canSendRoleAgreement={user.permissions.includes(
-                "contracts:role_agreement"
+                "contracts:remote_nepal"
               )}
             />
           </div>

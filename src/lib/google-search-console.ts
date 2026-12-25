@@ -21,12 +21,18 @@ export function getGscOAuthConfig() {
   };
 }
 
-export function buildGscAuthUrl(nextPath = "/analytics"): string {
+const ALLOWED_RETURN_PATHS = new Set([
+  "/seo",
+  "/designer",
+  "/analytics",
+  "/analytics?tab=seo",
+]);
+
+export function buildGscAuthUrl(nextPath = "/analytics?tab=seo"): string {
   const cfg = getGscOAuthConfig();
-  const safeNext =
-    nextPath === "/designer" || nextPath === "/analytics"
-      ? nextPath
-      : "/analytics";
+  const safeNext = ALLOWED_RETURN_PATHS.has(nextPath)
+    ? nextPath
+    : "/analytics?tab=seo";
   const params = new URLSearchParams({
     client_id: cfg.clientId,
     redirect_uri: cfg.redirectUri,

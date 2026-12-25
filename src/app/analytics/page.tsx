@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { getDb } from "@/db";
 import { ensureSeeded } from "@/db/seed";
 import {
@@ -9,14 +10,16 @@ import {
   webSeoTasks,
 } from "@/db/schema";
 import { requirePagePermission } from "@/lib/auth";
+import { hasPermission } from "@/lib/rbac";
 import { AppShell } from "@/components/AppShell";
 import {
   AnalyticsDashboard,
   type AnalyticsItem,
   type AnalyticsStatus,
 } from "@/components/AnalyticsDashboard";
-import { GoogleSearchConsolePanel } from "@/components/GoogleSearchConsolePanel";
+import { SeoIntelligenceHub } from "@/components/SeoIntelligenceHub";
 import { getSydneyTodayIso, normalizeJobStatus } from "@/lib/format";
+import { BarChart3, Search } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
@@ -27,8 +30,17 @@ function daysBetween(earlierIso: string, laterIso: string): number {
   return Math.max(0, Math.floor((b - a) / (1000 * 60 * 60 * 24)));
 }
 
-export default async function AnalyticsPage() {
+export default async function AnalyticsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string }>;
+}) {
   const user = await requirePagePermission("analytics:view");
+  const sp = await searchParams;
+  const canViewSeo =
+    hasPermission(user, "seo:hub") ||
+    hasPermission(user, "seo:search_console");
+  const activeTab = sp.tab === "seo" && canViewSeo ? "seo" : "operations";
   const isDeveloper = user.groups.includes("DEVELOPER");
 
   const db = await getDb();
@@ -212,8 +224,41 @@ export default async function AnalyticsPage() {
   return (
     <AppShell user={user} activePath="/analytics">
       <div className="space-y-6">
-        <AnalyticsDashboard items={items} generatedAtIso={nowIso} />
-        <GoogleSearchConsolePanel returnPath="/analytics" />
+        {/* Job-Board-style Pill Tab Switcher */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="inline-flex items-center gap-1 bg-white border border-slate-200 rounded-full p-1 shadow-xs">
+            <Link
+              href="/analytics"
+              className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs sm:text-sm font-semibold transition ${
+                activeTab === "operations"
+                  ? "bg-[#0a6c7a] text-white shadow-xs"
+                  : "text-slate-600 hover:text-slate-900 hover:bg-slate-50"
+              }`}
+            >
+              <BarChart3 className="w-4 h-4" />
+              Operations Analytics
+            </Link>
+            {canViewSeo && (
+              <Link
+                href="/analytics?tab=seo"
+                className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs sm:text-sm font-semibold transition ${
+                  activeTab === "seo"
+                    ? "bg-[#0a6c7a] text-white shadow-xs"
+                    : "text-slate-600 hover:text-slate-900 hover:bg-slate-50"
+                }`}
+              >
+                <Search className="w-4 h-4" />
+                SEO &amp; Search Console
+              </Link>
+            )}
+          </div>
+        </div>
+
+        {activeTab === "seo" ? (
+          <SeoIntelligenceHub returnPath="/analytics?tab=seo" />
+        ) : (
+          <AnalyticsDashboard items={items} generatedAtIso={nowIso} />
+        )}
       </div>
     </AppShell>
   );

@@ -1,0 +1,872 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import type { GscAnalyticsResponse } from "@/lib/google-search-console";
+import {
+  AlertCircle,
+  BarChart3,
+  CheckCircle2,
+  ExternalLink,
+  Eye,
+  Gauge,
+  Globe,
+  Lightbulb,
+  Link2,
+  MousePointerClick,
+  Percent,
+  RefreshCw,
+  Search,
+  Sparkles,
+  Target,
+  TrendingUp,
+} from "lucide-react";
+
+const SEO_CHECKLIST_ITEMS = [
+  {
+    id: "suburb_pages",
+    title: "Sydney Suburb Landing Pages",
+    desc: "Ensure dedicated pages for high-demand suburbs (Bankstown, Parramatta, Inner West, Eastern Suburbs, North Shore) link directly to the Instant Quote Calculator.",
+  },
+  {
+    id: "gbp_weekly",
+    title: "Google Business Profile Freshness",
+    desc: "Upload 3–5 real before/after cleaning photos and respond to every Google review weekly to boost Sydney Map Pack rankings.",
+  },
+  {
+    id: "schema_markup",
+    title: "LocalBusiness & Service Schema (JSON-LD)",
+    desc: "Keep CleaningService / LocalBusiness structured data, ABN, phone, opening hours, and FAQ schema valid on core service pages.",
+  },
+  {
+    id: "cwv_speed",
+    title: "Mobile Core Web Vitals & WebP Images",
+    desc: "Compress hero & gallery photos to WebP (< 150 KB) and keep mobile LCP under 2.5s on PageSpeed Insights.",
+  },
+  {
+    id: "internal_links",
+    title: "Internal Linking & Anchor Text",
+    desc: "Link blog posts and suburb pages back to End of Lease, Carpet & Upholstery, and Rubbish Removal pages with descriptive anchor text.",
+  },
+  {
+    id: "sitemap_indexing",
+    title: "XML Sitemap & Crawl Coverage",
+    desc: "Verify sitemap.xml is submitted in Search Console and resolve any 'Crawled - currently not indexed' or 404 URLs.",
+  },
+] as const;
+
+const CHECKLIST_STORAGE_KEY = "sk_seo_checklist_v1";
+
+export function SeoIntelligenceHub({
+  returnPath,
+}: {
+  returnPath: "/seo" | "/analytics?tab=seo" | "/designer" | "/analytics";
+}) {
+  const [days, setDays] = useState<7 | 28 | 90>(28);
+  const [data, setData] = useState<GscAnalyticsResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [netErr, setNetErr] = useState<string | null>(null);
+  const [querySearch, setQuerySearch] = useState("");
+
+  // SERP Snippet Preview Simulator state
+  const [serpTitle, setSerpTitle] = useState(
+    "End of Lease & Carpet Cleaning Sydney | Squeaky Kleaners"
+  );
+  const [serpSlug, setSerpSlug] = useState("services/carpet-upholstery/");
+  const [serpDesc, setSerpDesc] = useState(
+    "100% Bond-Back Guarantee across Greater Sydney. Instant online quote, eco-friendly steam cleaning & 72-hour re-clean warranty. Book online today!"
+  );
+
+  // Interactive SEO Checklist state (persisted in localStorage)
+  const [checkedIds, setCheckedIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      try {
+        const raw = window.localStorage.getItem(CHECKLIST_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw) as unknown;
+          if (Array.isArray(parsed)) {
+            setCheckedIds(parsed.filter((x): x is string => typeof x === "string"));
+          }
+        }
+      } catch {
+        // ignore
+      }
+    }, 0);
+    return () => window.clearTimeout(t);
+  }, []);
+
+  const toggleChecklist = (id: string) => {
+    setCheckedIds((prev) => {
+      const next = prev.includes(id)
+        ? prev.filter((item) => item !== id)
+        : [...prev, id];
+      try {
+        window.localStorage.setItem(CHECKLIST_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
+
+  const fetchGsc = useCallback(async (selectedDays: 7 | 28 | 90) => {
+    const res = await fetch(`/api/gsc/data?days=${selectedDays}`, {
+      cache: "no-store",
+    });
+    if (!res.ok) {
+      return {
+        ok: false as const,
+        error: `Could not load Search Console data (HTTP ${res.status}).`,
+      };
+    }
+    const json = (await res.json()) as GscAnalyticsResponse;
+    return { ok: true as const, data: json };
+  }, []);
+
+  const loadData = useCallback(
+    async (selectedDays: 7 | 28 | 90) => {
+      setLoading(true);
+      setNetErr(null);
+      try {
+        const result = await fetchGsc(selectedDays);
+        if (!result.ok) {
+          setNetErr(result.error);
+        } else {
+          setData(result.data);
+        }
+      } catch {
+        setNetErr("Network error while loading Google Search Console data.");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [fetchGsc]
+  );
+
+  useEffect(() => {
+    let active = true;
+    fetchGsc(days)
+      .then((result) => {
+        if (!active) return;
+        if (!result.ok) {
+          setNetErr(result.error);
+        } else {
+          setNetErr(null);
+          setData(result.data);
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setNetErr("Network error while loading Google Search Console data.");
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [days, fetchGsc]);
+
+  // Live SEO Quick-Win Suggestions derived from Search Console queries & pages
+  const seoInsights = useMemo(() => {
+    const queries = data?.topQueries || [];
+    const pages = data?.topPages || [];
+
+    // 1. Striking-distance keywords (Positions 4 to 15 with impressions)
+    const strikingDistance = queries
+      .filter((q) => q.position >= 4 && q.position <= 15 && q.impressions >= 10)
+      .sort((a, b) => b.impressions - a.impressions)
+      .slice(0, 6);
+
+    // 2. Low-CTR / High-Impression queries (Impressions >= 25, CTR < 3%)
+    const lowCtrQueries = queries
+      .filter((q) => q.impressions >= 25 && q.ctr < 0.03)
+      .sort((a, b) => b.impressions - a.impressions)
+      .slice(0, 6);
+
+    // 3. Top 3 Winners to protect
+    const topWinners = queries
+      .filter((q) => q.position > 0 && q.position < 4)
+      .sort((a, b) => b.clicks - a.clicks)
+      .slice(0, 5);
+
+    // 4. Pages needing better CTR (Impressions >= 30, CTR < 2.5%)
+    const lowCtrPages = pages
+      .filter((p) => p.impressions >= 30 && p.ctr < 0.025)
+      .sort((a, b) => b.impressions - a.impressions)
+      .slice(0, 5);
+
+    return { strikingDistance, lowCtrQueries, topWinners, lowCtrPages };
+  }, [data]);
+
+  const filteredQueries = useMemo(() => {
+    const all = data?.topQueries || [];
+    const q = querySearch.trim().toLowerCase();
+    if (!q) return all;
+    return all.filter((row) => row.key.toLowerCase().includes(q));
+  }, [data, querySearch]);
+
+  const maxDailyClicks = Math.max(
+    1,
+    ...(data?.daily || []).map((d) => d.clicks)
+  );
+
+  const titleLen = serpTitle.trim().length;
+  const descLen = serpDesc.trim().length;
+  const titleHealth =
+    titleLen >= 30 && titleLen <= 60
+      ? { label: "Optimal", cls: "text-emerald-700 bg-emerald-50 border-emerald-200" }
+      : titleLen > 60
+        ? { label: "Too Long (may truncate)", cls: "text-amber-800 bg-amber-50 border-amber-200" }
+        : { label: "Too Short", cls: "text-rose-700 bg-rose-50 border-rose-200" };
+  const descHealth =
+    descLen >= 115 && descLen <= 160
+      ? { label: "Optimal", cls: "text-emerald-700 bg-emerald-50 border-emerald-200" }
+      : descLen > 160
+        ? { label: "Too Long (may truncate)", cls: "text-amber-800 bg-amber-50 border-amber-200" }
+        : { label: "Short — add CTA", cls: "text-amber-800 bg-amber-50 border-amber-200" };
+
+  return (
+    <div className="space-y-6">
+      {/* 1. Google Search Console Live Performance Card */}
+      <div className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
+        <div className="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-bold text-slate-900 flex flex-wrap items-center gap-2">
+              <Search className="w-4 h-4 text-[#0a6c7a]" />
+              Google Search Console Performance
+              {data?.connected && data.siteUrl && (
+                <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-semibold">
+                  {data.siteUrl}
+                </span>
+              )}
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              {data?.connected && data.startDate
+                ? `Live organic Google Search metrics (${data.startDate} to ${data.endDate})`
+                : "Connect Google Search Console for live organic clicks, impressions, CTR, rankings, and keyword opportunities."}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {data?.connected && (
+              <>
+                <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs">
+                  {([7, 28, 90] as const).map((d) => (
+                    <button
+                      key={d}
+                      type="button"
+                      onClick={() => setDays(d)}
+                      className={`px-2.5 py-1 rounded-md font-semibold cursor-pointer transition ${
+                        days === d
+                          ? "bg-[#0a6c7a] text-white"
+                          : "text-slate-600 hover:text-slate-900"
+                      }`}
+                    >
+                      {d}d
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void loadData(days)}
+                  disabled={loading}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold cursor-pointer disabled:opacity-50"
+                >
+                  <RefreshCw
+                    className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`}
+                  />
+                  Refresh
+                </button>
+              </>
+            )}
+            <a
+              href="https://search.google.com/search-console"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#e9f6f8] hover:bg-[#d5eef2] text-[#0a6c7a] text-xs font-semibold"
+            >
+              Open GSC
+              <ExternalLink className="w-3 h-3" />
+            </a>
+          </div>
+        </div>
+
+        <div className="p-5 space-y-5">
+          {netErr && (
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+              {netErr}
+            </div>
+          )}
+
+          {loading && !data ? (
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              {[1, 2, 3, 4].map((i) => (
+                <div
+                  key={i}
+                  className="h-24 rounded-xl bg-slate-100 animate-pulse"
+                />
+              ))}
+            </div>
+          ) : !data?.connected ? (
+            <div className="rounded-xl bg-[#f3f8f8] border border-[#cde0e3] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="space-y-1.5">
+                <div className="text-sm font-bold text-[#07222b]">
+                  {data?.error || "Connect Google Search Console"}
+                </div>
+                <p className="text-xs text-slate-600 max-w-2xl leading-relaxed">
+                  Authorize your Google Search Console account once to unlock live
+                  organic clicks, impressions, keyword rankings, striking-distance
+                  SEO suggestions, and page CTR diagnostics directly inside the CRM.
+                </p>
+                {data?.redirectUri && (
+                  <div className="text-[11px] text-slate-500 font-mono">
+                    Authorized Redirect URI:{" "}
+                    <span className="text-[#0a6c7a] font-semibold">
+                      {data.redirectUri}
+                    </span>
+                  </div>
+                )}
+              </div>
+              {data?.configured && (
+                <a
+                  href={`/api/gsc/connect?next=${encodeURIComponent(returnPath)}`}
+                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#0a6c7a] hover:bg-[#085864] text-white text-xs font-bold shrink-0 transition"
+                >
+                  <Link2 className="w-4 h-4" />
+                  Connect Google Search Console
+                </a>
+              )}
+            </div>
+          ) : (
+            <>
+              {/* 4 Live KPI Cards */}
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 crm-stagger">
+                <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 crm-card-lift">
+                  <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
+                    <span>Total Clicks</span>
+                    <MousePointerClick className="w-4 h-4 text-[#0a6c7a]" />
+                  </div>
+                  <div className="text-2xl font-extrabold text-slate-900 mt-1.5">
+                    {(data.totals?.clicks ?? 0).toLocaleString()}
+                  </div>
+                  <div className="text-[11px] text-slate-500 mt-0.5">
+                    Last {days} days
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 crm-card-lift">
+                  <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
+                    <span>Impressions</span>
+                    <Eye className="w-4 h-4 text-sky-600" />
+                  </div>
+                  <div className="text-2xl font-extrabold text-slate-900 mt-1.5">
+                    {(data.totals?.impressions ?? 0).toLocaleString()}
+                  </div>
+                  <div className="text-[11px] text-slate-500 mt-0.5">
+                    Google Search views
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 crm-card-lift">
+                  <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
+                    <span>Average CTR</span>
+                    <Percent className="w-4 h-4 text-emerald-600" />
+                  </div>
+                  <div className="text-2xl font-extrabold text-emerald-700 mt-1.5">
+                    {((data.totals?.ctr ?? 0) * 100).toFixed(2)}%
+                  </div>
+                  <div className="text-[11px] text-slate-500 mt-0.5">
+                    Click-through rate
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 crm-card-lift">
+                  <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
+                    <span>Avg Position</span>
+                    <TrendingUp className="w-4 h-4 text-amber-600" />
+                  </div>
+                  <div className="text-2xl font-extrabold text-slate-900 mt-1.5">
+                    #{(data.totals?.position ?? 0).toFixed(1)}
+                  </div>
+                  <div className="text-[11px] text-slate-500 mt-0.5">
+                    Lower is higher rank
+                  </div>
+                </div>
+              </div>
+
+              {/* Daily Clicks Trend Bar Chart */}
+              {(data.daily || []).length > 0 && (
+                <div className="rounded-xl border border-slate-200 p-4 space-y-2.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-bold text-slate-800 flex items-center gap-1.5">
+                      <BarChart3 className="w-3.5 h-3.5 text-[#0a6c7a]" />
+                      Daily Organic Clicks Trend ({data.daily!.length} days)
+                    </span>
+                    <span className="text-slate-400">
+                      Peak: {maxDailyClicks} clicks/day
+                    </span>
+                  </div>
+                  <div className="flex items-end gap-1 h-28 pt-2">
+                    {data.daily!.map((pt) => {
+                      const pct = Math.max(
+                        6,
+                        Math.round((pt.clicks / maxDailyClicks) * 100)
+                      );
+                      return (
+                        <div
+                          key={pt.key}
+                          title={`${pt.key}: ${pt.clicks} clicks • ${pt.impressions} impressions • Avg Pos #${pt.position.toFixed(1)}`}
+                          className="flex-1 bg-[#0a6c7a]/85 hover:bg-[#f5b841] rounded-t transition-colors"
+                          style={{ height: `${pct}%` }}
+                        />
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Top Queries & Top Pages Side-by-Side */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <div className="rounded-xl border border-slate-200 overflow-hidden">
+                  <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-slate-800">
+                      Top Search Queries ({filteredQueries.length})
+                    </span>
+                    <input
+                      type="text"
+                      value={querySearch}
+                      onChange={(e) => setQuerySearch(e.target.value)}
+                      placeholder="Filter keywords..."
+                      className="px-2.5 py-1 text-[11px] bg-white border border-slate-200 rounded-lg w-40"
+                    />
+                  </div>
+                  <div className="overflow-x-auto max-h-80 overflow-y-auto">
+                    <table className="w-full text-xs text-left">
+                      <thead className="bg-white border-b border-slate-100 text-[10px] uppercase text-slate-500 sticky top-0">
+                        <tr>
+                          <th className="px-3 py-2">Query</th>
+                          <th className="px-3 py-2 text-right">Clicks</th>
+                          <th className="px-3 py-2 text-right">Impr.</th>
+                          <th className="px-3 py-2 text-right">CTR</th>
+                          <th className="px-3 py-2 text-right">Pos</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {filteredQueries.length === 0 ? (
+                          <tr>
+                            <td
+                              colSpan={5}
+                              className="px-3 py-6 text-center text-slate-400"
+                            >
+                              No matching search queries in this date range.
+                            </td>
+                          </tr>
+                        ) : (
+                          filteredQueries.map((row) => (
+                            <tr key={row.key} className="hover:bg-slate-50">
+                              <td className="px-3 py-2 font-medium text-slate-800 max-w-[200px] truncate">
+                                {row.key}
+                              </td>
+                              <td className="px-3 py-2 text-right font-bold text-[#0a6c7a]">
+                                {row.clicks}
+                              </td>
+                              <td className="px-3 py-2 text-right text-slate-600">
+                                {row.impressions}
+                              </td>
+                              <td className="px-3 py-2 text-right text-slate-600">
+                                {(row.ctr * 100).toFixed(1)}%
+                              </td>
+                              <td className="px-3 py-2 text-right font-mono text-slate-600">
+                                {row.position.toFixed(1)}
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-slate-200 overflow-hidden">
+                  <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-800">
+                    Top Landing Pages ({(data.topPages || []).length})
+                  </div>
+                  <div className="overflow-x-auto max-h-80 overflow-y-auto">
+                    <table className="w-full text-xs text-left">
+                      <thead className="bg-white border-b border-slate-100 text-[10px] uppercase text-slate-500 sticky top-0">
+                        <tr>
+                          <th className="px-3 py-2">Page URL</th>
+                          <th className="px-3 py-2 text-right">Clicks</th>
+                          <th className="px-3 py-2 text-right">Impr.</th>
+                          <th className="px-3 py-2 text-right">CTR</th>
+                          <th className="px-3 py-2 text-right">Pos</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {(data.topPages || []).length === 0 ? (
+                          <tr>
+                            <td
+                              colSpan={5}
+                              className="px-3 py-6 text-center text-slate-400"
+                            >
+                              No landing page data in this date range.
+                            </td>
+                          </tr>
+                        ) : (
+                          (data.topPages || []).map((row) => (
+                            <tr key={row.key} className="hover:bg-slate-50">
+                              <td className="px-3 py-2 max-w-[210px] truncate">
+                                <a
+                                  href={row.key}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="text-[#0a6c7a] hover:underline font-medium"
+                                >
+                                  {row.key.replace(/^https?:\/\/[^/]+/, "") || "/"}
+                                </a>
+                              </td>
+                              <td className="px-3 py-2 text-right font-bold text-[#0a6c7a]">
+                                {row.clicks}
+                              </td>
+                              <td className="px-3 py-2 text-right text-slate-600">
+                                {row.impressions}
+                              </td>
+                              <td className="px-3 py-2 text-right text-slate-600">
+                                {(row.ctr * 100).toFixed(1)}%
+                              </td>
+                              <td className="px-3 py-2 text-right font-mono text-slate-600">
+                                {row.position.toFixed(1)}
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* 2. Automated SEO Suggestions & Quick-Win Opportunities */}
+      <div className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
+        <div className="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+              <Lightbulb className="w-4 h-4 text-[#f5b841]" />
+              Smart SEO Suggestions &amp; Quick-Win Opportunities
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Automatically identifies striking-distance keywords (rank #4–#15) and
+              low-CTR high-impression pages to prioritize next.
+            </p>
+          </div>
+          <span className="px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-bold">
+            Live GSC Diagnostics
+          </span>
+        </div>
+
+        <div className="p-5 grid grid-cols-1 lg:grid-cols-3 gap-4">
+          {/* Card A: Striking-Distance Keywords */}
+          <div className="rounded-xl border border-slate-200 bg-slate-50/50 p-4 space-y-3">
+            <div className="flex items-center gap-2 text-xs font-bold text-slate-900">
+              <Target className="w-4 h-4 text-[#0a6c7a]" />
+              Striking-Distance Keywords (#4–#15)
+            </div>
+            <p className="text-[11px] text-slate-500 leading-relaxed">
+              Almost top 3! Add these exact terms to page H1s, FAQ blocks, and
+              internal links to push onto the top of Page 1.
+            </p>
+            {seoInsights.strikingDistance.length === 0 ? (
+              <div className="text-xs text-slate-400 py-3">
+                {data?.connected
+                  ? "No striking-distance keywords found in this window — try switching to 90d."
+                  : "Connect Search Console above to surface live striking-distance keywords."}
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {seoInsights.strikingDistance.map((q) => (
+                  <div
+                    key={q.key}
+                    className="p-2.5 rounded-lg bg-white border border-slate-200 text-xs flex items-center justify-between gap-2"
+                  >
+                    <div className="min-w-0">
+                      <div className="font-semibold text-slate-900 truncate">
+                        {q.key}
+                      </div>
+                      <div className="text-[11px] text-slate-500">
+                        {q.impressions} impr • {q.clicks} clicks
+                      </div>
+                    </div>
+                    <span className="px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-amber-800 font-mono text-[11px] font-bold shrink-0">
+                      #{q.position.toFixed(1)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Card B: Low-CTR High-Impression Fixes */}
+          <div className="rounded-xl border border-slate-200 bg-slate-50/50 p-4 space-y-3">
+            <div className="flex items-center gap-2 text-xs font-bold text-slate-900">
+              <AlertCircle className="w-4 h-4 text-rose-600" />
+              Low-CTR Title/Meta Fixes (&lt; 3% CTR)
+            </div>
+            <p className="text-[11px] text-slate-500 leading-relaxed">
+              Google is showing your site for these searches, but users aren&apos;t
+              clicking. Refresh Title Tags with pricing, &ldquo;Sydney&rdquo;, and
+              &ldquo;Bond-Back Guarantee&rdquo;.
+            </p>
+            {seoInsights.lowCtrQueries.length === 0 ? (
+              <div className="text-xs text-slate-400 py-3">
+                {data?.connected
+                  ? "Great job! No high-impression low-CTR bottlenecks in this range."
+                  : "Connect Search Console above to detect low-CTR queries & pages."}
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {seoInsights.lowCtrQueries.map((q) => (
+                  <div
+                    key={q.key}
+                    className="p-2.5 rounded-lg bg-white border border-slate-200 text-xs flex items-center justify-between gap-2"
+                  >
+                    <div className="min-w-0">
+                      <div className="font-semibold text-slate-900 truncate">
+                        {q.key}
+                      </div>
+                      <div className="text-[11px] text-slate-500">
+                        {q.impressions} impr • Pos #{q.position.toFixed(1)}
+                      </div>
+                    </div>
+                    <span className="px-2 py-0.5 rounded-md bg-rose-50 border border-rose-200 text-rose-700 font-mono text-[11px] font-bold shrink-0">
+                      {(q.ctr * 100).toFixed(1)}%
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Card C: Top-3 Winners to Protect */}
+          <div className="rounded-xl border border-slate-200 bg-slate-50/50 p-4 space-y-3">
+            <div className="flex items-center gap-2 text-xs font-bold text-slate-900">
+              <Sparkles className="w-4 h-4 text-emerald-600" />
+              Top-3 Rankings to Protect
+            </div>
+            <p className="text-[11px] text-slate-500 leading-relaxed">
+              Your strongest organic traffic drivers. Keep these pages fresh with
+              recent Sydney reviews, before/after photos, and fast load times.
+            </p>
+            {seoInsights.topWinners.length === 0 ? (
+              <div className="text-xs text-slate-400 py-3">
+                {data?.connected
+                  ? "No top-3 queries in this date range yet — focus on the striking-distance keywords first!"
+                  : "Connect Search Console above to monitor your top-3 rankings."}
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {seoInsights.topWinners.map((q) => (
+                  <div
+                    key={q.key}
+                    className="p-2.5 rounded-lg bg-white border border-slate-200 text-xs flex items-center justify-between gap-2"
+                  >
+                    <div className="min-w-0">
+                      <div className="font-semibold text-slate-900 truncate">
+                        {q.key}
+                      </div>
+                      <div className="text-[11px] text-slate-500">
+                        {q.clicks} clicks • {(q.ctr * 100).toFixed(1)}% CTR
+                      </div>
+                    </div>
+                    <span className="px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-700 font-mono text-[11px] font-bold shrink-0">
+                      #{q.position.toFixed(1)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* 3. SERP Snippet Simulator + Interactive Sydney SEO Checklist */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* SERP Preview Tool */}
+        <div className="bg-white border border-slate-200 rounded-2xl shadow-xs p-5 space-y-4">
+          <div>
+            <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+              <Globe className="w-4 h-4 text-[#0a6c7a]" />
+              Google SERP Title &amp; Meta Snippet Tester
+            </h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Draft high-CTR titles and meta descriptions before updating WordPress.
+            </p>
+          </div>
+
+          {/* Live Google Search Preview Box */}
+          <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+            <div className="text-[11px] text-slate-600 flex items-center gap-1.5">
+              <span className="w-4 h-4 rounded-full bg-[#07222b] text-[#f5b841] text-[9px] font-bold inline-flex items-center justify-center">
+                SK
+              </span>
+              <span className="truncate">
+                https://squeakykleaners.com.au/{serpSlug.replace(/^\/+/, "")}
+              </span>
+            </div>
+            <div className="text-[17px] font-medium text-[#1a0dab] leading-snug line-clamp-1">
+              {serpTitle || "Enter a page title..."}
+            </div>
+            <div className="text-xs text-slate-600 leading-relaxed line-clamp-2">
+              {serpDesc || "Enter a meta description..."}
+            </div>
+          </div>
+
+          <div className="space-y-3">
+            <div>
+              <div className="flex items-center justify-between text-xs mb-1">
+                <label className="font-semibold text-slate-700">
+                  SEO Title ({titleLen}/60 chars)
+                </label>
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${titleHealth.cls}`}
+                >
+                  {titleHealth.label}
+                </span>
+              </div>
+              <input
+                type="text"
+                value={serpTitle}
+                onChange={(e) => setSerpTitle(e.target.value)}
+                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl bg-white"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Page URL Slug
+              </label>
+              <input
+                type="text"
+                value={serpSlug}
+                onChange={(e) => setSerpSlug(e.target.value)}
+                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl bg-white font-mono"
+              />
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between text-xs mb-1">
+                <label className="font-semibold text-slate-700">
+                  Meta Description ({descLen}/160 chars)
+                </label>
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${descHealth.cls}`}
+                >
+                  {descHealth.label}
+                </span>
+              </div>
+              <textarea
+                rows={3}
+                value={serpDesc}
+                onChange={(e) => setSerpDesc(e.target.value)}
+                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl bg-white"
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Interactive SEO Action Checklist + External Diagnostic Tools */}
+        <div className="bg-white border border-slate-200 rounded-2xl shadow-xs p-5 flex flex-col justify-between gap-4">
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                  Squeaky Kleaners SEO Action Checklist
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Weekly &amp; monthly local Sydney SEO tasks ({checkedIds.length}/
+                  {SEO_CHECKLIST_ITEMS.length} completed)
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              {SEO_CHECKLIST_ITEMS.map((item) => {
+                const done = checkedIds.includes(item.id);
+                return (
+                  <label
+                    key={item.id}
+                    className={`flex items-start gap-2.5 p-3 rounded-xl border cursor-pointer transition ${
+                      done
+                        ? "bg-emerald-50/60 border-emerald-200"
+                        : "bg-slate-50/50 border-slate-200 hover:border-slate-300"
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={done}
+                      onChange={() => toggleChecklist(item.id)}
+                      className="mt-0.5 accent-[#0a6c7a]"
+                    />
+                    <div className="min-w-0">
+                      <div
+                        className={`text-xs font-bold ${
+                          done ? "line-through text-emerald-800" : "text-slate-900"
+                        }`}
+                      >
+                        {item.title}
+                      </div>
+                      <p className="text-[11px] text-slate-600 mt-0.5 leading-snug">
+                        {item.desc}
+                      </p>
+                    </div>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Quick Diagnostic Launchers */}
+          <div className="pt-3 border-t border-slate-100 space-y-2">
+            <div className="text-[11px] font-bold uppercase tracking-wide text-slate-500 flex items-center gap-1.5">
+              <Gauge className="w-3.5 h-3.5 text-[#0a6c7a]" />
+              Quick SEO Diagnostic Tools
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <a
+                href="https://pagespeed.web.dev/analysis?url=https%3A%2F%2Fsqueakykleaners.com.au%2F"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold"
+              >
+                PageSpeed Insights <ExternalLink className="w-3 h-3" />
+              </a>
+              <a
+                href="https://search.google.com/test/rich-results?url=https%3A%2F%2Fsqueakykleaners.com.au%2F"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold"
+              >
+                Rich Results Test <ExternalLink className="w-3 h-3" />
+              </a>
+              <a
+                href="https://search.google.com/search-console"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#e9f6f8] hover:bg-[#d5eef2] text-[#0a6c7a] text-xs font-semibold"
+              >
+                Google Search Console <ExternalLink className="w-3 h-3" />
+              </a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

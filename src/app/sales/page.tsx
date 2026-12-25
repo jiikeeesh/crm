@@ -82,29 +82,33 @@ export default async function SalesDashboardPage() {
   const userMap = new Map(allUsers.map((u) => [u.id, u]));
   const leadMap = new Map(allLeads.map((l) => [l.id, l]));
 
-  // Leads assigned to this sales rep (Owner or Assisting)
-  const myAssignedLeads = allLeads.filter(
-    (l) => l.leadOwnerId === user.id || l.assistedById === user.id
-  );
-  const myOpenLeads = myAssignedLeads.filter(
-    (l) => l.status !== "BOOKED" && l.status !== "LOST"
-  );
-  const myOverdueLeads = myOpenLeads.filter((l) => isOverdue(l.nextFollowUpAt));
-  const myBookedLeads = allLeads.filter(
-    (l) =>
-      l.status === "BOOKED" &&
-      (l.convertedById === user.id ||
-        l.leadOwnerId === user.id ||
-        l.assistedById === user.id)
-  );
-
   // Shift handoffs & Morning Shift tasks sent to this rep
   const handoffNotifications = myNotifications.filter(
     (n) =>
       n.eventType === "SHIFT_HANDOFF" ||
       n.eventType === "LEAD_ASSIGNED" ||
-      n.eventType === "LEAD_TRANSFER"
+      n.eventType === "LEAD_TRANSFER" ||
+      n.eventType === "LEAD_TRANSFERRED"
   );
+  const transferredLeadIds = new Set(
+    handoffNotifications
+      .map((n) => n.entityId)
+      .filter((id): id is string => Boolean(id))
+  );
+
+  // Leads visible to this sales rep (Owner, Assisting, Converted, or Transferred to them)
+  const myAssignedLeads = allLeads.filter(
+    (l) =>
+      l.leadOwnerId === user.id ||
+      l.assistedById === user.id ||
+      l.convertedById === user.id ||
+      transferredLeadIds.has(l.id)
+  );
+  const myOpenLeads = myAssignedLeads.filter(
+    (l) => l.status !== "BOOKED" && l.status !== "LOST"
+  );
+  const myOverdueLeads = myOpenLeads.filter((l) => isOverdue(l.nextFollowUpAt));
+  const myBookedLeads = myAssignedLeads.filter((l) => l.status === "BOOKED");
 
   // Morning Shift / Opposite Shift handoff activities from leadActivities
   const shiftHandoffActivities = allActivities

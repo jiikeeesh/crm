@@ -37,15 +37,14 @@ export const ALL_PERMISSIONS = [
   "users:reset_password",
   "websites_seo:manage",
   "contracts:manage",
-  "contracts:standard",
   "contracts:comprehensive",
   "contracts:remote_nepal",
-  "contracts:role_agreement",
   "staff_mail:send",
   "photos:manage",
   "invoices:manage",
   "quotes:send",
   "ringotel:access",
+  "seo:hub",
   "seo:search_console",
 ] as const;
 
@@ -78,10 +77,7 @@ export const DEFAULT_GROUP_PERMISSIONS: Record<GroupId, Permission[]> = {
     "users:reset_password",
     "websites_seo:manage",
     "contracts:manage",
-    "contracts:standard",
     "contracts:comprehensive",
-    "contracts:remote_nepal",
-    "contracts:role_agreement",
     "photos:manage",
     "invoices:manage",
     "quotes:send",
@@ -96,13 +92,18 @@ export const DEFAULT_GROUP_PERMISSIONS: Record<GroupId, Permission[]> = {
     "delete:request_lead",
     "dashboard:sales",
     "contracts:manage",
-    "contracts:standard",
+    "contracts:comprehensive",
     "invoices:manage",
     "quotes:send",
     "ringotel:access",
   ],
   CLEANER: ["cleaner:portal"],
-  DESIGN: ["dashboard:designer", "websites_seo:manage", "seo:search_console"],
+  DESIGN: [
+    "dashboard:designer",
+    "websites_seo:manage",
+    "seo:hub",
+    "seo:search_console",
+  ],
 };
 
 export type UserShift = "AM" | "PM" | "ANY";
@@ -169,8 +170,8 @@ export function getContractTemplatePermission(
   templateType?: string | null
 ): Permission {
   const v = String(templateType || "").trim().toUpperCase();
-  if (v === "COMPREHENSIVE") return "contracts:comprehensive";
-  if (v === "REMOTE_NEPAL") return "contracts:remote_nepal";
-  if (v === "ROLE_AGREEMENT") return "contracts:role_agreement";
-  return "contracts:standard";
+  if (v === "REMOTE_NEPAL" || v === "ROLE_AGREEMENT") {
+    return "contracts:remote_nepal";
+  }
+  return "contracts:comprehensive";
 }

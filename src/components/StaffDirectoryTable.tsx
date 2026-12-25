@@ -382,14 +382,14 @@ export function StaffDirectoryTable({
                 </div>
               </form>
 
-              {/* 3. Role Agreement (Send directly from Admin User) */}
+              {/* 3. Merged Remote Staff & Role Agreement (Admin & Developer only) */}
               {canSendRoleAgreement && selectedRoleDefaults && (
                 <div className="p-4 rounded-xl bg-amber-50/60 border border-amber-200 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <div className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
                         <FileText className="w-4 h-4 text-[#0a6c7a]" />
-                        Role Agreement (Nepal Team)
+                        Remote Staff &amp; Role Agreement (Nepal Team)
                       </div>
                       <div className="text-[11px] text-slate-600 mt-0.5">
                         Auto-fills{" "}
@@ -404,7 +404,9 @@ export function StaffDirectoryTable({
                       onClick={() => setShowRoleAgreement((v) => !v)}
                       className="px-3 py-1.5 rounded-lg bg-[#0a6c7a] hover:bg-[#085864] text-white text-xs font-bold cursor-pointer"
                     >
-                      {showRoleAgreement ? "Hide Form" : "Send Role Agreement"}
+                      {showRoleAgreement
+                        ? "Hide Form"
+                        : "Send Remote Staff & Role Agreement"}
                     </button>
                   </div>
 
@@ -416,8 +418,10 @@ export function StaffDirectoryTable({
 
                   {roleState?.sent && (
                     <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-900">
-                      <strong>Role Agreement ({roleState.sent.id})</strong> sent
-                      to {roleState.sent.recipientEmail} for{" "}
+                      <strong>
+                        Remote Staff &amp; Role Agreement ({roleState.sent.id})
+                      </strong>{" "}
+                      sent to {roleState.sent.recipientEmail} for{" "}
                       <strong>{roleState.sent.assignedRole}</strong> (Status:{" "}
                       {roleState.sent.emailStatus}).
                     </div>

@@ -33,7 +33,8 @@ export type SidebarIconName =
   | "ClipboardCheck"
   | "Bell"
   | "Globe"
-  | "FileSignature";
+  | "FileSignature"
+  | "Search";
 
 const ICON_MAP: Record<
   SidebarIconName,
@@ -50,6 +51,7 @@ const ICON_MAP: Record<
   Bell,
   Globe,
   FileSignature,
+  Search,
 };
 
 export interface SidebarNavItem {

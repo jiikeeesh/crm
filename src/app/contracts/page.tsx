@@ -40,19 +40,15 @@ const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
 export default async function ContractsPage() {
   const user = await requirePagePermission("contracts:manage");
   const canDelete = hasPermission(user, "records:delete");
-  const canSendRoleAgreement = hasPermission(user, "contracts:role_agreement");
   const db = await getDb();
   await ensureSeeded(db);
   const formatDateTime = await getDateTimeFormatter();
 
   const allowedTemplates: ContractTemplateId[] = [];
-  if (hasPermission(user, "contracts:standard"))
-    allowedTemplates.push("STANDARD");
   if (hasPermission(user, "contracts:comprehensive"))
     allowedTemplates.push("COMPREHENSIVE");
   if (hasPermission(user, "contracts:remote_nepal"))
     allowedTemplates.push("REMOTE_NEPAL");
-  if (canSendRoleAgreement) allowedTemplates.push("ROLE_AGREEMENT");
 
   const [rawContracts, allUsers, allUserGroupRows, baseUrl] = await Promise.all([
     db.select().from(contracts).orderBy(desc(contracts.createdAt)),

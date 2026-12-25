@@ -14,7 +14,6 @@ import { hasPermission } from "@/lib/rbac";
 import { AppShell } from "@/components/AppShell";
 import { SydneyClockPill } from "@/components/SydneyClockPill";
 import { TimeGreeting } from "@/components/TimeGreeting";
-import { GoogleSearchConsolePanel } from "@/components/GoogleSearchConsolePanel";
 import { getDateTimeFormatter } from "@/lib/timezone";
 import {
   Calendar,
@@ -73,7 +72,9 @@ export default async function DesignerDashboardPage() {
   if (!user.groups.includes("DESIGN")) {
     redirect("/dashboard");
   }
-  const canAccessSearchConsole = hasPermission(user, "seo:search_console");
+  const canAccessSearchConsole =
+    hasPermission(user, "seo:hub") ||
+    hasPermission(user, "seo:search_console");
   const db = await getDb();
   await ensureSeeded(db);
   const formatDateTime = await getDateTimeFormatter();
@@ -277,9 +278,32 @@ export default async function DesignerDashboardPage() {
           </div>
         </div>
 
-        {/* Live Google Search Console Performance (gated by seo:search_console) */}
+        {/* Dedicated SEO Hub Quick-Access Card (gated by seo:search_console) */}
         {canAccessSearchConsole && (
-          <GoogleSearchConsolePanel returnPath="/designer" />
+          <div className="bg-white border border-[#cde0e3] rounded-2xl p-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4 crm-card-lift">
+            <div className="flex items-start gap-3.5 min-w-0">
+              <span className="p-2.5 rounded-xl bg-[#0a6c7a] text-[#f5b841] shrink-0">
+                <Search className="w-5 h-5" />
+              </span>
+              <div className="min-w-0">
+                <h2 className="text-sm sm:text-base font-bold text-slate-900">
+                  SEO &amp; Google Search Console Workspace
+                </h2>
+                <p className="text-xs text-slate-600 mt-0.5">
+                  View live Google Search clicks, impressions, striking-distance
+                  keyword suggestions, SERP snippet tester, and local Sydney SEO
+                  checklist.
+                </p>
+              </div>
+            </div>
+            <Link
+              href="/seo"
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#0a6c7a] hover:bg-[#085864] text-white text-xs font-bold shrink-0 transition"
+            >
+              Open SEO Section
+              <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
         )}
 
         {/* Main Website WP Panel Quick-Access Card */}

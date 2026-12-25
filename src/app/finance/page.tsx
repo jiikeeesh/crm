@@ -30,15 +30,22 @@ import {
   PAYMENT_STATUS_COLORS,
 } from "@/lib/format";
 import { getDateTimeFormatter } from "@/lib/timezone";
-import { AlertTriangle, CheckCircle2, Lock, ShieldCheck, Trash2, X } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Lock, ShieldCheck, Trash2, Wallet, X } from "lucide-react";
 
-export default async function FinancePage() {
+export default async function FinancePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string }>;
+}) {
   const user = await requirePagePermission("finance:view");
+  const sp = await searchParams;
   const canRecord = hasPermission(user, "finance:record");
   const canReconcile = hasPermission(user, "finance:reconcile");
   const canAdjust = hasPermission(user, "finance:adjust");
   const canManagePayments = hasPermission(user, "records:delete");
+  const canViewAudit = hasPermission(user, "audit:read");
   const isDeveloper = user.groups.includes("DEVELOPER");
+  const activeTab = sp.tab === "audit" && canViewAudit ? "audit" : "finance";
 
   const db = await getDb();
   await ensureSeeded(db);
@@ -62,13 +69,13 @@ export default async function FinancePage() {
       .select({ userId: userGroups.userId })
       .from(userGroups)
       .where(eq(userGroups.groupId, "DEVELOPER")),
-    db.select().from(auditLogs).orderBy(desc(auditLogs.createdAt)).limit(40),
+    db.select().from(auditLogs).orderBy(desc(auditLogs.createdAt)).limit(75),
   ]);
 
   const devUserIds = new Set(devGroups.map((g) => g.userId));
   const recentAudits = rawAudits
     .filter((a) => !devUserIds.has(a.actorId))
-    .slice(0, 25);
+    .slice(0, 50);
 
   const userMap = new Map(
     allUsers.map((u) => [u.id, devUserIds.has(u.id) ? "Management" : u.name])
@@ -108,6 +115,38 @@ export default async function FinancePage() {
           </div>
         </div>
 
+        {/* Job-Board-style Pill Tab Switcher */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="inline-flex items-center gap-1 bg-white border border-slate-200 rounded-full p-1 shadow-xs">
+            <Link
+              href="/finance"
+              className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs sm:text-sm font-semibold transition ${
+                activeTab === "finance"
+                  ? "bg-[#0a6c7a] text-white shadow-xs"
+                  : "text-slate-600 hover:text-slate-900 hover:bg-slate-50"
+              }`}
+            >
+              <Wallet className="w-4 h-4" />
+              Finance &amp; Reconciliation
+            </Link>
+            {canViewAudit && (
+              <Link
+                href="/finance?tab=audit"
+                className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs sm:text-sm font-semibold transition ${
+                  activeTab === "audit"
+                    ? "bg-[#0a6c7a] text-white shadow-xs"
+                    : "text-slate-600 hover:text-slate-900 hover:bg-slate-50"
+                }`}
+              >
+                <ShieldCheck className="w-4 h-4" />
+                Immutable Audit Trail
+              </Link>
+            )}
+          </div>
+        </div>
+
+        {activeTab === "finance" && (
+        <>
         {/* Summary Strip */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
@@ -734,14 +773,17 @@ export default async function FinancePage() {
           </table>
           </div>
         </div>
+        </>
+        )}
 
-        {/* Immutable Audit Trail */}
+        {/* Immutable Audit Trail (Dedicated Finance Tab) */}
+        {activeTab === "audit" && canViewAudit && (
         <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
           <div className="px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <ShieldCheck className="w-4 h-4 text-indigo-600" />
               <h2 className="text-sm font-bold text-slate-900">
-                Immutable Audit Trail (Latest 25 Events)
+                Immutable Audit Trail (Latest {recentAudits.length} Events)
               </h2>
             </div>
             {isDeveloper && recentAudits.length > 0 && (
@@ -852,6 +894,7 @@ export default async function FinancePage() {
           </table>
           </div>
         </div>
+        )}
       </div>
     </AppShell>
   );

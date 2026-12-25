@@ -1152,25 +1152,28 @@ export const CONTRACT_TEMPLATES: Record<
   },
   REMOTE_NEPAL: {
     id: "REMOTE_NEPAL",
-    label: "Nepal Remote Staff Agreement",
-    shortLabel: "Nepal Remote",
+    label: "Remote Staff & Role Agreement (Nepal Team)",
+    shortLabel: "Remote Staff & Role",
     description:
-      "Master agreement for Nepal remote team (KPIs, 7-day notice, no AU entitlements, strict secrecy).",
-    title: "MASTER REMOTE EMPLOYEE AGREEMENT (NEPAL TEAM)",
-    subtitle: "Greater Sydney, New South Wales, Australia — Remote Nepal Engagement",
-    intro: "This Master Remote Employee Agreement (\u201CAgreement\u201D) is entered into on:",
+      "Combined Master Remote Staff Agreement + Schedule A Role & KPI Agreement (Admin & Developer only).",
+    title: "MASTER REMOTE STAFF & ROLE AGREEMENT (NEPAL TEAM)",
+    subtitle:
+      "Greater Sydney, New South Wales, Australia — Remote Nepal Engagement & Schedule A Role Appointment",
+    intro:
+      "This Master Remote Staff & Role Agreement (\u201CAgreement\u201D), including Schedule A Role Appointment, is entered into on:",
     keyNotice:
-      "KEY NOTICE: This is a remote Nepal-based Employee Agreement drafted strictly for the Company\u2019s operational protection. The Employee operates exclusively from Nepal and holds NO Australian employment entitlements. The Company may dismiss the Employee immediately at any time for failing to meet KPIs, and internal information may NOT be shared with anyone\u2014including other team members.",
+      "KEY NOTICE: This combined Remote Staff & Role Agreement is drafted strictly for the Company\u2019s operational protection. The Employee operates exclusively from Nepal and holds NO Australian employment entitlements. A 3-month probation applies, the Company may dismiss the Employee immediately at any time for failing to meet KPIs, and internal information may NOT be shared with anyone\u2014including other team members.",
     partyHeading: "2. The Employee (Remote — Nepal) (\u201CEmployee\u201D)",
     idNumberLabel: "Citizenship / PAN / ID No.",
     requiresAustralianAbn: false,
-    sectionCount: 11,
-    sections: REMOTE_NEPAL_CONTRACT_SECTIONS,
+    sectionCount:
+      REMOTE_NEPAL_CONTRACT_SECTIONS.length + ROLE_AGREEMENT_SECTIONS.length,
+    sections: [...REMOTE_NEPAL_CONTRACT_SECTIONS, ...ROLE_AGREEMENT_SECTIONS],
     acceptanceCheckboxes: {
       understanding:
-        "I have read, understood, and unconditionally accepted all 11 sections of this Master Remote Employee Agreement (Nepal Team).",
+        "I have read, understood, and unconditionally accepted all sections of this Master Remote Staff Agreement together with Schedule A (Role, Shift & KPI Appointment).",
       independent:
-        "I acknowledge that I operate exclusively from Nepal, hold NO Australian employment entitlements, and am solely responsible for my local Nepal tax/PAN compliance, hardware, internet, and power backup.",
+        "I acknowledge that I operate exclusively from Nepal, hold NO Australian employment entitlements, am subject to a 3-month probation period, and am solely responsible for my local Nepal tax/PAN compliance, hardware, internet, and power backup.",
       terms:
         "I agree that I may be dismissed anytime for KPI failure, must provide 7 days\u2019 written notice upon resignation, and must NOT share any internal Company information with anyone\u2014including other team members.",
     },
@@ -1206,10 +1209,10 @@ export function normalizeContractTemplateId(
   value: unknown
 ): ContractTemplateId {
   const v = String(value || "").trim().toUpperCase();
-  if (v === "COMPREHENSIVE") return "COMPREHENSIVE";
   if (v === "REMOTE_NEPAL") return "REMOTE_NEPAL";
   if (v === "ROLE_AGREEMENT") return "ROLE_AGREEMENT";
-  return "STANDARD";
+  if (v === "STANDARD") return "STANDARD";
+  return "COMPREHENSIVE";
 }
 
 export function getContractTemplate(

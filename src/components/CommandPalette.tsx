@@ -37,6 +37,7 @@ const ICON_MAP: Record<
   Bell,
   Globe,
   FileSignature,
+  Search,
 };
 
 const ROUTE_KEYWORDS: Record<string, string> = {
@@ -51,6 +52,7 @@ const ROUTE_KEYWORDS: Record<string, string> = {
   "/finance": "money cash commissions invoices square payments gst",
   "/contracts": "agreements subcontractor nepal role schedule sign pdf",
   "/websites-seo": "websites seo tasks design marketing",
+  "/seo": "seo google search console keywords rankings serp ctr",
   "/notifications": "alerts bell messages unread",
   "/admin": "settings users roles permissions approvals r2 photos square smtp",
 };

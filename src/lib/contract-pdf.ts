@@ -290,9 +290,12 @@ export async function buildContractPdf(
   }
 
   // ---- Parties / Schedule A Employee & Role Details ---------------------
-  if (tpl.id === "ROLE_AGREEMENT" && input.form.roleSchedule) {
+  if (
+    (tpl.id === "ROLE_AGREEMENT" || tpl.id === "REMOTE_NEPAL") &&
+    input.form.roleSchedule
+  ) {
     const rs = input.form.roleSchedule;
-    heading("1. EMPLOYEE & ROLE DETAILS");
+    heading("SCHEDULE A — EMPLOYEE & ROLE DETAILS");
     kvRows(
       [
         ["Employee Full Legal Name", input.form.fullLegalName],
@@ -346,11 +349,11 @@ export async function buildContractPdf(
       }
     }
     if (
-      tpl.id === "ROLE_AGREEMENT" &&
+      (tpl.id === "ROLE_AGREEMENT" || tpl.id === "REMOTE_NEPAL") &&
       section.heading.startsWith("4.") &&
       input.form.roleSchedule?.dutiesKpis
     ) {
-      heading("5. ROLE-SPECIFIC DUTIES & KPIS");
+      heading("SCHEDULE A — ROLE-SPECIFIC DUTIES & KPIS");
       paragraph(
         `Assigned Duties / KPIs / Role Notes (${input.form.roleSchedule.assignedRole}):`,
         { font: bold, gap: 2 }

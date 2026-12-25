@@ -223,10 +223,11 @@ export default async function PublicContractPage({
                     {tpl.keyNotice.replace(/^KEY NOTICE:\s*/i, "")}
                   </div>
                 )}
-                {tpl.id === "ROLE_AGREEMENT" && roleSchedule && (
+                {(tpl.id === "ROLE_AGREEMENT" || tpl.id === "REMOTE_NEPAL") &&
+                  roleSchedule && (
                   <section className="space-y-2.5">
                     <h3 className="text-xs font-extrabold text-[#07222b] uppercase tracking-wide border-b border-slate-100 pb-1">
-                      1. EMPLOYEE &amp; ROLE DETAILS
+                      SCHEDULE A — EMPLOYEE &amp; ROLE DETAILS
                     </h3>
                     <div className="overflow-hidden rounded-xl border border-slate-200 text-xs">
                       <table className="w-full text-left">
@@ -288,10 +289,11 @@ export default async function PublicContractPage({
                   </section>
                 ))}
 
-                {tpl.id === "ROLE_AGREEMENT" && roleSchedule?.dutiesKpis && (
+                {(tpl.id === "ROLE_AGREEMENT" || tpl.id === "REMOTE_NEPAL") &&
+                  roleSchedule?.dutiesKpis && (
                   <section className="space-y-2">
                     <h3 className="text-xs font-extrabold text-[#07222b] uppercase tracking-wide border-b border-slate-100 pb-1">
-                      5. ROLE-SPECIFIC DUTIES &amp; KPIS
+                      SCHEDULE A — ROLE-SPECIFIC DUTIES &amp; KPIS
                     </h3>
                     <div className="p-4 rounded-xl bg-[#f3f8f8] border border-[#cde0e3] text-[13px] text-slate-800 whitespace-pre-line leading-relaxed">
                       <div className="text-xs font-bold text-[#07222b] mb-1">

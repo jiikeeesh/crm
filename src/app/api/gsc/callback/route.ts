@@ -25,14 +25,20 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const code = url.searchParams.get("code");
   const oauthErr = url.searchParams.get("error");
-  const state = url.searchParams.get("state") || "/analytics";
-  const targetPath =
-    state === "/designer" || state === "/analytics" ? state : "/analytics";
+  const state = url.searchParams.get("state") || "/analytics?tab=seo";
+  const allowedTargets = new Set([
+    "/seo",
+    "/designer",
+    "/analytics",
+    "/analytics?tab=seo",
+  ]);
+  const targetPath = allowedTargets.has(state) ? state : "/analytics?tab=seo";
+  const sep = targetPath.includes("?") ? "&" : "?";
 
   if (oauthErr || !code) {
     return NextResponse.redirect(
       new URL(
-        `${targetPath}?gscError=${encodeURIComponent(oauthErr || "missing_code")}`,
+        `${targetPath}${sep}gscError=${encodeURIComponent(oauthErr || "missing_code")}`,
         request.url
       )
     );
@@ -66,13 +72,13 @@ export async function GET(request: Request) {
       });
 
     return NextResponse.redirect(
-      new URL(`${targetPath}?gscConnected=1`, request.url)
+      new URL(`${targetPath}${sep}gscConnected=1`, request.url)
     );
   } catch (err) {
     const msg =
       err instanceof Error ? err.message : "Could not connect Search Console";
     return NextResponse.redirect(
-      new URL(`${targetPath}?gscError=${encodeURIComponent(msg)}`, request.url)
+      new URL(`${targetPath}${sep}gscError=${encodeURIComponent(msg)}`, request.url)
     );
   }
 }

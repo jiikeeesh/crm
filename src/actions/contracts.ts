@@ -366,9 +366,13 @@ export async function submitPublicContractAction(
   );
   const now = new Date().toISOString();
 
-  // Preserve pre-populated Schedule A Role Details when signing a ROLE_AGREEMENT
+  // Preserve pre-populated Schedule A Role Details when signing a Remote Staff & Role Agreement
   let preservedRoleSchedule: RoleScheduleDetails | undefined;
-  if (existing.templateType === "ROLE_AGREEMENT" && existing.formData) {
+  if (
+    (existing.templateType === "ROLE_AGREEMENT" ||
+      existing.templateType === "REMOTE_NEPAL") &&
+    existing.formData
+  ) {
     try {
       const pre = JSON.parse(existing.formData) as Partial<ContractFormValues>;
       if (pre.roleSchedule) preservedRoleSchedule = pre.roleSchedule;
@@ -753,7 +757,7 @@ export async function sendRoleAgreementAction(
   _prevState: SendRoleAgreementState | undefined,
   formData: FormData
 ): Promise<SendRoleAgreementState> {
-  const actor = await requirePermission("contracts:role_agreement");
+  const actor = await requirePermission("contracts:remote_nepal");
   const db = await getDb();
 
   const targetUserId = String(formData.get("userId") || "").trim();
@@ -879,7 +883,7 @@ export async function sendRoleAgreementAction(
   await db.insert(contracts).values({
     id: contractId,
     token,
-    templateType: "ROLE_AGREEMENT",
+    templateType: "REMOTE_NEPAL",
     recipientName: prefilledForm.fullLegalName,
     recipientEmail: importedUser.email,
     roleTitle: defaults.assignedRole,
@@ -901,7 +905,7 @@ export async function sendRoleAgreementAction(
     name: prefilledForm.fullLegalName,
     contractId,
     contractUrl,
-    roleTitle: `Role Agreement (${defaults.assignedRole})`,
+    roleTitle: `Remote Staff & Role Agreement (${defaults.assignedRole})`,
     startDate,
     senderName: actor.name,
   });
