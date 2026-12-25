@@ -10,7 +10,7 @@ export function getGscOAuthConfig() {
   const baseUrl = (
     process.env.NEXT_PUBLIC_APP_URL || "https://squeakycrm.com"
   ).replace(/\/$/, "");
-  const redirectUri = `${baseUrl}/api/gsc/callback`;
+  const redirectUri = `${baseUrl}/api/auth/callback/google`;
   return {
     clientId,
     clientSecret,

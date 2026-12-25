@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { cookies } from "next/headers";
 import {
   LayoutDashboard,
   BarChart3,
@@ -157,7 +158,7 @@ const NAV_ITEMS: NavItem[] = [
   },
 ];
 
-export function AppShell({
+export async function AppShell({
   user,
   activePath,
   children,
@@ -166,6 +167,9 @@ export function AppShell({
   activePath: string;
   children: React.ReactNode;
 }) {
+  const cookieStore = await cookies();
+  const initialCollapsed =
+    cookieStore.get("sk_sidebar_collapsed")?.value === "1";
   const canManageCleaners = hasPermission(user, "cleaners:manage");
   const isManagement = hasPermission(user, "dashboard:management");
   const isCleanerOnlyNav =
@@ -209,6 +213,7 @@ export function AppShell({
       <CollapsibleSidebar
         items={sidebarItems}
         activePath={activePath}
+        initialCollapsed={initialCollapsed}
         user={{
           id: user.id,
           name: user.name,

@@ -1,6 +1,7 @@
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { eq, inArray } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { groupPermissions, userGroups, users } from "@/db/schema";
 import {
@@ -167,18 +168,26 @@ export async function verifySessionToken(
   }
 }
 
-export async function getCurrentUser(): Promise<AuthUser | null> {
+export const getCurrentUser = cache(async (): Promise<AuthUser | null> => {
   const cookieStore = await cookies();
   const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
   const session = await verifySessionToken(token);
   if (!session) return null;
 
   const db = await getDb();
-  const [userRows, ugRows] = await Promise.all([
+  const [userRows, ugRows, gpRows] = await Promise.all([
     db.select().from(users).where(eq(users.id, session.userId)).limit(1),
     db
       .select({ groupId: userGroups.groupId })
       .from(userGroups)
+      .where(eq(userGroups.userId, session.userId)),
+    db
+      .select({ permission: groupPermissions.permission })
+      .from(groupPermissions)
+      .innerJoin(
+        userGroups,
+        eq(groupPermissions.groupId, userGroups.groupId)
+      )
       .where(eq(userGroups.userId, session.userId)),
   ]);
 
@@ -186,14 +195,9 @@ export async function getCurrentUser(): Promise<AuthUser | null> {
   if (!user || !user.isActive) return null;
 
   const groupIds = ugRows.map((r) => r.groupId as GroupId);
-  let perms: Permission[] = [];
-  if (groupIds.length > 0) {
-    const gpRows = await db
-      .select({ permission: groupPermissions.permission })
-      .from(groupPermissions)
-      .where(inArray(groupPermissions.groupId, groupIds));
-    perms = Array.from(new Set(gpRows.map((r) => r.permission as Permission)));
-  }
+  const perms = Array.from(
+    new Set(gpRows.map((r) => r.permission as Permission))
+  );
 
   return {
     id: user.id,
@@ -201,13 +205,13 @@ export async function getCurrentUser(): Promise<AuthUser | null> {
     username: user.username,
     email: user.email,
     name: user.name,
-    shift: (user.shift === "AM" || user.shift === "PM" ? user.shift : "ANY"),
+    shift: user.shift === "AM" || user.shift === "PM" ? user.shift : "ANY",
     mustChangePassword: Boolean(user.mustChangePassword),
     commissionRate: user.commissionRate,
     groups: groupIds,
     permissions: perms,
   };
-}
+});
 
 export async function requireUser(): Promise<AuthUser> {
   const user = await getCurrentUser();

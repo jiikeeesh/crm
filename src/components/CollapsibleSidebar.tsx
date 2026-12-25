@@ -63,10 +63,12 @@ const STORAGE_KEY = "sk_sidebar_collapsed";
 export function CollapsibleSidebar({
   items,
   activePath,
+  initialCollapsed = false,
   user,
 }: {
   items: SidebarNavItem[];
   activePath: string;
+  initialCollapsed?: boolean;
   user: {
     id: string;
     name: string;
@@ -75,9 +77,15 @@ export function CollapsibleSidebar({
     groups: string[];
   };
 }) {
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(initialCollapsed);
+  const [pendingHref, setPendingHref] = useState<string | null>(null);
   const [bellRinging, setBellRinging] = useState(false);
   const [hasLiveAlert, setHasLiveAlert] = useState(false);
+
+  useEffect(() => {
+    const t = window.setTimeout(() => setPendingHref(null), 0);
+    return () => window.clearTimeout(t);
+  }, [activePath]);
 
   useEffect(() => {
     let ringTimer: number | null = null;
@@ -100,8 +108,10 @@ export function CollapsibleSidebar({
         const saved = window.localStorage.getItem(STORAGE_KEY);
         if (saved === "1") {
           setCollapsed(true);
+          document.cookie = `${STORAGE_KEY}=1; path=/; max-age=31536000; SameSite=Lax`;
         } else if (saved === "0") {
           setCollapsed(false);
+          document.cookie = `${STORAGE_KEY}=0; path=/; max-age=31536000; SameSite=Lax`;
         } else if (window.innerWidth < 1024) {
           // Default to compact icon sidebar on tablet viewports (768px–1023px)
           setCollapsed(true);
@@ -116,8 +126,10 @@ export function CollapsibleSidebar({
   const toggle = () => {
     setCollapsed((prev) => {
       const next = !prev;
+      const val = next ? "1" : "0";
       try {
-        window.localStorage.setItem(STORAGE_KEY, next ? "1" : "0");
+        window.localStorage.setItem(STORAGE_KEY, val);
+        document.cookie = `${STORAGE_KEY}=${val}; path=/; max-age=31536000; SameSite=Lax`;
       } catch {
         // ignore
       }
@@ -126,11 +138,20 @@ export function CollapsibleSidebar({
   };
 
   return (
-    <aside
-      className={`hidden md:flex shrink-0 bg-[#07222b] text-slate-200 flex-col border-r border-[#123d4a] sticky top-0 h-screen transition-[width] duration-200 ease-in-out ${
-        collapsed ? "w-[74px]" : "w-64"
-      }`}
-    >
+    <>
+      {pendingHref && (
+        <div
+          aria-hidden="true"
+          className="fixed top-0 inset-x-0 z-[120] h-[3px] bg-[#0a6c7a]/20 overflow-hidden pointer-events-none"
+        >
+          <div className="h-full w-2/3 bg-gradient-to-r from-[#0a6c7a] via-[#f5b841] to-[#0a6c7a] crm-nav-progress" />
+        </div>
+      )}
+      <aside
+        className={`hidden md:flex shrink-0 bg-[#07222b] text-slate-200 flex-col border-r border-[#123d4a] sticky top-0 h-screen transition-[width] duration-200 ease-in-out ${
+          collapsed ? "w-[74px]" : "w-64"
+        }`}
+      >
       <div className="h-1 bg-gradient-to-r from-[#f5b841] via-[#e89c1e] to-[#0a6c7a]" />
 
       {/* Brand Header + Minimize / Maximize Button */}
@@ -182,16 +203,16 @@ export function CollapsibleSidebar({
       </div>
 
       {/* Quick Jump (Ctrl+K / ⌘K) */}
-      <div className={collapsed ? "px-2.5 pt-2.5" : "px-3.5 pt-3"}>
+      <div className={collapsed ? "px-2.5 pt-2.5 flex justify-center" : "px-3.5 pt-3"}>
         <button
           type="button"
           onClick={openCommandPalette}
           aria-label="Quick Jump (Ctrl+K)"
           title="Quick Jump (Ctrl+K)"
-          className={`w-full flex items-center rounded-xl bg-[#0e3642]/80 hover:bg-[#144a5a] border border-[#1a5263] text-[#cdeaf0] hover:text-white cursor-pointer ${
+          className={`flex items-center rounded-xl bg-[#0e3642]/80 hover:bg-[#144a5a] border border-[#1a5263] text-[#cdeaf0] hover:text-white cursor-pointer ${
             collapsed
-              ? "justify-center py-2.5 px-0"
-              : "justify-between px-3 py-2 text-xs"
+              ? "w-11 h-11 justify-center p-0"
+              : "w-full justify-between px-3 py-2 text-xs"
           }`}
         >
           <span className="flex items-center gap-2 min-w-0">
@@ -211,32 +232,38 @@ export function CollapsibleSidebar({
       {/* Navigation Links */}
       <nav
         className={`flex-1 overflow-y-auto space-y-1.5 ${
-          collapsed ? "p-2.5" : "p-3.5"
+          collapsed ? "p-2.5 flex flex-col items-center" : "p-3.5"
         }`}
       >
         {items.map((item) => {
           const Icon = ICON_MAP[item.iconName];
-          const active =
+          const isCurrent =
             activePath === item.href ||
             (item.href !== "/" && activePath.startsWith(item.href + "/"));
+          const isPending = pendingHref === item.href;
+          const active = pendingHref ? isPending : isCurrent;
           const isBell = item.iconName === "Bell";
           const showDot = isBell && hasLiveAlert && !active;
           return (
             <Link
               key={item.href}
               href={item.href}
-              onClick={isBell ? () => setHasLiveAlert(false) : undefined}
+              prefetch={true}
+              onClick={() => {
+                if (isBell) setHasLiveAlert(false);
+                if (!isCurrent) setPendingHref(item.href);
+              }}
               title={collapsed ? item.label : undefined}
               aria-label={item.label}
-              className={`relative flex items-center rounded-xl text-sm font-medium transition-all duration-150 ${
+              className={`relative flex items-center rounded-xl text-sm font-medium transition-colors duration-150 ${
                 collapsed
-                  ? "justify-center px-0 py-2.5"
-                  : "gap-3 px-3.5 py-2.5"
+                  ? "w-11 h-11 justify-center p-0"
+                  : "w-full gap-3 px-3.5 py-2.5"
               } ${
                 active
                   ? "bg-[#0a6c7a] text-white shadow-sm ring-1 ring-[#f5b841]/40"
                   : "text-[#cdeaf0]/80 hover:bg-[#0e3642] hover:text-white"
-              }`}
+              } ${isPending ? "opacity-90" : ""}`}
             >
               <span className="relative inline-flex shrink-0">
                 <Icon
@@ -311,5 +338,6 @@ export function CollapsibleSidebar({
         )}
       </div>
     </aside>
+    </>
   );
 }

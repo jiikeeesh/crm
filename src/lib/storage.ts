@@ -53,7 +53,7 @@ export function formatBytes(bytes: number): string {
 
 let cachedReport: StorageUsageReport | null = null;
 let cachedAt = 0;
-const STORAGE_CACHE_TTL_MS = 60_000;
+const STORAGE_CACHE_TTL_MS = 300_000;
 
 export async function getStorageUsage(
   db: Database
@@ -64,24 +64,9 @@ export async function getStorageUsage(
 
   const { env } = await getCloudflareContext({ async: true });
 
-  // 1. Live D1 database size via SQLite PRAGMA page_count * page_size
-  let d1Bytes = 0;
-  try {
-    const pageCountRes = await env.DB.prepare("PRAGMA page_count").first<{
-      page_count: number;
-    }>();
-    const pageSizeRes = await env.DB.prepare("PRAGMA page_size").first<{
-      page_size: number;
-    }>();
-    const pages = Number(pageCountRes?.page_count ?? 0);
-    const pageSize = Number(pageSizeRes?.page_size ?? 4096);
-    d1Bytes = pages * pageSize;
-  } catch {
-    d1Bytes = 0;
-  }
-
-  // Row counts across key tables
+  // Run D1 PRAGMA, table row counts, and R2 bucket listing in parallel
   const [
+    d1PragmaBytes,
     leadsCount,
     jobsCount,
     paymentsCount,
@@ -90,7 +75,21 @@ export async function getStorageUsage(
     cleanersCount,
     notifCount,
     auditCount,
+    r2Usage,
   ] = await Promise.all([
+    (async () => {
+      try {
+        const [pageCountRes, pageSizeRes] = await Promise.all([
+          env.DB.prepare("PRAGMA page_count").first<{ page_count: number }>(),
+          env.DB.prepare("PRAGMA page_size").first<{ page_size: number }>(),
+        ]);
+        const pages = Number(pageCountRes?.page_count ?? 0);
+        const pageSize = Number(pageSizeRes?.page_size ?? 4096);
+        return pages * pageSize;
+      } catch {
+        return 0;
+      }
+    })(),
     db.select({ c: sql<number>`count(*)` }).from(leads),
     db.select({ c: sql<number>`count(*)` }).from(jobs),
     db.select({ c: sql<number>`count(*)` }).from(payments),
@@ -99,7 +98,32 @@ export async function getStorageUsage(
     db.select({ c: sql<number>`count(*)` }).from(cleaners),
     db.select({ c: sql<number>`count(*)` }).from(notifications),
     db.select({ c: sql<number>`count(*)` }).from(auditLogs),
+    (async () => {
+      let totalBytes = 0;
+      let objectCount = 0;
+      try {
+        let cursor: string | undefined;
+        let safetyPages = 0;
+        do {
+          const listed = await env.PHOTOS.list({ limit: 1000, cursor });
+          for (const obj of listed.objects) {
+            totalBytes += obj.size;
+            objectCount++;
+          }
+          cursor = listed.truncated ? listed.cursor : undefined;
+          safetyPages++;
+        } while (cursor && safetyPages < 20);
+      } catch {
+        totalBytes = 0;
+        objectCount = 0;
+      }
+      return { totalBytes, objectCount };
+    })(),
   ]);
+
+  let d1Bytes = d1PragmaBytes;
+  const r2Bytes = r2Usage.totalBytes;
+  const objectCount = r2Usage.objectCount;
 
   const tableCounts = {
     leads: Number(leadsCount[0]?.c ?? 0),
@@ -119,26 +143,6 @@ export async function getStorageUsage(
   }
   const beforePhotos = photosRows.filter((p) => p.phase === "BEFORE").length;
   const afterPhotos = photosRows.filter((p) => p.phase === "AFTER").length;
-
-  // 2. Live R2 bucket usage by listing stored objects
-  let r2Bytes = 0;
-  let objectCount = 0;
-  try {
-    let cursor: string | undefined;
-    let safetyPages = 0;
-    do {
-      const listed = await env.PHOTOS.list({ limit: 1000, cursor });
-      for (const obj of listed.objects) {
-        r2Bytes += obj.size;
-        objectCount++;
-      }
-      cursor = listed.truncated ? listed.cursor : undefined;
-      safetyPages++;
-    } while (cursor && safetyPages < 20);
-  } catch {
-    r2Bytes = 0;
-    objectCount = 0;
-  }
 
   const report: StorageUsageReport = {
     d1: {
