@@ -51,7 +51,7 @@ export function ConfirmModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#07222b]/60 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#07222b]/60 backdrop-blur-xs crm-backdrop-in"
       role="dialog"
       aria-modal="true"
       aria-labelledby="confirm-modal-title"
@@ -60,7 +60,7 @@ export function ConfirmModal({
       }}
     >
       <div
-        className="w-full max-w-md bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden"
+        className="w-full max-w-md bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden crm-modal-in"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="h-1 bg-gradient-to-r from-[#f5b841] via-[#e89c1e] to-[#0a6c7a]" />

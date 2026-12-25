@@ -14,6 +14,7 @@ import {
 import { requirePagePermission } from "@/lib/auth";
 import { hasPermission } from "@/lib/rbac";
 import { AppShell } from "@/components/AppShell";
+import { ConfirmDeleteFormButton } from "@/components/ConfirmDeleteFormButton";
 import { PillPagination } from "@/components/PillPagination";
 import { StripeInvoicesPanel } from "@/components/StripeInvoicesPanel";
 import { SydneyClockPill } from "@/components/SydneyClockPill";
@@ -31,7 +32,7 @@ import {
   PAYMENT_STATUS_COLORS,
 } from "@/lib/format";
 import { getDateTimeFormatter } from "@/lib/timezone";
-import { AlertTriangle, CheckCircle2, Lock, ShieldCheck, Trash2, Wallet, X } from "lucide-react";
+import { AlertTriangle, CheckCircle2, FileSignature, Lock, ShieldCheck, Trash2, Wallet, X } from "lucide-react";
 
 export default async function FinancePage({
   searchParams,
@@ -45,6 +46,7 @@ export default async function FinancePage({
   const canAdjust = hasPermission(user, "finance:adjust");
   const canManagePayments = hasPermission(user, "records:delete");
   const canViewAudit = hasPermission(user, "audit:read");
+  const canManageContracts = hasPermission(user, "contracts:manage");
   const isDeveloper = user.groups.includes("DEVELOPER");
   const activeTab = sp.tab === "audit" && canViewAudit ? "audit" : "finance";
 
@@ -114,7 +116,7 @@ export default async function FinancePage({
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h1 className="text-2xl font-bold text-slate-900">
-              Finance, Cash Reconciliation &amp; Audit Trail
+              Billing &amp; Legal
             </h1>
             <p className="text-sm text-slate-500">
               All payment entries are locked from silent edits. Cash collected
@@ -130,9 +132,9 @@ export default async function FinancePage({
           </div>
         </div>
 
-        {/* Job-Board-style Pill Tab Switcher */}
+        {/* Billing & Legal Pill Tab Switcher (RBAC-gated) */}
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="inline-flex items-center gap-1 bg-white border border-slate-200 rounded-full p-1 shadow-xs">
+          <div className="inline-flex flex-wrap items-center gap-1 bg-white border border-slate-200 rounded-full p-1 shadow-xs">
             <Link
               href="/finance"
               className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs sm:text-sm font-semibold transition ${
@@ -144,6 +146,15 @@ export default async function FinancePage({
               <Wallet className="w-4 h-4" />
               Finance &amp; Reconciliation
             </Link>
+            {canManageContracts && (
+              <Link
+                href="/contracts"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition"
+              >
+                <FileSignature className="w-4 h-4" />
+                Contracts
+              </Link>
+            )}
             {canViewAudit && (
               <Link
                 href="/finance?tab=audit"
@@ -817,15 +828,16 @@ export default async function FinancePage({
               </h2>
             </div>
             {isDeveloper && recentAudits.length > 0 && (
-              <form action={clearAllAuditLogsAction}>
-                <button
-                  type="submit"
-                  className="inline-flex items-center gap-1 px-2.5 py-1 bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 border border-rose-400/40 text-xs font-semibold rounded-lg cursor-pointer"
-                >
-                  <Trash2 className="w-3 h-3" />
-                  Clear All Audit Logs
-                </button>
-              </form>
+              <ConfirmDeleteFormButton
+                action={clearAllAuditLogsAction}
+                title="Clear All Audit Trail Logs?"
+                description={`This will permanently erase all ${recentAudits.length} audit log records from the database. This action cannot be undone.`}
+                confirmLabel="Yes, Clear All Logs"
+                className="inline-flex items-center gap-1 px-2.5 py-1 bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 border border-rose-400/40 text-xs font-semibold rounded-lg cursor-pointer"
+              >
+                <Trash2 className="w-3 h-3" />
+                Clear All Audit Logs
+              </ConfirmDeleteFormButton>
             )}
           </div>
 
@@ -834,24 +846,25 @@ export default async function FinancePage({
             {recentAudits.map((a) => (
               <div key={a.id} className="p-4 space-y-1.5 text-xs font-mono">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-bold text-[#f5b841]">
+                  <span className="font-bold text-[#f5b841] truncate">
                     {a.action}
                   </span>
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-1.5 shrink-0">
                     <span className="text-[11px] text-[#9ed6e0]/70">
                       {a.id}
                     </span>
                     {isDeveloper && (
-                      <form action={deleteAuditLogAction}>
-                        <input type="hidden" name="auditId" value={a.id} />
-                        <button
-                          type="submit"
-                          title="Delete audit log"
-                          className="p-1 text-slate-400 hover:text-rose-400 cursor-pointer"
-                        >
-                          <X className="w-3.5 h-3.5" />
-                        </button>
-                      </form>
+                      <ConfirmDeleteFormButton
+                        action={deleteAuditLogAction}
+                        hiddenFields={{ auditId: a.id }}
+                        title={`Delete Audit Log ${a.id}?`}
+                        description={`Remove audit entry ${a.id} (${a.action} on ${a.entityType}:${a.entityId})?`}
+                        confirmLabel="Delete Log"
+                        buttonTitle="Delete audit log"
+                        className="p-1 text-slate-400 hover:text-rose-400 cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </ConfirmDeleteFormButton>
                     )}
                   </div>
                 </div>
@@ -871,57 +884,81 @@ export default async function FinancePage({
             ))}
           </div>
 
-          {/* Desktop Terminal Audit Table (md and up) */}
-          <div className="hidden md:block overflow-x-auto">
-          <table className="w-full text-xs text-left font-mono">
-            <thead className="bg-[#051920]/80 border-b border-[#123d4a] uppercase text-[#9ed6e0]/70 text-[11px]">
-              <tr>
-                <th className="px-4 py-2.5">Audit ID</th>
-                <th className="px-4 py-2.5">Timestamp</th>
-                <th className="px-4 py-2.5">User</th>
-                <th className="px-4 py-2.5">Action</th>
-                <th className="px-4 py-2.5">Record</th>
-                <th className="px-4 py-2.5">Payload</th>
-                {isDeveloper && <th className="px-4 py-2.5"></th>}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#123d4a]/70">
-              {recentAudits.map((a) => (
-                <tr key={a.id} className="hover:bg-[#0e3642]/50 transition-colors">
-                  <td className="px-4 py-2.5 text-[#9ed6e0]/75">{a.id}</td>
-                  <td className="px-4 py-2.5 text-slate-400 whitespace-nowrap">
-                    {formatDateTime(a.createdAt)}
-                  </td>
-                  <td className="px-4 py-2.5 font-sans font-semibold text-white">
-                    {userMap.get(a.actorId) || a.actorId}
-                  </td>
-                  <td className="px-4 py-2.5 font-bold text-[#f5b841]">
-                    {a.action}
-                  </td>
-                  <td className="px-4 py-2.5 text-emerald-300">
-                    {a.entityType}:{a.entityId}
-                  </td>
-                  <td className="px-4 py-2.5 text-slate-300 max-w-md truncate">
-                    {a.details}
-                  </td>
-                  {isDeveloper && (
-                    <td className="px-4 py-2.5 text-right">
-                      <form action={deleteAuditLogAction}>
-                        <input type="hidden" name="auditId" value={a.id} />
-                        <button
-                          type="submit"
-                          title="Delete audit log"
+          {/* Desktop Terminal Audit Table (table-fixed prevents horizontal overflow/clipping) */}
+          <div className="hidden md:block w-full overflow-x-auto">
+            <table className="w-full table-fixed text-xs text-left font-mono">
+              <thead className="bg-[#051920]/80 border-b border-[#123d4a] uppercase text-[#9ed6e0]/70 text-[11px]">
+                <tr>
+                  <th className="px-3 py-2.5 w-[13%]">Audit ID</th>
+                  <th className="px-3 py-2.5 w-[15%]">Timestamp</th>
+                  <th className="px-3 py-2.5 w-[11%]">User</th>
+                  <th className="px-3 py-2.5 w-[18%]">Action</th>
+                  <th className="px-3 py-2.5 w-[16%]">Record</th>
+                  <th className="px-3 py-2.5">Payload</th>
+                  {isDeveloper && <th className="px-2 py-2.5 w-10"></th>}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#123d4a]/70">
+                {recentAudits.map((a) => (
+                  <tr
+                    key={a.id}
+                    className="hover:bg-[#0e3642]/50 transition-colors"
+                  >
+                    <td
+                      className="px-3 py-2.5 text-[#9ed6e0]/75 truncate"
+                      title={a.id}
+                    >
+                      {a.id}
+                    </td>
+                    <td
+                      className="px-3 py-2.5 text-slate-400 truncate"
+                      title={formatDateTime(a.createdAt)}
+                    >
+                      {formatDateTime(a.createdAt)}
+                    </td>
+                    <td
+                      className="px-3 py-2.5 font-sans font-semibold text-white truncate"
+                      title={userMap.get(a.actorId) || a.actorId}
+                    >
+                      {userMap.get(a.actorId) || a.actorId}
+                    </td>
+                    <td
+                      className="px-3 py-2.5 font-bold text-[#f5b841] truncate"
+                      title={a.action}
+                    >
+                      {a.action}
+                    </td>
+                    <td
+                      className="px-3 py-2.5 text-emerald-300 truncate"
+                      title={`${a.entityType}:${a.entityId}`}
+                    >
+                      {a.entityType}:{a.entityId}
+                    </td>
+                    <td
+                      className="px-3 py-2.5 text-slate-300 truncate"
+                      title={a.details || ""}
+                    >
+                      {a.details}
+                    </td>
+                    {isDeveloper && (
+                      <td className="px-2 py-2.5 text-right">
+                        <ConfirmDeleteFormButton
+                          action={deleteAuditLogAction}
+                          hiddenFields={{ auditId: a.id }}
+                          title={`Delete Audit Log ${a.id}?`}
+                          description={`Remove audit entry ${a.id} (${a.action} on ${a.entityType}:${a.entityId})?`}
+                          confirmLabel="Delete Log"
+                          buttonTitle="Delete audit log"
                           className="p-1 text-slate-400 hover:text-rose-400 cursor-pointer"
                         >
                           <X className="w-3.5 h-3.5" />
-                        </button>
-                      </form>
-                    </td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                        </ConfirmDeleteFormButton>
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </div>
         )}

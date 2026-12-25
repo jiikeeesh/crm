@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   ALL_PERMISSIONS,
+  PERMISSION_SECTIONS,
   ROLE_PERMANENT_DASHBOARD,
   type GroupId,
 } from "@/lib/rbac";
@@ -248,44 +249,59 @@ export function DeveloperRolesManager({
           </div>
         )}
 
-        <div>
-          <div className="text-xs font-bold text-slate-700 mb-3">
+        <div className="space-y-4">
+          <div className="text-xs font-bold text-slate-700">
             Tick permissions to assign ({draftPerms.length} of{" "}
             {ALL_PERMISSIONS.length} selected):
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-            {ALL_PERMISSIONS.map((perm) => {
-              const checked = draftPerms.includes(perm);
-              const locked =
-                editingRole.id === "DEVELOPER" && perm === "admin:manage";
-              return (
-                <button
-                  key={perm}
-                  type="button"
-                  disabled={locked}
-                  onClick={() => toggleDraftPerm(perm)}
-                  className={`flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl border text-left transition cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
-                    checked
-                      ? "bg-[#e9f6f8] border-[#0a6c7a] text-[#07222b]"
-                      : "bg-white border-slate-200 text-slate-600 hover:border-slate-300"
-                  }`}
-                >
-                  <span className="font-mono text-xs font-semibold truncate">
-                    {perm}
-                  </span>
-                  <span
-                    className={`w-4 h-4 rounded flex items-center justify-center shrink-0 border ${
-                      checked
-                        ? "bg-[#0a6c7a] border-[#0a6c7a] text-white"
-                        : "bg-white border-slate-300"
-                    }`}
-                  >
-                    {checked && <Check className="w-3 h-3" />}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+          {PERMISSION_SECTIONS.map((section) => (
+            <div
+              key={section.title}
+              className="rounded-xl border border-slate-200 bg-slate-50/50 p-3.5 space-y-2.5"
+            >
+              <div className="text-[11px] font-extrabold uppercase tracking-wide text-[#0a6c7a]">
+                {section.title}
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                {section.items.map(({ key: perm, label }) => {
+                  const checked = draftPerms.includes(perm);
+                  const locked =
+                    editingRole.id === "DEVELOPER" && perm === "admin:manage";
+                  return (
+                    <button
+                      key={perm}
+                      type="button"
+                      disabled={locked}
+                      onClick={() => toggleDraftPerm(perm)}
+                      className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-left transition cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
+                        checked
+                          ? "bg-[#e9f6f8] border-[#0a6c7a] text-[#07222b]"
+                          : "bg-white border-slate-200 text-slate-600 hover:border-slate-300"
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold truncate">
+                          {label}
+                        </div>
+                        <div className="font-mono text-[10px] opacity-70 truncate">
+                          {perm}
+                        </div>
+                      </div>
+                      <span
+                        className={`w-4 h-4 rounded flex items-center justify-center shrink-0 border ${
+                          checked
+                            ? "bg-[#0a6c7a] border-[#0a6c7a] text-white"
+                            : "bg-white border-slate-300"
+                        }`}
+                      >
+                        {checked && <Check className="w-3 h-3" />}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
         </div>
 
         <div className="pt-4 border-t border-slate-200 flex items-center justify-between gap-3">

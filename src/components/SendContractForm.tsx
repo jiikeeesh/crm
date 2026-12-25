@@ -11,7 +11,8 @@ export function SendContractForm({
   allowedTemplates?: ContractTemplateId[];
 }) {
   const sendableTemplates = allowedTemplates.filter(
-    (t) => t !== "ROLE_AGREEMENT" && t !== "STANDARD"
+    (t) =>
+      t !== "ROLE_AGREEMENT" && t !== "STANDARD" && t !== "REMOTE_NEPAL"
   );
   const [state, action, pending] = useActionState(sendContractAction, undefined);
   const [copied, setCopied] = useState(false);

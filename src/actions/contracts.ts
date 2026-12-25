@@ -758,6 +758,15 @@ export async function sendRoleAgreementAction(
   formData: FormData
 ): Promise<SendRoleAgreementState> {
   const actor = await requirePermission("contracts:remote_nepal");
+  if (
+    !actor.groups.includes("OWNER") &&
+    !actor.groups.includes("DEVELOPER")
+  ) {
+    return {
+      error:
+        "Only Admin (Owner) and Developer can send the Remote Staff & Role Agreement.",
+    };
+  }
   const db = await getDb();
 
   const targetUserId = String(formData.get("userId") || "").trim();
@@ -825,6 +834,10 @@ export async function sendRoleAgreementAction(
     }
   }
 
+  const assignedRole =
+    String(formData.get("assignedRole") || "").trim() || defaults.assignedRole;
+  const reportingTo =
+    String(formData.get("reportingTo") || "").trim() || defaults.reportingTo;
   const employmentTypeHours =
     String(formData.get("employmentTypeHours") || "").trim() ||
     "Full-Time Remote (40 hrs/week)";
@@ -847,9 +860,9 @@ export async function sendRoleAgreementAction(
   const roleSchedule: RoleScheduleDetails = {
     sourceContractId: source?.id,
     importedUserId: importedUser.id,
-    assignedRole: defaults.assignedRole,
+    assignedRole,
     workMode: "Remote — Operating from Nepal",
-    reportingTo: defaults.reportingTo,
+    reportingTo,
     probationPeriod: "3 Months from Start Date (see Section 3 below)",
     employmentTypeHours,
     selectedShift,
@@ -886,7 +899,7 @@ export async function sendRoleAgreementAction(
     templateType: "REMOTE_NEPAL",
     recipientName: prefilledForm.fullLegalName,
     recipientEmail: importedUser.email,
-    roleTitle: defaults.assignedRole,
+    roleTitle: assignedRole,
     payType: source?.payType || "FIXED",
     payRate: source?.payRate || 0,
     startDate,
@@ -905,7 +918,7 @@ export async function sendRoleAgreementAction(
     name: prefilledForm.fullLegalName,
     contractId,
     contractUrl,
-    roleTitle: `Remote Staff & Role Agreement (${defaults.assignedRole})`,
+    roleTitle: `Remote Staff & Role Agreement (${assignedRole})`,
     startDate,
     senderName: actor.name,
   });
@@ -938,8 +951,8 @@ export async function sendRoleAgreementAction(
       sourceContractId: source?.id || null,
       importedUserId: importedUser.id,
       recipientEmail: importedUser.email,
-      assignedRole: defaults.assignedRole,
-      reportingTo: defaults.reportingTo,
+      assignedRole,
+      reportingTo,
       selectedShift,
       employmentTypeHours,
     },
@@ -953,7 +966,7 @@ export async function sendRoleAgreementAction(
     sent: {
       id: contractId,
       recipientEmail: importedUser.email,
-      assignedRole: defaults.assignedRole,
+      assignedRole,
       contractUrl,
       emailStatus: notifRow?.status || "QUEUED",
     },

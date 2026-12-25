@@ -5,6 +5,7 @@ import type { GscAnalyticsResponse } from "@/lib/google-search-console";
 import type { SeoPageAuditResult } from "@/app/api/seo/audit/route";
 import type { GeminiSeoAnalysisResponse } from "@/app/api/seo/gemini/route";
 import type { SavedSeoRecord } from "@/app/api/seo/records/route";
+import { ConfirmModal } from "@/components/ConfirmModal";
 import {
   AlertCircle,
   BarChart3,
@@ -91,7 +92,6 @@ export function SeoIntelligenceHub({
 
   // Live Site Page Auditor + SERP Snippet Preview Simulator state
   const [auditUrl, setAuditUrl] = useState(DEFAULT_AUDIT_URLS[0]);
-  const [auditIdx, setAuditIdx] = useState(0);
   const [auditing, setAuditing] = useState(false);
   const [auditErr, setAuditErr] = useState<string | null>(null);
   const [auditResult, setAuditResult] = useState<SeoPageAuditResult | null>(
@@ -117,6 +117,11 @@ export function SeoIntelligenceHub({
   const [loadingRecords, setLoadingRecords] = useState(false);
   const [expandedRecordId, setExpandedRecordId] = useState<string | null>(null);
   const [deletingRecordId, setDeletingRecordId] = useState<string | null>(null);
+  const [confirmDeleteSeo, setConfirmDeleteSeo] = useState<{
+    mode: "single" | "all";
+    id?: string;
+    label?: string;
+  } | null>(null);
   const [serpTitle, setSerpTitle] = useState(
     "End of Lease & Carpet Cleaning Sydney | Squeaky Kleaners"
   );
@@ -244,7 +249,6 @@ export function SeoIntelligenceHub({
         setSitemapSource(json.sitemapUrl || null);
         if (json.urls.length > 0) {
           setAuditUrl(json.urls[0]);
-          setAuditIdx(0);
         }
       }
     } catch {
@@ -477,10 +481,18 @@ export function SeoIntelligenceHub({
     [data, days, saveSeoRecord]
   );
 
+  const handleCyclePrevSite = () => {
+    if (auditCandidateUrls.length === 0) return;
+    const currentPos = Math.max(0, auditCandidateUrls.indexOf(auditUrl));
+    const prevIdx =
+      (currentPos - 1 + auditCandidateUrls.length) % auditCandidateUrls.length;
+    void runLiveAudit(auditCandidateUrls[prevIdx], false);
+  };
+
   const handleCycleNextSite = () => {
     if (auditCandidateUrls.length === 0) return;
-    const nextIdx = (auditIdx + 1) % auditCandidateUrls.length;
-    setAuditIdx(nextIdx);
+    const currentPos = Math.max(0, auditCandidateUrls.indexOf(auditUrl));
+    const nextIdx = (currentPos + 1) % auditCandidateUrls.length;
     void runLiveAudit(auditCandidateUrls[nextIdx], false);
   };
 
@@ -1356,17 +1368,38 @@ export function SeoIntelligenceHub({
                 />
                 {sitemapLoading ? "Importing..." : "Import Sitemap"}
               </button>
-              <button
-                type="button"
-                onClick={handleCycleNextSite}
-                disabled={auditing}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0a6c7a] hover:bg-[#085864] disabled:opacity-50 text-white text-xs font-bold cursor-pointer shadow-xs"
+              <a
+                href={auditUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 text-xs font-bold"
               >
-                <RefreshCw
-                  className={`w-3.5 h-3.5 ${auditing ? "animate-spin" : ""}`}
-                />
-                {auditing ? "Scanning..." : "Next Page"}
-              </button>
+                Open Page
+                <ExternalLink className="w-3.5 h-3.5 text-[#0a6c7a]" />
+              </a>
+              <div className="inline-flex items-center rounded-xl border border-[#0a6c7a]/30 bg-white overflow-hidden">
+                <button
+                  type="button"
+                  onClick={handleCyclePrevSite}
+                  disabled={auditing}
+                  title="Previous page in sitemap"
+                  className="px-2.5 py-1.5 text-xs font-bold text-[#0a6c7a] hover:bg-[#e9f6f8] disabled:opacity-50 cursor-pointer"
+                >
+                  &larr;
+                </button>
+                <span className="px-2 py-1.5 text-[11px] font-mono font-bold text-slate-600 border-x border-slate-200 select-none">
+                  {Math.max(1, auditCandidateUrls.indexOf(auditUrl) + 1)}/
+                  {auditCandidateUrls.length}
+                </span>
+                <button
+                  type="button"
+                  onClick={handleCycleNextSite}
+                  disabled={auditing}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 bg-[#0a6c7a] hover:bg-[#085864] disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
+                >
+                  {auditing ? "Scanning..." : "Next Page →"}
+                </button>
+              </div>
             </div>
           </div>
 
@@ -1385,8 +1418,6 @@ export function SeoIntelligenceHub({
               }
               onChange={(e) => {
                 if (e.target.value !== "__custom") {
-                  const idx = auditCandidateUrls.indexOf(e.target.value);
-                  if (idx >= 0) setAuditIdx(idx);
                   void runLiveAudit(e.target.value);
                 }
               }}
@@ -1445,9 +1476,14 @@ export function SeoIntelligenceHub({
                 })()}
               </span>
             </div>
-            <div className="text-[17px] font-medium text-[#1a0dab] leading-snug line-clamp-1">
+            <a
+              href={auditUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[17px] font-medium text-[#1a0dab] hover:underline leading-snug line-clamp-1 block"
+            >
               {serpTitle || "Enter a page title..."}
-            </div>
+            </a>
             <div className="text-xs text-slate-600 leading-relaxed line-clamp-2">
               {serpDesc || "Enter a meta description..."}
             </div>
@@ -1750,7 +1786,7 @@ export function SeoIntelligenceHub({
               <button
                 type="button"
                 disabled={deletingRecordId === "__ALL__"}
-                onClick={() => void clearAllSeoRecords()}
+                onClick={() => setConfirmDeleteSeo({ mode: "all" })}
                 className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold cursor-pointer disabled:opacity-50"
               >
                 <Trash2 className="w-3.5 h-3.5" />
@@ -1832,7 +1868,13 @@ export function SeoIntelligenceHub({
                       <button
                         type="button"
                         disabled={deletingRecordId === rec.id}
-                        onClick={() => void deleteSeoRecord(rec.id)}
+                        onClick={() =>
+                          setConfirmDeleteSeo({
+                            mode: "single",
+                            id: rec.id,
+                            label: rec.targetUrl.replace(/^https?:\/\//i, ""),
+                          })
+                        }
                         className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold cursor-pointer disabled:opacity-50"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -1924,6 +1966,38 @@ export function SeoIntelligenceHub({
           )}
         </div>
       </div>
+
+      <ConfirmModal
+        open={Boolean(confirmDeleteSeo)}
+        title={
+          confirmDeleteSeo?.mode === "all"
+            ? "Delete All Saved SEO Records?"
+            : "Delete Saved SEO Record?"
+        }
+        description={
+          confirmDeleteSeo?.mode === "all"
+            ? `This will permanently delete all ${savedRecords.length} saved SEO audit & Gemini history records.`
+            : `This will permanently delete the saved SEO record for "${confirmDeleteSeo?.label || ""}".`
+        }
+        confirmLabel={
+          confirmDeleteSeo?.mode === "all" ? "Delete All Records" : "Yes, Delete"
+        }
+        variant="danger"
+        loading={Boolean(deletingRecordId)}
+        onCancel={() => {
+          if (!deletingRecordId) setConfirmDeleteSeo(null);
+        }}
+        onConfirm={() => {
+          const target = confirmDeleteSeo;
+          setConfirmDeleteSeo(null);
+          if (!target) return;
+          if (target.mode === "all") {
+            void clearAllSeoRecords();
+          } else if (target.id) {
+            void deleteSeoRecord(target.id);
+          }
+        }}
+      />
     </div>
   );
 }

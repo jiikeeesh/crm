@@ -8,6 +8,7 @@ import {
 import { sendRoleAgreementAction } from "@/actions/contracts";
 import { directDeleteRecordAction } from "@/actions/deletions";
 import { ResetPasswordButton } from "@/components/ResetPasswordButton";
+import { ConfirmDeleteFormButton } from "@/components/ConfirmDeleteFormButton";
 import { getDefaultRoleScheduleForGroups } from "@/lib/contract-template";
 import { ChevronRight, FileText, Send, Shield, Trash2, UserCog, X } from "lucide-react";
 
@@ -441,6 +442,30 @@ export function StaffDirectoryTable({
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                         <div>
                           <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                            Role / Agreement Name *
+                          </label>
+                          <input
+                            name="assignedRole"
+                            required
+                            defaultValue={selectedRoleDefaults.assignedRole}
+                            placeholder="e.g. Sales Representative, SEO Designer"
+                            className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white font-semibold"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                            Reporting To
+                          </label>
+                          <input
+                            name="reportingTo"
+                            defaultValue={selectedRoleDefaults.reportingTo}
+                            className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                          />
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-600 mb-1">
                             Employment Type &amp; Hours
                           </label>
                           <input
@@ -501,7 +526,7 @@ export function StaffDirectoryTable({
                           <Send className="w-3.5 h-3.5" />
                           {sendingRole
                             ? "Sending..."
-                            : "Email Role Agreement"}
+                            : "Email Remote Staff & Role Agreement"}
                         </button>
                       </div>
                     </form>
@@ -517,17 +542,20 @@ export function StaffDirectoryTable({
                 />
 
                 {selectedUser.id !== currentUserId && (
-                  <form action={directDeleteRecordAction}>
-                    <input type="hidden" name="entityType" value="USER" />
-                    <input type="hidden" name="entityId" value={selectedUser.id} />
-                    <button
-                      type="submit"
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      Delete User
-                    </button>
-                  </form>
+                  <ConfirmDeleteFormButton
+                    action={directDeleteRecordAction}
+                    hiddenFields={{
+                      entityType: "USER",
+                      entityId: selectedUser.id,
+                    }}
+                    title={`Delete Staff User "${selectedUser.name}"?`}
+                    description={`This will permanently remove ${selectedUser.name} (${selectedUser.email}) from the CRM staff directory.`}
+                    confirmLabel="Yes, Delete User"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    Delete User
+                  </ConfirmDeleteFormButton>
                 )}
               </div>
             </div>

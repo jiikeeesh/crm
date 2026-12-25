@@ -59,6 +59,7 @@ export default async function LeadsPage({
     service?: string;
     source?: string;
     page?: string;
+    handoffPage?: string;
     error?: string;
   }>;
 }) {
@@ -86,7 +87,7 @@ export default async function LeadsPage({
       .select()
       .from(leadActivities)
       .orderBy(desc(leadActivities.createdAt))
-      .limit(20),
+      .limit(120),
     db
       .select()
       .from(serviceTypes)
@@ -128,11 +129,23 @@ export default async function LeadsPage({
       );
 
   const visibleLeadIds = new Set(allLeads.map((l) => l.id));
-  const recentActivities = (
-    canViewAllLeads
-      ? rawRecentActivities
-      : rawRecentActivities.filter((a) => visibleLeadIds.has(a.leadId))
-  ).slice(0, 8);
+  const recentActivities = canViewAllLeads
+    ? rawRecentActivities
+    : rawRecentActivities.filter((a) => visibleLeadIds.has(a.leadId));
+
+  const HANDOFF_PAGE_SIZE = 6;
+  const totalHandoffPages = Math.max(
+    1,
+    Math.ceil(recentActivities.length / HANDOFF_PAGE_SIZE)
+  );
+  const currentHandoffPage = Math.min(
+    totalHandoffPages,
+    Math.max(1, Number.parseInt(sp.handoffPage || "1", 10) || 1)
+  );
+  const paginatedActivities = recentActivities.slice(
+    (currentHandoffPage - 1) * HANDOFF_PAGE_SIZE,
+    currentHandoffPage * HANDOFF_PAGE_SIZE
+  );
 
   const salesEligibleUserIds = new Set(
     allUserGroups
@@ -221,18 +234,21 @@ export default async function LeadsPage({
     source?: string;
     status?: string;
     page?: number;
+    handoffPage?: number;
   }) => {
     const nextCat = overrides.category ?? categoryFilter;
     const nextSvc = overrides.service ?? serviceFilter;
     const nextSrc = overrides.source ?? sourceFilter;
     const nextSt = overrides.status ?? statusFilter;
-    const nextPage = overrides.page ?? 1;
+    const nextPage = overrides.page ?? currentLeadsPage;
+    const nextHandoffPage = overrides.handoffPage ?? currentHandoffPage;
     const qs = new URLSearchParams();
     if (nextCat !== "ALL") qs.set("category", nextCat);
     if (nextSvc !== "ALL") qs.set("service", nextSvc);
     if (nextSrc !== "ALL") qs.set("source", nextSrc);
     if (nextSt !== "ALL") qs.set("status", nextSt);
     if (nextPage > 1) qs.set("page", String(nextPage));
+    if (nextHandoffPage > 1) qs.set("handoffPage", String(nextHandoffPage));
     const q = qs.toString();
     return q ? `/leads?${q}` : "/leads";
   };
@@ -415,7 +431,7 @@ export default async function LeadsPage({
           })()}
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-            {recentActivities.slice(0, 6).map((act) => {
+            {paginatedActivities.map((act) => {
               const lead = leadMap.get(act.leadId);
               return (
                 <Link
@@ -451,6 +467,17 @@ export default async function LeadsPage({
               );
             })}
           </div>
+          {totalHandoffPages > 1 && (
+            <div className="-mx-5 -mb-5 mt-3 rounded-b-xl overflow-hidden">
+              <PillPagination
+                currentPage={currentHandoffPage}
+                totalPages={totalHandoffPages}
+                totalItems={recentActivities.length}
+                pageSize={HANDOFF_PAGE_SIZE}
+                makeHref={(p) => buildLeadsHref({ handoffPage: p })}
+              />
+            </div>
+          )}
         </div>
 
         {/* Squeaky Kleaners Service Lead Sections */}

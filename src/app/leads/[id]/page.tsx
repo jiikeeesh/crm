@@ -16,6 +16,7 @@ import {
 import { requirePagePermission } from "@/lib/auth";
 import { hasPermission } from "@/lib/rbac";
 import { AppShell } from "@/components/AppShell";
+import { ConfirmDeleteFormButton } from "@/components/ConfirmDeleteFormButton";
 import { StepProgressBar } from "@/components/StepProgressBar";
 import {
   addLeadActivityAction,
@@ -897,21 +898,25 @@ export default async function LeadDetailPage({
                     : "Request Lead Deletion"}
                 </h2>
                 {canDirectDelete ? (
-                  <form action={directDeleteRecordAction} className="space-y-2">
-                    <input type="hidden" name="entityType" value="LEAD" />
-                    <input type="hidden" name="entityId" value={lead.id} />
-                    <input type="hidden" name="redirectAfter" value="true" />
+                  <div className="space-y-2">
                     <p className="text-xs text-slate-500">
                       Permanently deletes {lead.id} and any linked job/activity
                       records (locked payment ledger rows are preserved).
                     </p>
-                    <button
-                      type="submit"
-                      className="w-full py-2 bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold rounded-lg cursor-pointer"
-                    >
-                      Permanently Delete Lead
-                    </button>
-                  </form>
+                    <ConfirmDeleteFormButton
+                      action={directDeleteRecordAction}
+                      hiddenFields={{
+                        entityType: "LEAD",
+                        entityId: lead.id,
+                        redirectAfter: "true",
+                      }}
+                      title={`Delete Lead ${lead.id}?`}
+                      description={`This will permanently delete lead ${lead.id} (${lead.customerName}) and its linked activities/job records. This action cannot be undone.`}
+                      confirmLabel="Yes, Delete Lead"
+                      buttonLabel="Permanently Delete Lead"
+                      className="w-full py-2 px-4 bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold rounded-lg cursor-pointer"
+                    />
+                  </div>
                 ) : (
                   <form action={requestDeletionAction} className="space-y-2.5">
                     <input type="hidden" name="entityType" value="LEAD" />

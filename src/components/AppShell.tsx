@@ -12,7 +12,6 @@ import {
   ClipboardCheck,
   Bell,
   Globe,
-  FileSignature,
   Search,
 } from "lucide-react";
 import { hasPermission, type AuthUser, type Permission } from "@/lib/rbac";
@@ -117,8 +116,8 @@ const NAV_ITEMS: NavItem[] = [
   },
   {
     href: "/finance",
-    label: "Finance",
-    shortLabel: "Finance",
+    label: "Billing & Legal",
+    shortLabel: "Billing",
     icon: Wallet,
     iconName: "Wallet",
     permission: "finance:view",
@@ -141,15 +140,6 @@ const NAV_ITEMS: NavItem[] = [
     iconName: "Search",
     permission: "seo:hub",
     hideIfHasAnalytics: true,
-  },
-  {
-    href: "/contracts",
-    label: "Contracts",
-    shortLabel: "Contracts",
-    icon: FileSignature,
-    iconName: "FileSignature",
-    permission: "contracts:manage",
-    mobileSecondary: true,
   },
   {
     href: "/notifications",
@@ -193,15 +183,29 @@ export async function AppShell({
   const hasAnalyticsView = hasPermission(user, "analytics:view");
   const hasJobsRead = hasPermission(user, "jobs:read");
   const hasLeadsRead = hasPermission(user, "leads:read");
+  const hasFinanceView = hasPermission(user, "finance:view");
+  const hasContractsManage = hasPermission(user, "contracts:manage");
   const jobBoardHref = hasLeadsRead ? "/leads" : "/jobs";
-  const effectiveActivePath =
+  const billingHref = hasFinanceView ? "/finance" : "/contracts";
+
+  let effectiveActivePath = activePath;
+  if (
     hasJobsRead &&
     (activePath === "/jobs" ||
       activePath === "/leads" ||
       activePath.startsWith("/jobs/") ||
       activePath.startsWith("/leads/"))
-      ? jobBoardHref
-      : activePath;
+  ) {
+    effectiveActivePath = jobBoardHref;
+  } else if (
+    (hasFinanceView || hasContractsManage) &&
+    (activePath === "/finance" ||
+      activePath === "/contracts" ||
+      activePath.startsWith("/finance/") ||
+      activePath.startsWith("/contracts/"))
+  ) {
+    effectiveActivePath = billingHref;
+  }
 
   const visibleNav = NAV_ITEMS.filter((item) => {
     if (item.cleanerOnly && !isCleanerOnlyNav) return false;
@@ -211,10 +215,15 @@ export async function AppShell({
     if (item.hideForManagement && isManagement) return false;
     if (item.hideIfHasAnalytics && hasAnalyticsView) return false;
     if (item.hideIfHasJobs && hasJobsRead) return false;
+    if (item.href === "/finance") {
+      return hasFinanceView || hasContractsManage;
+    }
     return !item.permission || hasPermission(user, item.permission);
-  }).map((item) =>
-    item.href === "/jobs" ? { ...item, href: jobBoardHref } : item
-  );
+  }).map((item) => {
+    if (item.href === "/jobs") return { ...item, href: jobBoardHref };
+    if (item.href === "/finance") return { ...item, href: billingHref };
+    return item;
+  });
 
   // Keep mobile bottom bar crisp (max 5 items like Instagram):
   // If user has > 5 nav items (e.g. Owner/Manager), move Cleaners & Alerts icons to the top bar.

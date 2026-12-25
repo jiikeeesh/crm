@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { desc } from "drizzle-orm";
 import { getDb } from "@/db";
 import { ensureSeeded } from "@/db/seed";
@@ -18,7 +19,7 @@ import {
   getContractTemplate,
   type ContractTemplateId,
 } from "@/lib/contract-template";
-import { FileSignature, Send } from "lucide-react";
+import { FileSignature, Send, ShieldCheck, Wallet } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
@@ -40,15 +41,17 @@ const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
 export default async function ContractsPage() {
   const user = await requirePagePermission("contracts:manage");
   const canDelete = hasPermission(user, "records:delete");
+  const canViewFinance = hasPermission(user, "finance:view");
+  const canViewAudit = hasPermission(user, "audit:read");
   const db = await getDb();
   await ensureSeeded(db);
   const formatDateTime = await getDateTimeFormatter();
 
+  // /contracts sends the main Cleaner Agreement only;
+  // Remote Staff & Role Agreement is sent exclusively by Admin/Developer under Admin -> Staff Directory.
   const allowedTemplates: ContractTemplateId[] = [];
   if (hasPermission(user, "contracts:comprehensive"))
     allowedTemplates.push("COMPREHENSIVE");
-  if (hasPermission(user, "contracts:remote_nepal"))
-    allowedTemplates.push("REMOTE_NEPAL");
 
   const [rawContracts, allUsers, allUserGroupRows, baseUrl] = await Promise.all([
     db.select().from(contracts).orderBy(desc(contracts.createdAt)),
@@ -125,13 +128,46 @@ export default async function ContractsPage() {
         <div>
           <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
             <FileSignature className="w-6 h-6 text-[#0a6c7a]" />
-            Contracts &amp; Staff Onboarding
+            Billing &amp; Legal — Contracts
           </h1>
           <p className="text-sm text-slate-500">
             Send digital agreements via email, collect e-signatures, download
             signed PDFs, and import signed team members into CRM Staff.
           </p>
         </div>
+
+        {/* Billing & Legal Pill Tab Switcher (only shows tabs permitted in Approvals & Roles) */}
+        {(canViewFinance || canViewAudit) && (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="inline-flex flex-wrap items-center gap-1 bg-white border border-slate-200 rounded-full p-1 shadow-xs">
+              {canViewFinance && (
+                <Link
+                  href="/finance"
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition"
+                >
+                  <Wallet className="w-4 h-4" />
+                  Finance &amp; Reconciliation
+                </Link>
+              )}
+              <Link
+                href="/contracts"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs sm:text-sm font-semibold bg-[#0a6c7a] text-white shadow-xs transition"
+              >
+                <FileSignature className="w-4 h-4" />
+                Contracts
+              </Link>
+              {canViewAudit && (
+                <Link
+                  href="/finance?tab=audit"
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition"
+                >
+                  <ShieldCheck className="w-4 h-4" />
+                  Immutable Audit Trail
+                </Link>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* KPI Cards */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">

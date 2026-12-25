@@ -175,3 +175,84 @@ export function getContractTemplatePermission(
   }
   return "contracts:comprehensive";
 }
+
+export const PERMISSION_SECTIONS: {
+  title: string;
+  items: { key: Permission; label: string }[];
+}[] = [
+  {
+    title: "Dashboards & Analytics",
+    items: [
+      { key: "dashboard:management", label: "Management Dashboard" },
+      { key: "dashboard:sales", label: "Sales Dashboard" },
+      { key: "dashboard:designer", label: "Designer Dashboard" },
+      { key: "analytics:view", label: "Analytics & Reports" },
+    ],
+  },
+  {
+    title: "Job Board (Leads, Jobs, Website & Staff Mail)",
+    items: [
+      { key: "leads:read", label: "View Leads & Pipeline" },
+      { key: "leads:write", label: "Create & Edit Leads" },
+      { key: "quotes:send", label: "Send Quote PDFs" },
+      { key: "deposit:submit", label: "Submit Advance Deposit" },
+      { key: "deposit:verify", label: "Verify Deposit & Book Job" },
+      { key: "deposit:exception", label: "Approve Deposit Exceptions" },
+      { key: "jobs:read", label: "View Cleaning Jobs" },
+      { key: "jobs:manage", label: "Manage Job Stages & Notes" },
+      { key: "jobs:request_dispatch", label: "Request Cleaner Dispatch" },
+      { key: "jobs:dispatch", label: "Send Cleaner Job Offers" },
+      { key: "websites_seo:manage", label: "Website Tasks" },
+      { key: "staff_mail:send", label: "Staff Mail Broadcasts" },
+    ],
+  },
+  {
+    title: "Billing & Legal (Finance, Contracts & Audit Trail)",
+    items: [
+      { key: "finance:view", label: "Finance & Reconciliation" },
+      { key: "finance:record", label: "Record Payments" },
+      { key: "finance:reconcile", label: "Verify Cash Handover" },
+      { key: "finance:adjust", label: "Record Payment Adjustments" },
+      { key: "invoices:manage", label: "Square Invoices" },
+      { key: "commissions:manage", label: "Manage Commissions" },
+      { key: "contracts:manage", label: "Access Contracts Tab" },
+      {
+        key: "contracts:comprehensive",
+        label: "Cleaner Agreement (Full Legal NSW)",
+      },
+      {
+        key: "contracts:remote_nepal",
+        label: "Remote Staff & Role Agreement (Admin/Dev)",
+      },
+      { key: "audit:read", label: "Immutable Audit Trail" },
+    ],
+  },
+  {
+    title: "SEO & Search Console",
+    items: [
+      { key: "seo:hub", label: "SEO Section, Auditor & Gemini AI" },
+      { key: "seo:search_console", label: "Google Search Console Data" },
+    ],
+  },
+  {
+    title: "Cleaners & R2 Photos",
+    items: [
+      { key: "cleaners:read", label: "View Cleaners Directory" },
+      { key: "cleaners:manage", label: "Manage Cleaners" },
+      { key: "cleaners:edit_rate", label: "Edit Cleaner Rate & Split" },
+      { key: "cleaner:portal", label: "Cleaner Job Portal" },
+      { key: "photos:manage", label: "Download & Delete R2 Photos" },
+    ],
+  },
+  {
+    title: "Sales Tools, Admin & Approvals",
+    items: [
+      { key: "ringotel:access", label: "Ringotel Softphone Access" },
+      { key: "admin:manage", label: "Admin Settings & Staff" },
+      { key: "users:reset_password", label: "Reset Staff Passwords" },
+      { key: "records:delete", label: "Direct Delete Records" },
+      { key: "delete:request_all", label: "Request Deletion (All)" },
+      { key: "delete:request_lead", label: "Request Deletion (Leads)" },
+    ],
+  },
+];

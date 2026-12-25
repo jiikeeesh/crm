@@ -17,6 +17,7 @@ import {
 import { requirePagePermission } from "@/lib/auth";
 import { hasPermission } from "@/lib/rbac";
 import { AppShell } from "@/components/AppShell";
+import { ConfirmDeleteFormButton } from "@/components/ConfirmDeleteFormButton";
 import { CleanerJobPhotos } from "@/components/CleanerJobPhotos";
 import { BeforeAfterSlider } from "@/components/BeforeAfterSlider";
 import { StepProgressBar } from "@/components/StepProgressBar";
@@ -695,17 +696,19 @@ export default async function JobDetailPage({
                     : "Request Owner to Delete Job"}
                 </div>
                 {canDirectDelete ? (
-                  <form action={directDeleteRecordAction}>
-                    <input type="hidden" name="entityType" value="JOB" />
-                    <input type="hidden" name="entityId" value={job.id} />
-                    <input type="hidden" name="redirectAfter" value="true" />
-                    <button
-                      type="submit"
-                      className="w-full py-2 bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold rounded-lg cursor-pointer"
-                    >
-                      Permanently Delete Job
-                    </button>
-                  </form>
+                  <ConfirmDeleteFormButton
+                    action={directDeleteRecordAction}
+                    hiddenFields={{
+                      entityType: "JOB",
+                      entityId: job.id,
+                      redirectAfter: "true",
+                    }}
+                    title={`Delete Job ${job.id}?`}
+                    description={`This will permanently delete job ${job.id} (${lead?.customerName || job.serviceType}). Locked payment ledger rows are preserved.`}
+                    confirmLabel="Yes, Delete Job"
+                    buttonLabel="Permanently Delete Job"
+                    className="w-full py-2 px-4 bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold rounded-lg cursor-pointer"
+                  />
                 ) : (
                   <form action={requestDeletionAction} className="space-y-2">
                     <input type="hidden" name="entityType" value="JOB" />

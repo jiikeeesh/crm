@@ -48,7 +48,6 @@ import {
   Image as ImageIcon,
   RefreshCw,
   Shield,
-  UserPlus,
   Sparkles,
   Award,
   Trash2,
@@ -319,14 +318,8 @@ export default async function AdminPage({
           })}
         </div>
         {activeTab === "staff" && (
-          <div className="space-y-5">
-            <details className="bg-white border border-slate-200 rounded-2xl shadow-xs" open>
-              <summary className="px-5 py-4 cursor-pointer flex items-center gap-2 text-sm font-bold text-slate-900 select-none">
-                <UserPlus className="w-4 h-4 text-[#0a6c7a]" />
-                Add New Staff Login (auto-generates code &amp; random first-login password)
-              </summary>
-              <CreateStaffForm isDeveloper={isDeveloper} />
-            </details>
+          <div className="space-y-4">
+            <CreateStaffForm isDeveloper={isDeveloper} />
 
             <StaffDirectoryTable
               users={allUsers.map((u) => ({
@@ -344,9 +337,11 @@ export default async function AdminPage({
               }))}
               roles={allGroups.map((g) => ({ id: g.id, name: g.name }))}
               currentUserId={user.id}
-              canSendRoleAgreement={user.permissions.includes(
-                "contracts:remote_nepal"
-              )}
+              canSendRoleAgreement={
+                (user.groups.includes("OWNER") ||
+                  user.groups.includes("DEVELOPER")) &&
+                user.permissions.includes("contracts:remote_nepal")
+              }
             />
           </div>
         )}
