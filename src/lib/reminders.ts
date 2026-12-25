@@ -7,6 +7,7 @@ import { syncWebsiteLeads } from "./website-leads-sync";
 
 const TWO_DAYS_MS = 48 * 3600_000;
 let lastAutoFollowUpCheckMs = 0;
+let lastWebsiteLeadSyncMs = 0;
 
 /**
  * Sends a professional follow-up email from info@squeakykleaners.com.au every 2 days
@@ -85,6 +86,22 @@ export async function maybeTriggerLeadFollowUps(db: Database): Promise<void> {
   lastAutoFollowUpCheckMs = now;
   try {
     await runLeadTwoDayFollowUps(db);
+  } catch {
+    // Non-fatal
+  }
+}
+
+/**
+ * Lightweight throttled check (at most once every 20 seconds per worker isolate)
+ * so new rows in `website_quote_leads` are imported automatically while any staff
+ * member is using ANY page of the CRM — without needing `/leads` open.
+ */
+export async function maybeSyncWebsiteLeads(db: Database): Promise<void> {
+  const now = Date.now();
+  if (now - lastWebsiteLeadSyncMs < 20_000) return;
+  lastWebsiteLeadSyncMs = now;
+  try {
+    await syncWebsiteLeads(db);
   } catch {
     // Non-fatal
   }

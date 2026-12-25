@@ -3,9 +3,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { GscAnalyticsResponse } from "@/lib/google-search-console";
 import type { SeoPageAuditResult } from "@/app/api/seo/audit/route";
+import type { GeminiSeoAnalysisResponse } from "@/app/api/seo/gemini/route";
 import {
   AlertCircle,
   BarChart3,
+  Bot,
   CheckCircle2,
   ExternalLink,
   Eye,
@@ -17,6 +19,7 @@ import {
   Percent,
   RefreshCw,
   Search,
+  Send,
   Sparkles,
   Target,
   TrendingUp,
@@ -83,6 +86,14 @@ export function SeoIntelligenceHub({
   const [auditing, setAuditing] = useState(false);
   const [auditErr, setAuditErr] = useState<string | null>(null);
   const [auditResult, setAuditResult] = useState<SeoPageAuditResult | null>(
+    null
+  );
+
+  // Gemini AI SEO Advisor state
+  const [aiQuestion, setAiQuestion] = useState("");
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiErr, setAiErr] = useState<string | null>(null);
+  const [aiResult, setAiResult] = useState<GeminiSeoAnalysisResponse | null>(
     null
   );
   const [serpTitle, setSerpTitle] = useState(
@@ -247,6 +258,54 @@ export function SeoIntelligenceHub({
     setAuditIdx(nextIdx);
     void runLiveAudit(auditCandidateUrls[nextIdx]);
   };
+
+  const runGeminiSeoAnalysis = useCallback(
+    async (customPrompt?: string) => {
+      setAiLoading(true);
+      setAiErr(null);
+      try {
+        const res = await fetch("/api/seo/gemini", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            question: (customPrompt ?? aiQuestion).trim(),
+            siteUrl: data?.siteUrl || auditUrl,
+            days,
+            totals: data?.connected ? data.totals : null,
+            topQueries: data?.connected ? data.topQueries : [],
+            topPages: data?.connected ? data.topPages : [],
+            pageAudit: auditResult
+              ? {
+                  url: auditResult.finalUrl,
+                  score: auditResult.score,
+                  title: auditResult.title,
+                  metaDescription: auditResult.metaDescription,
+                  h1Count: auditResult.h1Count,
+                  firstH1: auditResult.firstH1,
+                  wordCount: auditResult.wordCount,
+                  missingAltImages: auditResult.missingAltImages,
+                  totalImages: auditResult.totalImages,
+                  hasJsonLd: auditResult.hasJsonLd,
+                }
+              : null,
+          }),
+        });
+        const json = (await res.json()) as GeminiSeoAnalysisResponse & {
+          error?: string;
+        };
+        if (!res.ok || json.error) {
+          setAiErr(json.error || `Gemini analysis failed (HTTP ${res.status}).`);
+        } else {
+          setAiResult(json);
+        }
+      } catch {
+        setAiErr("Network error while contacting Gemini AI.");
+      } finally {
+        setAiLoading(false);
+      }
+    },
+    [aiQuestion, auditResult, auditUrl, data, days]
+  );
 
   // Live SEO Quick-Win Suggestions derived from Search Console queries & pages
   const seoInsights = useMemo(() => {
@@ -649,7 +708,202 @@ export function SeoIntelligenceHub({
         </div>
       </div>
 
-      {/* 2. Automated SEO Suggestions & Quick-Win Opportunities */}
+      {/* 2. Gemini AI SEO Advisor (Live GSC + Audited Page Intelligence) */}
+      <div className="bg-white border border-[#cde0e3] rounded-2xl shadow-xs overflow-hidden">
+        <div className="px-5 py-4 bg-gradient-to-r from-[#07222b] via-[#0a3c48] to-[#0a6c7a] text-white flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-bold flex items-center gap-2">
+              <Bot className="w-4 h-4 text-[#f5b841]" />
+              Gemini AI SEO Advisor
+              {aiResult?.model && (
+                <span className="px-2 py-0.5 rounded-full bg-white/15 border border-white/20 text-[10px] font-mono text-[#f5b841]">
+                  {aiResult.model}
+                </span>
+              )}
+            </h2>
+            <p className="text-xs text-[#cdeaf0]/85 mt-0.5">
+              Analyzes your live Google Search Console rankings &amp; audited
+              page to recommend exact SEO improvements for Greater Sydney.
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={aiLoading}
+            onClick={() =>
+              void runGeminiSeoAnalysis(
+                "Analyze our live Google Search Console metrics and audited page, and list the top highest-impact SEO improvements we should do right now."
+              )
+            }
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#f5b841] hover:bg-[#eab034] disabled:opacity-60 text-[#07222b] text-xs font-extrabold cursor-pointer shadow-xs shrink-0"
+          >
+            <Sparkles
+              className={`w-3.5 h-3.5 ${aiLoading ? "animate-spin" : ""}`}
+            />
+            {aiLoading ? "Analyzing with Gemini..." : "Analyze My SEO Now"}
+          </button>
+        </div>
+
+        <div className="p-5 space-y-4">
+          {/* Quick-Prompt Chips */}
+          <div className="flex flex-wrap gap-2">
+            {[
+              "Find quick wins to boost CTR & Page 1 rankings",
+              "Rewrite our Title & Meta Description for higher clicks",
+              "Suggest 6 Sydney suburb landing pages & blog topics",
+              "What technical & content SEO fixes matter most right now?",
+            ].map((preset) => (
+              <button
+                key={preset}
+                type="button"
+                disabled={aiLoading}
+                onClick={() => {
+                  setAiQuestion(preset);
+                  void runGeminiSeoAnalysis(preset);
+                }}
+                className="px-3 py-1.5 rounded-full bg-[#f3f8f8] hover:bg-[#e1f1f3] border border-[#cde0e3] text-[#07222b] text-[11px] font-semibold cursor-pointer transition disabled:opacity-50"
+              >
+                {preset}
+              </button>
+            ))}
+          </div>
+
+          {/* Custom Question Input */}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void runGeminiSeoAnalysis();
+            }}
+            className="flex flex-col sm:flex-row gap-2"
+          >
+            <input
+              type="text"
+              value={aiQuestion}
+              onChange={(e) => setAiQuestion(e.target.value)}
+              placeholder="Ask Gemini anything about your SEO (e.g. 'How do we rank #1 for Carpet Cleaning Bankstown?')..."
+              className="flex-1 px-3.5 py-2.5 text-xs border border-slate-300 rounded-xl bg-white"
+            />
+            <button
+              type="submit"
+              disabled={aiLoading}
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#0a6c7a] hover:bg-[#085864] disabled:opacity-60 text-white text-xs font-bold cursor-pointer shrink-0"
+            >
+              <Send className="w-3.5 h-3.5" />
+              {aiLoading ? "Thinking..." : "Ask Gemini"}
+            </button>
+          </form>
+
+          {aiErr && (
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+              {aiErr}
+            </div>
+          )}
+
+          {aiResult && (
+            <div className="space-y-4 pt-2 border-t border-slate-100">
+              {aiResult.summary && (
+                <div className="p-4 rounded-xl bg-[#f3f8f8] border border-[#cde0e3] text-xs text-slate-800 leading-relaxed">
+                  <div className="text-[11px] font-extrabold uppercase tracking-wide text-[#0a6c7a] mb-1">
+                    Gemini Executive Summary
+                  </div>
+                  {aiResult.summary}
+                </div>
+              )}
+
+              {aiResult.priorityActions.length > 0 && (
+                <div className="space-y-2">
+                  <div className="text-xs font-bold text-slate-900">
+                    Recommended SEO Improvements ({aiResult.priorityActions.length})
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {aiResult.priorityActions.map((act, idx) => (
+                      <div
+                        key={`${act.title}-${idx}`}
+                        className="p-3.5 rounded-xl border border-slate-200 bg-white space-y-1.5 shadow-xs"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-slate-900">
+                            {idx + 1}. {act.title}
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold border shrink-0 ${
+                              act.priority === "HIGH"
+                                ? "bg-rose-50 text-rose-700 border-rose-200"
+                                : act.priority === "QUICK_WIN"
+                                  ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                  : "bg-amber-50 text-amber-800 border-amber-200"
+                            }`}
+                          >
+                            {act.priority === "QUICK_WIN"
+                              ? "Quick Win"
+                              : act.priority}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-600 leading-relaxed">
+                          {act.detail}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {(aiResult.suggestedTitle || aiResult.suggestedMetaDescription) && (
+                <div className="p-4 rounded-xl bg-amber-50/70 border border-amber-200 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-amber-950">
+                      Gemini Suggested Title &amp; Meta Description
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (aiResult.suggestedTitle)
+                          setSerpTitle(aiResult.suggestedTitle);
+                        if (aiResult.suggestedMetaDescription)
+                          setSerpDesc(aiResult.suggestedMetaDescription);
+                      }}
+                      className="px-3 py-1 rounded-lg bg-[#0a6c7a] hover:bg-[#085864] text-white text-[11px] font-bold cursor-pointer"
+                    >
+                      Load into SERP Tester ↓
+                    </button>
+                  </div>
+                  {aiResult.suggestedTitle && (
+                    <div className="text-xs text-slate-800">
+                      <strong className="text-slate-600">Title:</strong>{" "}
+                      {aiResult.suggestedTitle}
+                    </div>
+                  )}
+                  {aiResult.suggestedMetaDescription && (
+                    <div className="text-xs text-slate-800">
+                      <strong className="text-slate-600">Meta:</strong>{" "}
+                      {aiResult.suggestedMetaDescription}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {aiResult.keywordIdeas.length > 0 && (
+                <div className="space-y-1.5">
+                  <div className="text-xs font-bold text-slate-900">
+                    Sydney Keyword Ideas to Target Next
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {aiResult.keywordIdeas.map((kw) => (
+                      <span
+                        key={kw}
+                        className="px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-xs font-medium text-slate-800"
+                      >
+                        {kw}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* 3. Automated SEO Suggestions & Quick-Win Opportunities */}
       <div className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
         <div className="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
           <div>

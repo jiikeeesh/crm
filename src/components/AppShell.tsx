@@ -61,7 +61,6 @@ const NAV_ITEMS: NavItem[] = [
     icon: BarChart3,
     iconName: "BarChart3",
     permission: "analytics:view",
-    mobileSecondary: true,
   },
   {
     href: "/sales",

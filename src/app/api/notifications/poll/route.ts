@@ -3,7 +3,10 @@ import { and, desc, eq, gt, ne } from "drizzle-orm";
 import { getDb } from "@/db";
 import { notifications } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
-import { maybeTriggerLeadFollowUps } from "@/lib/reminders";
+import {
+  maybeSyncWebsiteLeads,
+  maybeTriggerLeadFollowUps,
+} from "@/lib/reminders";
 
 export async function GET(request: Request) {
   const user = await getCurrentUser();
@@ -15,8 +18,11 @@ export async function GET(request: Request) {
   const since = url.searchParams.get("since");
   const db = await getDb();
 
-  // Gently check for due 2-day automated lead follow-up emails (throttled to every 30 min)
-  await maybeTriggerLeadFollowUps(db);
+  // Auto-sync any new website quote leads (throttled to every 20s) + 2-day follow-ups (every 30m)
+  await Promise.all([
+    maybeSyncWebsiteLeads(db),
+    maybeTriggerLeadFollowUps(db),
+  ]);
 
   const conditions = [
     eq(notifications.channel, "IN_APP"),

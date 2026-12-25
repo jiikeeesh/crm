@@ -14,6 +14,7 @@ import {
 import { requirePagePermission } from "@/lib/auth";
 import { hasPermission } from "@/lib/rbac";
 import { AppShell } from "@/components/AppShell";
+import { DashboardSeoWidget } from "@/components/DashboardSeoWidget";
 import { SydneyClockPill } from "@/components/SydneyClockPill";
 import { TimeGreeting } from "@/components/TimeGreeting";
 import {
@@ -46,6 +47,8 @@ export default async function DashboardPage() {
   const canDirectDelete = hasPermission(user, "records:delete");
   const canRequestDeleteAll = hasPermission(user, "delete:request_all");
   const isDeveloper = user.groups.includes("DEVELOPER");
+  const isOwnerOrDev =
+    user.groups.includes("OWNER") || user.groups.includes("DEVELOPER");
   const db = await getDb();
   await ensureSeeded(db);
   const formatDateTime = await getDateTimeFormatter();
@@ -444,6 +447,9 @@ export default async function DashboardPage() {
             </div>
           </Link>
         </div>
+
+        {/* Admin & Developer SEO Page Performance (Most vs Least Searched Pages) */}
+        {isOwnerOrDev && <DashboardSeoWidget />}
 
         {/* Leads by Source Breakdown */}
         {sourceStats.length > 0 && (

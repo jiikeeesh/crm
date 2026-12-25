@@ -20,9 +20,13 @@ export async function POST(request: Request) {
       request.headers.get("x-webhook-secret") || ""
     ).trim();
     const authHeader = (request.headers.get("authorization") || "").trim();
+    const querySecret = (
+      new URL(request.url).searchParams.get("secret") || ""
+    ).trim();
     const valid =
       headerSecret === configuredSecret ||
-      authHeader === `Bearer ${configuredSecret}`;
+      authHeader === `Bearer ${configuredSecret}` ||
+      querySecret === configuredSecret;
     if (!valid) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
