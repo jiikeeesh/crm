@@ -2,12 +2,17 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { ALL_PERMISSIONS } from "@/lib/rbac";
+import {
+  ALL_PERMISSIONS,
+  ROLE_PERMANENT_DASHBOARD,
+  type GroupId,
+} from "@/lib/rbac";
 import { ConfirmModal } from "@/components/ConfirmModal";
 import {
   ArrowLeft,
   Check,
   CheckCircle2,
+  Lock,
   Pencil,
   Plus,
   Save,
@@ -454,7 +459,10 @@ export function DeveloperRolesManager({
       )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {roles.map((g) => (
+        {roles.map((g) => {
+          const permDash =
+            ROLE_PERMANENT_DASHBOARD[g.id as GroupId] || null;
+          return (
           <div
             key={g.id}
             className="bg-white border border-slate-200 hover:border-[#0a6c7a]/60 rounded-2xl p-5 shadow-xs flex flex-col justify-between gap-4 transition"
@@ -467,6 +475,12 @@ export function DeveloperRolesManager({
                     {g.name} ({g.id})
                   </div>
                   <p className="text-xs text-slate-500 mt-1">{g.description}</p>
+                  {permDash && (
+                    <div className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-900 text-[11px] font-semibold">
+                      <Lock className="w-3 h-3 text-amber-700" />
+                      Permanent Dashboard: {permDash.label} ({permDash.path})
+                    </div>
+                  )}
                 </div>
                 <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[11px] font-semibold whitespace-nowrap">
                   {g.permissions.length} perm
@@ -483,7 +497,11 @@ export function DeveloperRolesManager({
                   g.permissions.map((p) => (
                     <span
                       key={p}
-                      className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-mono text-[11px]"
+                      className={`px-2 py-0.5 rounded font-mono text-[11px] ${
+                        permDash?.permission === p
+                          ? "bg-[#e9f6f8] border border-[#0a6c7a]/30 text-[#07222b] font-bold"
+                          : "bg-slate-100 text-slate-700"
+                      }`}
                     >
                       {p}
                     </span>
@@ -503,7 +521,8 @@ export function DeveloperRolesManager({
               </button>
             </div>
           </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );

@@ -15,6 +15,7 @@ import { requirePagePermission } from "@/lib/auth";
 import { hasPermission } from "@/lib/rbac";
 import { AppShell } from "@/components/AppShell";
 import { SydneyClockPill } from "@/components/SydneyClockPill";
+import { TimeGreeting } from "@/components/TimeGreeting";
 import {
   markCommissionEntryPaidAction,
   markCommissionPaidAction,
@@ -173,12 +174,10 @@ export default async function DashboardPage() {
                   </span>
                   <SydneyClockPill variant="dark" />
                 </div>
-                <h1 className="text-xl sm:text-2xl font-extrabold text-white tracking-tight">
-                  Management Dashboard
-                </h1>
+                <TimeGreeting userName={user.name} showLocalTime />
                 <p className="text-xs sm:text-sm text-[#cdeaf0]/85 mt-0.5">
-                  Real-time bookings, follow-ups, dispatch, and finance
-                  overview.
+                  Management Dashboard &bull; Real-time bookings, follow-ups,
+                  dispatch, and finance overview.
                 </p>
               </div>
             </div>

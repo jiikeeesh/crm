@@ -1,10 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import {
-  ContractRowActions,
-  type RoleAgreementDefaults,
-} from "@/components/ContractRowActions";
+import { ContractRowActions } from "@/components/ContractRowActions";
 import { FileSignature, Pencil, X } from "lucide-react";
 
 export interface ContractCardItem {
@@ -25,7 +22,6 @@ export interface ContractCardItem {
   signedAtFormatted: string | null;
   contractUrl: string;
   importedUserLabel: string | null;
-  roleAgreementDefaults: RoleAgreementDefaults | null;
 }
 
 export function ContractsDirectoryCards({
@@ -177,7 +173,6 @@ export function ContractsDirectoryCards({
                 status={activeContract.status}
                 templateType={activeContract.templateType}
                 canDelete={canDelete}
-                roleAgreementDefaults={activeContract.roleAgreementDefaults}
                 importedUserLabel={activeContract.importedUserLabel}
               />
             </div>

@@ -18,6 +18,7 @@ import { AppShell } from "@/components/AppShell";
 import { CleanerJobPhotos } from "@/components/CleanerJobPhotos";
 import { CleanerFinishJobPanel } from "@/components/CleanerFinishJobPanel";
 import { CleanerJobCardButton } from "@/components/CleanerJobCardModal";
+import { TimeGreeting } from "@/components/TimeGreeting";
 import { getPaymentLinkExpiresAt } from "@/lib/stripe-checkout";
 import {
   cleanerUpdateJobProgressAction,
@@ -176,15 +177,18 @@ export default async function CleanerPortalPage() {
     >
       <div className="space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="min-w-0 flex-1">
-            <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
-              <Sparkles className="w-6 h-6 text-[#0a6c7a] shrink-0" />
-              Cleaner Job Portal
-            </h1>
-            <p className="text-sm text-slate-500">
+          <div className="min-w-0 flex-1 space-y-1">
+            <TimeGreeting
+              userName={user.name}
+              showLocalTime
+              lightMode
+              className="text-2xl font-bold text-slate-900 tracking-tight"
+            />
+            <p className="text-sm text-slate-500 flex items-center gap-1.5">
+              <Sparkles className="w-4 h-4 text-[#0a6c7a] shrink-0" />
               {myCleaner
-                ? `${myCleaner.name} (${myCleaner.id}) • ${myCleaner.serviceAreas} • ${myCleaner.availability}`
-                : "No cleaner profile is linked to this account. Sign in as a CLEANER account to accept and work assigned jobs."}
+                ? `Cleaner Job Portal • ${myCleaner.name} (${myCleaner.id}) • ${myCleaner.serviceAreas} • ${myCleaner.availability}`
+                : "Cleaner Job Portal • No cleaner profile is linked to this account."}
             </p>
           </div>
           {canManageCleaners && (

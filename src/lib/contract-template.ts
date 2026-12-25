@@ -1105,10 +1105,10 @@ export const CONTRACT_TEMPLATES: Record<
 > = {
   STANDARD: {
     id: "STANDARD",
-    label: "Standard Agreement (16 Sections)",
-    shortLabel: "Standard (16s)",
+    label: "Cleaner Agreement (Standard)",
+    shortLabel: "Cleaner Standard",
     description:
-      "Original Sole Trader / Subcontractor Services Agreement (16 sections).",
+      "Basic cleaner & subcontractor agreement for sales and onboarding (16 sections).",
     title: CONTRACT_TITLE,
     subtitle: CONTRACT_SUBTITLE,
     intro: CONTRACT_INTRO,
@@ -1128,10 +1128,10 @@ export const CONTRACT_TEMPLATES: Record<
   },
   COMPREHENSIVE: {
     id: "COMPREHENSIVE",
-    label: "Comprehensive NSW Agreement (18 Sections)",
-    shortLabel: "Comprehensive (18s)",
+    label: "Cleaner Agreement (Full Legal — NSW)",
+    shortLabel: "Cleaner Full NSW",
     description:
-      "Full 18-section NSW Independent Subcontractor Agreement (72-Hour Guarantee, WHS/EPA, Data Security & Non-Solicitation).",
+      "Detailed NSW subcontractor agreement with 72-Hr guarantee, WHS/EPA & data security (18 sections).",
     title: "INDEPENDENT SUBCONTRACTOR SERVICES AGREEMENT (NSW)",
     subtitle:
       "(Comprehensive 18-Section Agreement — Applicable to ABN Subcontractors)",
@@ -1152,10 +1152,10 @@ export const CONTRACT_TEMPLATES: Record<
   },
   REMOTE_NEPAL: {
     id: "REMOTE_NEPAL",
-    label: "Remote Employee Agreement — Nepal Team (11 Sections)",
-    shortLabel: "Remote Nepal (11s)",
+    label: "Nepal Remote Staff Agreement",
+    shortLabel: "Nepal Remote",
     description:
-      "Master Remote Employee Agreement for Nepal-based team (No AU entitlements, KPI dismissal, 7-day resignation notice, zero internal sharing).",
+      "Master agreement for Nepal remote team (KPIs, 7-day notice, no AU entitlements, strict secrecy).",
     title: "MASTER REMOTE EMPLOYEE AGREEMENT (NEPAL TEAM)",
     subtitle: "Greater Sydney, New South Wales, Australia — Remote Nepal Engagement",
     intro: "This Master Remote Employee Agreement (\u201CAgreement\u201D) is entered into on:",
@@ -1177,10 +1177,10 @@ export const CONTRACT_TEMPLATES: Record<
   },
   ROLE_AGREEMENT: {
     id: "ROLE_AGREEMENT",
-    label: "Schedule A — Role Agreement & Appointment Form (Nepal Team)",
-    shortLabel: "Schedule A (Role)",
+    label: "Role Agreement (Nepal Team)",
+    shortLabel: "Role Agreement",
     description:
-      "Post-import Role Agreement attaching to the Master Remote Employee Agreement (auto-populates employee role, reporting line, shift & KPIs).",
+      "Role, shift & KPI appointment agreement sent from Admin → Staff Directory.",
     title: "SCHEDULE A \u2014 ROLE AGREEMENT & APPOINTMENT FORM (NEPAL TEAM)",
     subtitle:
       "Attaches to and forms part of the Master Remote Employee Agreement (Nepal Team)",

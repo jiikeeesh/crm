@@ -18,6 +18,7 @@ import {
   users,
 } from "@/db/schema";
 import { requirePagePermission } from "@/lib/auth";
+import { ROLE_PERMANENT_DASHBOARD, type GroupId } from "@/lib/rbac";
 import { AppShell } from "@/components/AppShell";
 import { AdminR2PhotosManager } from "@/components/AdminR2PhotosManager";
 import { CreateStaffForm } from "@/components/CreateStaffForm";
@@ -343,6 +344,9 @@ export default async function AdminPage({
               }))}
               roles={allGroups.map((g) => ({ id: g.id, name: g.name }))}
               currentUserId={user.id}
+              canSendRoleAgreement={user.permissions.includes(
+                "contracts:role_agreement"
+              )}
             />
           </div>
         )}
@@ -938,23 +942,39 @@ export default async function AdminPage({
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {allGroups.map((g) => {
                   const perms = groupPermMap.get(g.id) || [];
+                  const permDash =
+                    ROLE_PERMANENT_DASHBOARD[g.id as GroupId] || null;
                   return (
                     <div
                       key={g.id}
                       className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs"
                     >
-                      <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
-                        <Shield className="w-4 h-4 text-[#0a6c7a]" />
-                        {g.name} ({g.id})
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
+                          <Shield className="w-4 h-4 text-[#0a6c7a]" />
+                          {g.name} ({g.id})
+                        </div>
+                        <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 text-[10px] font-semibold">
+                          Locked (Developer Only)
+                        </span>
                       </div>
                       <p className="text-xs text-slate-500 mt-1">
                         {g.description}
                       </p>
+                      {permDash && (
+                        <div className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-900 text-[11px] font-semibold">
+                          Permanent Dashboard: {permDash.label} ({permDash.path})
+                        </div>
+                      )}
                       <div className="mt-3 flex flex-wrap gap-1.5">
                         {perms.map((p) => (
                           <span
                             key={p}
-                            className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-mono text-[11px]"
+                            className={`px-2 py-0.5 rounded font-mono text-[11px] ${
+                              permDash?.permission === p
+                                ? "bg-[#e9f6f8] border border-[#0a6c7a]/30 text-[#07222b] font-bold"
+                                : "bg-slate-100 text-slate-700"
+                            }`}
                           >
                             {p}
                           </span>

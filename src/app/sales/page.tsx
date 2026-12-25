@@ -14,6 +14,7 @@ import { requirePagePermission } from "@/lib/auth";
 import { hasPermission } from "@/lib/rbac";
 import { AppShell } from "@/components/AppShell";
 import { SydneyClockPill } from "@/components/SydneyClockPill";
+import { TimeGreeting } from "@/components/TimeGreeting";
 import { formatCurrency, isOverdue } from "@/lib/format";
 import { getDateTimeFormatter } from "@/lib/timezone";
 import { getLeadSourceBadgeClass } from "@/lib/lead-sources";
@@ -174,9 +175,7 @@ export default async function SalesDashboardPage() {
                   </span>
                   <SydneyClockPill variant="dark" />
                 </div>
-                <h1 className="text-xl sm:text-2xl font-extrabold text-white tracking-tight">
-                  Welcome, {user.name}
-                </h1>
+                <TimeGreeting userName={user.name} showLocalTime />
                 <p className="text-xs sm:text-sm text-[#cdeaf0]/85 mt-0.5">
                   Your assigned leads, shift handoffs from the Morning Shift,
                   and quick access to the Squeaky Kleaners Sales mailbox.

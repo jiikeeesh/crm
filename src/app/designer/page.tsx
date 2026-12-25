@@ -13,6 +13,7 @@ import { requirePagePermission } from "@/lib/auth";
 import { hasPermission } from "@/lib/rbac";
 import { AppShell } from "@/components/AppShell";
 import { SydneyClockPill } from "@/components/SydneyClockPill";
+import { TimeGreeting } from "@/components/TimeGreeting";
 import { getDateTimeFormatter } from "@/lib/timezone";
 import {
   Calendar,
@@ -130,9 +131,7 @@ export default async function DesignerDashboardPage() {
                   </span>
                   <SydneyClockPill variant="dark" />
                 </div>
-                <h1 className="text-xl sm:text-2xl font-extrabold text-white tracking-tight">
-                  Welcome, {user.name}
-                </h1>
+                <TimeGreeting userName={user.name} showLocalTime />
                 <p className="text-xs sm:text-sm text-[#cdeaf0]/85 mt-0.5">
                   Track your assigned Website &amp; SEO tasks and launch the
                   Squeaky Kleaners WordPress Admin panel.

@@ -1,13 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useActionState, useState } from "react";
 import {
   updateUserAction,
   updateUserGroupsAction,
 } from "@/actions/admin";
+import { sendRoleAgreementAction } from "@/actions/contracts";
 import { directDeleteRecordAction } from "@/actions/deletions";
 import { ResetPasswordButton } from "@/components/ResetPasswordButton";
-import { ChevronRight, Shield, Trash2, UserCog, X } from "lucide-react";
+import { getDefaultRoleScheduleForGroups } from "@/lib/contract-template";
+import { ChevronRight, FileText, Send, Shield, Trash2, UserCog, X } from "lucide-react";
 
 export interface StaffDirectoryUser {
   id: string;
@@ -32,14 +34,24 @@ export function StaffDirectoryTable({
   users,
   roles,
   currentUserId,
+  canSendRoleAgreement = false,
 }: {
   users: StaffDirectoryUser[];
   roles: StaffRoleOption[];
   currentUserId: string;
+  canSendRoleAgreement?: boolean;
 }) {
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
+  const [showRoleAgreement, setShowRoleAgreement] = useState(false);
+  const [roleState, roleAction, sendingRole] = useActionState(
+    sendRoleAgreementAction,
+    undefined
+  );
   const selectedUser = selectedUserId
     ? users.find((u) => u.id === selectedUserId) || null
+    : null;
+  const selectedRoleDefaults = selectedUser
+    ? getDefaultRoleScheduleForGroups(selectedUser.groups, selectedUser.shift)
     : null;
 
   return (
@@ -370,7 +382,130 @@ export function StaffDirectoryTable({
                 </div>
               </form>
 
-              {/* 3. Account Security & Deletion */}
+              {/* 3. Role Agreement (Send directly from Admin User) */}
+              {canSendRoleAgreement && selectedRoleDefaults && (
+                <div className="p-4 rounded-xl bg-amber-50/60 border border-amber-200 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                        <FileText className="w-4 h-4 text-[#0a6c7a]" />
+                        Role Agreement (Nepal Team)
+                      </div>
+                      <div className="text-[11px] text-slate-600 mt-0.5">
+                        Auto-fills{" "}
+                        <strong className="text-[#0a6c7a]">
+                          {selectedRoleDefaults.assignedRole}
+                        </strong>{" "}
+                        &bull; Reports to {selectedRoleDefaults.reportingTo}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowRoleAgreement((v) => !v)}
+                      className="px-3 py-1.5 rounded-lg bg-[#0a6c7a] hover:bg-[#085864] text-white text-xs font-bold cursor-pointer"
+                    >
+                      {showRoleAgreement ? "Hide Form" : "Send Role Agreement"}
+                    </button>
+                  </div>
+
+                  {roleState?.error && (
+                    <div className="text-xs text-rose-700 font-medium">
+                      {roleState.error}
+                    </div>
+                  )}
+
+                  {roleState?.sent && (
+                    <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-900">
+                      <strong>Role Agreement ({roleState.sent.id})</strong> sent
+                      to {roleState.sent.recipientEmail} for{" "}
+                      <strong>{roleState.sent.assignedRole}</strong> (Status:{" "}
+                      {roleState.sent.emailStatus}).
+                    </div>
+                  )}
+
+                  {showRoleAgreement && (
+                    <form
+                      key={`role-agr-${selectedUser.id}-${selectedUser.groups.join(",")}`}
+                      action={roleAction}
+                      className="space-y-2.5 pt-2 border-t border-amber-200"
+                    >
+                      <input
+                        type="hidden"
+                        name="userId"
+                        value={selectedUser.id}
+                      />
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                            Employment Type &amp; Hours
+                          </label>
+                          <input
+                            name="employmentTypeHours"
+                            defaultValue="Full-Time Remote (40 hrs/week)"
+                            className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                            Start Date
+                          </label>
+                          <input
+                            name="startDate"
+                            type="date"
+                            defaultValue={new Date().toISOString().slice(0, 10)}
+                            className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                          />
+                        </div>
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                          Selected Shift / Timing
+                        </label>
+                        <input
+                          name="selectedShift"
+                          defaultValue={selectedRoleDefaults.selectedShift}
+                          className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                          Agreed Pay / Compensation
+                        </label>
+                        <input
+                          name="agreedCompensation"
+                          placeholder="e.g. NPR 45,000 / month"
+                          className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                          Assigned Duties &amp; KPIs (Section 5)
+                        </label>
+                        <textarea
+                          name="dutiesKpis"
+                          rows={2}
+                          defaultValue={selectedRoleDefaults.dutiesKpis}
+                          className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                        />
+                      </div>
+                      <div className="flex justify-end">
+                        <button
+                          type="submit"
+                          disabled={sendingRole}
+                          className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#07222b] hover:bg-[#0e3642] disabled:opacity-60 text-white text-xs font-bold rounded-lg cursor-pointer"
+                        >
+                          <Send className="w-3.5 h-3.5" />
+                          {sendingRole
+                            ? "Sending..."
+                            : "Email Role Agreement"}
+                        </button>
+                      </div>
+                    </form>
+                  )}
+                </div>
+              )}
+
+              {/* 4. Account Security & Deletion */}
               <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-200">
                 <ResetPasswordButton
                   userId={selectedUser.id}

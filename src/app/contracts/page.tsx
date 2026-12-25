@@ -16,7 +16,6 @@ import { getDateTimeFormatter } from "@/lib/timezone";
 import {
   formatPayStructure,
   getContractTemplate,
-  getDefaultRoleScheduleForGroups,
   type ContractTemplateId,
 } from "@/lib/contract-template";
 import { FileSignature, Send } from "lucide-react";
@@ -81,13 +80,6 @@ export default async function ContractsPage() {
       .filter((g) => g.groupId === "DEVELOPER")
       .map((g) => g.userId)
   );
-  const userGroupsMap = new Map<string, string[]>();
-  for (const r of allUserGroupRows) {
-    const arr = userGroupsMap.get(r.userId) || [];
-    arr.push(r.groupId);
-    userGroupsMap.set(r.userId, arr);
-  }
-  const userShiftMap = new Map(allUsers.map((u) => [u.id, u.shift]));
   const userMap = new Map(
     allUsers.map((u) => [
       u.id,
@@ -98,31 +90,6 @@ export default async function ContractsPage() {
           : u.name,
     ])
   );
-
-  const getRoleDefaultsForContract = (c: (typeof allContracts)[number]) => {
-    if (
-      !canSendRoleAgreement ||
-      c.status !== "IMPORTED" ||
-      !c.importedUserId ||
-      c.templateType === "ROLE_AGREEMENT"
-    ) {
-      return null;
-    }
-    const groups = userGroupsMap.get(c.importedUserId) || [];
-    const shift = userShiftMap.get(c.importedUserId) || "ANY";
-    const d = getDefaultRoleScheduleForGroups(groups, shift);
-    return {
-      assignedRole: d.assignedRole,
-      reportingTo: d.reportingTo,
-      selectedShift: d.selectedShift,
-      agreedCompensation:
-        c.payRate > 0
-          ? formatPayStructure(c.payType, c.payRate)
-          : "As agreed in writing with Director",
-      dutiesKpis: d.dutiesKpis,
-      startDate: c.startDate || new Date().toISOString().slice(0, 10),
-    };
-  };
 
   const cardItems: ContractCardItem[] = allContracts.map((c) => {
     const badge = STATUS_BADGE[c.status] || STATUS_BADGE.PENDING;
@@ -147,7 +114,6 @@ export default async function ContractsPage() {
       importedUserLabel: c.importedUserId
         ? userMap.get(c.importedUserId) || c.importedUserId
         : null,
-      roleAgreementDefaults: getRoleDefaultsForContract(c),
     };
   });
 

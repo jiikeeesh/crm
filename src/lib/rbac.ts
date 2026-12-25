@@ -25,6 +25,8 @@ export const ALL_PERMISSIONS = [
   "finance:reconcile",
   "finance:adjust",
   "dashboard:management",
+  "dashboard:sales",
+  "dashboard:designer",
   "analytics:view",
   "commissions:manage",
   "admin:manage",
@@ -92,6 +94,7 @@ export const DEFAULT_GROUP_PERMISSIONS: Record<GroupId, Permission[]> = {
     "jobs:request_dispatch",
     "cleaners:read",
     "delete:request_lead",
+    "dashboard:sales",
     "contracts:manage",
     "contracts:standard",
     "invoices:manage",
@@ -99,7 +102,7 @@ export const DEFAULT_GROUP_PERMISSIONS: Record<GroupId, Permission[]> = {
     "ringotel:access",
   ],
   CLEANER: ["cleaner:portal"],
-  DESIGN: ["websites_seo:manage", "seo:search_console"],
+  DESIGN: ["dashboard:designer", "websites_seo:manage", "seo:search_console"],
 };
 
 export type UserShift = "AM" | "PM" | "ANY";
@@ -125,6 +128,42 @@ export function hasPermission(
   const perms = Array.isArray(user) ? user : user.permissions;
   return perms.includes(permission);
 }
+
+export const ROLE_PERMANENT_DASHBOARD: Record<
+  GroupId,
+  { path: string; label: string; permission: Permission }
+> = {
+  DEVELOPER: {
+    path: "/dashboard",
+    label: "Management Dashboard",
+    permission: "dashboard:management",
+  },
+  OWNER: {
+    path: "/dashboard",
+    label: "Management Dashboard",
+    permission: "dashboard:management",
+  },
+  MANAGER: {
+    path: "/dashboard",
+    label: "Management Dashboard",
+    permission: "dashboard:management",
+  },
+  SALES_REP: {
+    path: "/sales",
+    label: "Sales Dashboard",
+    permission: "dashboard:sales",
+  },
+  DESIGN: {
+    path: "/designer",
+    label: "Designer Dashboard",
+    permission: "dashboard:designer",
+  },
+  CLEANER: {
+    path: "/cleaner",
+    label: "Cleaner Job Portal",
+    permission: "cleaner:portal",
+  },
+};
 
 export function getContractTemplatePermission(
   templateType?: string | null

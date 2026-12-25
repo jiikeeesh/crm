@@ -5,29 +5,17 @@ import {
   deleteContractAction,
   importContractToStaffAction,
   resendContractEmailAction,
-  sendRoleAgreementAction,
 } from "@/actions/contracts";
 import { ConfirmModal } from "@/components/ConfirmModal";
 import {
   Check,
   Copy,
   Download,
-  FileText,
   RefreshCw,
-  Send,
   UserPlus,
   KeyRound,
   Trash2,
 } from "lucide-react";
-
-export interface RoleAgreementDefaults {
-  assignedRole: string;
-  reportingTo: string;
-  selectedShift: string;
-  agreedCompensation: string;
-  dutiesKpis: string;
-  startDate: string;
-}
 
 export function ContractRowActions({
   contractId,
@@ -35,7 +23,6 @@ export function ContractRowActions({
   status,
   templateType = "STANDARD",
   importedUserLabel,
-  roleAgreementDefaults = null,
   canDelete = false,
 }: {
   contractId: string;
@@ -43,14 +30,12 @@ export function ContractRowActions({
   status: string;
   templateType?: string;
   importedUserLabel?: string | null;
-  roleAgreementDefaults?: RoleAgreementDefaults | null;
   canDelete?: boolean;
 }) {
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedPw, setCopiedPw] = useState(false);
   const [importRole, setImportRole] = useState("CLEANER");
   const [commissionPct, setCommissionPct] = useState("0");
-  const [showRoleForm, setShowRoleForm] = useState(false);
   const [confirmKind, setConfirmKind] = useState<"delete" | "resend" | null>(
     null
   );
@@ -58,10 +43,6 @@ export function ContractRowActions({
   const resendFormRef = useRef<HTMLFormElement | null>(null);
   const [importState, importAction, importing] = useActionState(
     importContractToStaffAction,
-    undefined
-  );
-  const [roleState, roleAction, sendingRole] = useActionState(
-    sendRoleAgreementAction,
     undefined
   );
 
@@ -221,140 +202,11 @@ export function ContractRowActions({
       )}
 
       {status === "IMPORTED" && importedUserLabel && (
-        <div className="space-y-2 pt-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[11px] font-medium text-emerald-700">
-              Linked Staff: <strong>{importedUserLabel}</strong>
-            </span>
-            {templateType !== "ROLE_AGREEMENT" && roleAgreementDefaults && (
-              <button
-                type="button"
-                onClick={() => setShowRoleForm((v) => !v)}
-                className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#e9f6f8] hover:bg-[#d5eef2] text-[#0a6c7a] border border-[#bfe1e6] text-[11px] font-bold rounded-lg cursor-pointer"
-              >
-                <FileText className="w-3 h-3" />
-                {showRoleForm
-                  ? "Close Role Agreement"
-                  : "Send Schedule A (Role Agreement)"}
-              </button>
-            )}
-          </div>
-
-          {roleState?.error && (
-            <div className="text-[11px] text-rose-700 font-medium">
-              {roleState.error}
-            </div>
-          )}
-
-          {roleState?.sent && (
-            <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-[11px] text-emerald-900 space-y-1">
-              <div className="font-bold">
-                Schedule A ({roleState.sent.id}) sent to{" "}
-                {roleState.sent.recipientEmail} for{" "}
-                {roleState.sent.assignedRole}!
-              </div>
-              <div className="text-emerald-700">
-                Email status: {roleState.sent.emailStatus}
-              </div>
-            </div>
-          )}
-
-          {showRoleForm &&
-            templateType !== "ROLE_AGREEMENT" &&
-            roleAgreementDefaults && (
-              <form
-                action={roleAction}
-                className="p-3 rounded-xl bg-[#f3f8f8] border border-[#cde0e3] space-y-2.5 text-xs max-w-md"
-              >
-                <input
-                  type="hidden"
-                  name="sourceContractId"
-                  value={contractId}
-                />
-                <div className="font-bold text-[#07222b]">
-                  Schedule A — Role Agreement (Auto-Filled)
-                </div>
-                <div className="grid grid-cols-2 gap-2 text-[11px] bg-white p-2 rounded-lg border border-slate-200">
-                  <div>
-                    <span className="text-slate-500">Assigned Role:</span>{" "}
-                    <strong className="text-[#0a6c7a]">
-                      {roleAgreementDefaults.assignedRole}
-                    </strong>
-                  </div>
-                  <div>
-                    <span className="text-slate-500">Reporting To:</span>{" "}
-                    <strong className="text-slate-900">
-                      {roleAgreementDefaults.reportingTo}
-                    </strong>
-                  </div>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <div>
-                    <label className="block text-[10px] font-semibold text-slate-600 mb-0.5">
-                      Employment Type &amp; Hours
-                    </label>
-                    <input
-                      name="employmentTypeHours"
-                      defaultValue="Full-Time Remote (40 hrs/week)"
-                      className="w-full px-2 py-1 text-xs border border-slate-300 rounded-lg bg-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-semibold text-slate-600 mb-0.5">
-                      Start Date
-                    </label>
-                    <input
-                      name="startDate"
-                      type="date"
-                      defaultValue={roleAgreementDefaults.startDate}
-                      className="w-full px-2 py-1 text-xs border border-slate-300 rounded-lg bg-white"
-                    />
-                  </div>
-                </div>
-                <div>
-                  <label className="block text-[10px] font-semibold text-slate-600 mb-0.5">
-                    Selected Shift / Timing
-                  </label>
-                  <input
-                    name="selectedShift"
-                    defaultValue={roleAgreementDefaults.selectedShift}
-                    className="w-full px-2 py-1 text-xs border border-slate-300 rounded-lg bg-white"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] font-semibold text-slate-600 mb-0.5">
-                    Agreed Pay / Compensation
-                  </label>
-                  <input
-                    name="agreedCompensation"
-                    defaultValue={roleAgreementDefaults.agreedCompensation}
-                    placeholder="e.g. NPR 45,000 / month or A$..."
-                    className="w-full px-2 py-1 text-xs border border-slate-300 rounded-lg bg-white"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] font-semibold text-slate-600 mb-0.5">
-                    Assigned Duties / KPIs (Section 5)
-                  </label>
-                  <textarea
-                    name="dutiesKpis"
-                    rows={2}
-                    defaultValue={roleAgreementDefaults.dutiesKpis}
-                    className="w-full px-2 py-1 text-xs border border-slate-300 rounded-lg bg-white"
-                  />
-                </div>
-                <button
-                  type="submit"
-                  disabled={sendingRole}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#0a6c7a] hover:bg-[#085864] disabled:opacity-60 text-white text-xs font-bold rounded-lg cursor-pointer"
-                >
-                  <Send className="w-3 h-3" />
-                  {sendingRole
-                    ? "Sending Role Agreement..."
-                    : "Email Schedule A to Employee"}
-                </button>
-              </form>
-            )}
+        <div className="text-[11px] font-medium text-emerald-700">
+          Linked Staff: <strong>{importedUserLabel}</strong>
+          <span className="text-slate-400 ml-1.5">
+            (Send Role Agreement from Admin &rarr; Staff)
+          </span>
         </div>
       )}
 

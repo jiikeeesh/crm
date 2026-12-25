@@ -746,9 +746,8 @@ interface SendRoleAgreementState {
 }
 
 /**
- * Sends Schedule A — Role Agreement & Appointment Form (Nepal Team).
- * STRICTLY gated: can ONLY be sent for an employee who has already been imported into CRM Staff,
- * and automatically populates their assigned CRM role, reporting line, shift, and ID details.
+ * Sends Schedule A — Role Agreement & Appointment Form (Nepal Team) from Admin -> Staff Directory.
+ * Automatically populates the staff member's assigned CRM role, reporting line, shift, ID, and KPIs.
  */
 export async function sendRoleAgreementAction(
   _prevState: SendRoleAgreementState | undefined,
@@ -757,39 +756,52 @@ export async function sendRoleAgreementAction(
   const actor = await requirePermission("contracts:role_agreement");
   const db = await getDb();
 
+  const targetUserId = String(formData.get("userId") || "").trim();
   const sourceContractId = String(formData.get("sourceContractId") || "").trim();
-  if (!sourceContractId) {
-    return { error: "Source imported contract ID is required." };
+
+  let importedUserId = targetUserId;
+  let source: (typeof contracts.$inferSelect) | null = null;
+
+  if (sourceContractId) {
+    source =
+      (
+        await db
+          .select()
+          .from(contracts)
+          .where(eq(contracts.id, sourceContractId))
+          .limit(1)
+      )[0] || null;
+    if (source?.importedUserId) {
+      importedUserId = source.importedUserId;
+    }
   }
 
-  const source = (
-    await db
-      .select()
-      .from(contracts)
-      .where(eq(contracts.id, sourceContractId))
-      .limit(1)
-  )[0];
-
-  if (!source) {
-    return { error: "Original contract not found." };
-  }
-  if (source.status !== "IMPORTED" || !source.importedUserId) {
-    return {
-      error:
-        "Role Agreement (Schedule A) can only be sent after the employee has been imported to Staff.",
-    };
+  if (!importedUserId) {
+    return { error: "Select an active staff user from Admin → Staff Directory." };
   }
 
   const importedUser = (
     await db
       .select()
       .from(users)
-      .where(eq(users.id, source.importedUserId))
+      .where(eq(users.id, importedUserId))
       .limit(1)
   )[0];
 
   if (!importedUser) {
-    return { error: "Imported staff account not found." };
+    return { error: "Staff account not found." };
+  }
+
+  // Look up their most recent imported contract (if any) to reuse Citizenship/PAN ID & address
+  if (!source) {
+    const linked = await db
+      .select()
+      .from(contracts)
+      .where(eq(contracts.importedUserId, importedUser.id));
+    source =
+      linked.find((c) => c.templateType !== "ROLE_AGREEMENT" && c.formData) ||
+      linked[0] ||
+      null;
   }
 
   const roleRows = await db
@@ -801,7 +813,7 @@ export async function sendRoleAgreementAction(
   const defaults = getDefaultRoleScheduleForGroups(groupIds, importedUser.shift);
 
   let prevForm: Partial<ContractFormValues> = {};
-  if (source.formData) {
+  if (source?.formData) {
     try {
       prevForm = JSON.parse(source.formData) as Partial<ContractFormValues>;
     } catch {
@@ -817,7 +829,7 @@ export async function sendRoleAgreementAction(
     defaults.selectedShift;
   const agreedCompensation =
     String(formData.get("agreedCompensation") || "").trim() ||
-    (source.payRate > 0
+    (source && source.payRate > 0
       ? formatPayStructure(source.payType, source.payRate)
       : "As agreed in writing with Director");
   const dutiesKpis =
@@ -825,11 +837,11 @@ export async function sendRoleAgreementAction(
   const startDate =
     String(formData.get("startDate") || "").trim() ||
     prevForm.startDate ||
-    source.startDate ||
+    source?.startDate ||
     new Date().toISOString().slice(0, 10);
 
   const roleSchedule: RoleScheduleDetails = {
-    sourceContractId: source.id,
+    sourceContractId: source?.id,
     importedUserId: importedUser.id,
     assignedRole: defaults.assignedRole,
     workMode: "Remote — Operating from Nepal",
@@ -842,7 +854,7 @@ export async function sendRoleAgreementAction(
   };
 
   const prefilledForm: ContractFormValues = {
-    fullLegalName: importedUser.name || prevForm.fullLegalName || source.recipientName,
+    fullLegalName: importedUser.name || prevForm.fullLegalName || "",
     abn: prevForm.abn || "",
     address: prevForm.address || "Nepal",
     phone: importedUser.phone || prevForm.phone || "",
@@ -871,8 +883,8 @@ export async function sendRoleAgreementAction(
     recipientName: prefilledForm.fullLegalName,
     recipientEmail: importedUser.email,
     roleTitle: defaults.assignedRole,
-    payType: source.payType,
-    payRate: source.payRate,
+    payType: source?.payType || "FIXED",
+    payRate: source?.payRate || 0,
     startDate,
     status: "PENDING",
     sentById: actor.id,
@@ -889,7 +901,7 @@ export async function sendRoleAgreementAction(
     name: prefilledForm.fullLegalName,
     contractId,
     contractUrl,
-    roleTitle: `Schedule A — Role Agreement (${defaults.assignedRole})`,
+    roleTitle: `Role Agreement (${defaults.assignedRole})`,
     startDate,
     senderName: actor.name,
   });
@@ -919,7 +931,7 @@ export async function sendRoleAgreementAction(
     entityType: "CONTRACT",
     entityId: contractId,
     details: {
-      sourceContractId: source.id,
+      sourceContractId: source?.id || null,
       importedUserId: importedUser.id,
       recipientEmail: importedUser.email,
       assignedRole: defaults.assignedRole,
