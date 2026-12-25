@@ -18,6 +18,10 @@ import { logoutAction } from "@/actions/auth";
 import { NotificationPoller } from "@/components/NotificationPoller";
 import { TimezoneSync } from "@/components/TimezoneSync";
 import {
+  CommandPalette,
+  CommandPaletteButton,
+} from "@/components/CommandPalette";
+import {
   CollapsibleSidebar,
   type SidebarIconName,
 } from "@/components/CollapsibleSidebar";
@@ -200,6 +204,7 @@ export function AppShell({
     <div className="min-h-screen flex flex-col md:flex-row bg-[#f3f8f8] text-slate-900">
       <TimezoneSync />
       <NotificationPoller userId={user.id} />
+      <CommandPalette items={sidebarItems} />
       {/* PC & Tablet Collapsible Left Sidebar (md and up) */}
       <CollapsibleSidebar
         items={sidebarItems}
@@ -239,6 +244,7 @@ export function AppShell({
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
+          <CommandPaletteButton />
           {topBarShortcuts.map((item) => {
             const Icon = item.icon;
             const active =

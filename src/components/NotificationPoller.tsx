@@ -127,6 +127,11 @@ export function NotificationPoller({ userId }: { userId: string }) {
           }
 
           setToasts((prev) => [...items, ...prev].slice(0, 4));
+          window.dispatchEvent(
+            new CustomEvent("sk:new-notification", {
+              detail: { count: items.length },
+            })
+          );
         } else if (data.serverTime && !localStorage.getItem(storageKey)) {
           localStorage.setItem(storageKey, data.serverTime);
         }
@@ -190,9 +195,9 @@ export function NotificationPoller({ userId }: { userId: string }) {
     <>
       {/* One-click prompt to enable background PC & Phone OS alerts */}
       {permState === "default" && !bannerDismissed && (
-        <div className="fixed bottom-20 lg:bottom-5 right-4 z-50 max-w-xs bg-[#07222b] text-white border border-[#244475] rounded-2xl shadow-lg p-3.5 flex items-start gap-3">
+        <div className="fixed bottom-20 lg:bottom-5 right-4 z-50 max-w-xs bg-[#07222b] text-white border border-[#244475] rounded-2xl shadow-lg p-3.5 flex items-start gap-3 crm-toast-in">
           <div className="w-8 h-8 rounded-xl bg-[#0a6c7a] flex items-center justify-center shrink-0 mt-0.5">
-            <BellRing className="w-4 h-4 text-white" />
+            <BellRing className="w-4 h-4 text-white crm-bell-ring" />
           </div>
           <div className="flex-1 min-w-0 space-y-2">
             <div className="text-xs font-bold leading-snug">
@@ -233,13 +238,14 @@ export function NotificationPoller({ userId }: { userId: string }) {
       {/* Live In-App Toast Stack */}
       {toasts.length > 0 && (
         <div className="fixed top-4 right-4 z-50 w-[calc(100vw-2rem)] max-w-sm space-y-2">
-          {toasts.map((t) => (
+          {toasts.map((t, index) => (
             <div
               key={t.id}
-              className="bg-white border border-indigo-200 rounded-2xl shadow-lg p-3.5 flex items-start gap-3"
+              style={{ animationDelay: `${index * 45}ms` }}
+              className="bg-white/95 backdrop-blur-md border border-indigo-200 rounded-2xl shadow-lg p-3.5 flex items-start gap-3 crm-toast-in"
             >
               <div className="w-8 h-8 rounded-xl bg-indigo-50 text-[#0a6c7a] flex items-center justify-center shrink-0 mt-0.5">
-                <Bell className="w-4 h-4" />
+                <Bell className="w-4 h-4 crm-bell-ring" />
               </div>
               <div className="flex-1 min-w-0">
                 <Link

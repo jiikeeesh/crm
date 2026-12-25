@@ -46,11 +46,11 @@ export function ContractsDirectoryCards({
 
   return (
     <>
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 crm-stagger">
         {contracts.map((c) => (
           <div
             key={c.id}
-            className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs flex flex-col justify-between gap-4 hover:border-[#0a6c7a]/40 transition"
+            className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs hover:shadow-md flex flex-col justify-between gap-4 hover:border-[#0a6c7a]/40 crm-card-lift"
           >
             <div className="space-y-3">
               <div className="flex items-start justify-between gap-2">
@@ -116,11 +116,11 @@ export function ContractsDirectoryCards({
       {/* Manage Contract Modal */}
       {activeContract && (
         <div
-          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-[1px] flex items-end sm:items-center justify-center p-0 sm:p-4"
+          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-[1px] flex items-end sm:items-center justify-center p-0 sm:p-4 crm-backdrop-in"
           onClick={() => setActiveId(null)}
         >
           <div
-            className="w-full sm:max-w-xl bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl border border-slate-200 overflow-hidden max-h-[90vh] flex flex-col"
+            className="w-full sm:max-w-xl bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl border border-slate-200 overflow-hidden max-h-[90vh] flex flex-col crm-modal-in"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="bg-[#07222b] text-white px-5 py-4 flex items-start justify-between gap-3">

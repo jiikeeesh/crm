@@ -15,6 +15,7 @@ import {
   type AnalyticsItem,
   type AnalyticsStatus,
 } from "@/components/AnalyticsDashboard";
+import { GoogleSearchConsolePanel } from "@/components/GoogleSearchConsolePanel";
 import { getSydneyTodayIso, normalizeJobStatus } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
@@ -210,7 +211,10 @@ export default async function AnalyticsPage() {
 
   return (
     <AppShell user={user} activePath="/analytics">
-      <AnalyticsDashboard items={items} generatedAtIso={nowIso} />
+      <div className="space-y-6">
+        <AnalyticsDashboard items={items} generatedAtIso={nowIso} />
+        <GoogleSearchConsolePanel returnPath="/analytics" />
+      </div>
     </AppShell>
   );
 }

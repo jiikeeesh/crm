@@ -314,10 +314,10 @@ export default async function DashboardPage() {
         )}
 
         {/* 6 Live Clickable KPI Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5 crm-stagger">
           <Link
             href="/leads?status=BOOKED"
-            className="block bg-white border border-slate-200/90 hover:border-[#0a6c7a] hover:shadow-sm rounded-2xl p-5 shadow-xs transition"
+            className="block bg-white border border-slate-200/90 hover:border-[#0a6c7a] hover:shadow-md rounded-2xl p-5 shadow-xs crm-card-lift"
           >
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
@@ -340,7 +340,7 @@ export default async function DashboardPage() {
 
           <Link
             href="/leads?status=FOLLOW_UP"
-            className="block bg-white border border-slate-200/90 hover:border-amber-400 hover:shadow-sm rounded-2xl p-5 shadow-xs transition"
+            className="block bg-white border border-slate-200/90 hover:border-amber-400 hover:shadow-md rounded-2xl p-5 shadow-xs crm-card-lift"
           >
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
@@ -360,7 +360,7 @@ export default async function DashboardPage() {
 
           <Link
             href="/jobs?filter=unassigned"
-            className="block bg-white border border-slate-200/90 hover:border-rose-400 hover:shadow-sm rounded-2xl p-5 shadow-xs transition"
+            className="block bg-white border border-slate-200/90 hover:border-rose-400 hover:shadow-md rounded-2xl p-5 shadow-xs crm-card-lift"
           >
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">

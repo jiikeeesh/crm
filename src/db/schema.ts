@@ -306,6 +306,8 @@ export const integrationSettings = sqliteTable("integration_settings", {
     .default(true),
   paymentLinkBaseUrl: text("payment_link_base_url"),
   payIdIdentifier: text("pay_id_identifier"),
+  gscRefreshToken: text("gsc_refresh_token"),
+  gscSiteUrl: text("gsc_site_url"),
   updatedById: text("updated_by_id").references(() => users.id),
   updatedAt: text("updated_at").notNull(),
 });

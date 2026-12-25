@@ -14,6 +14,7 @@ import { hasPermission } from "@/lib/rbac";
 import { AppShell } from "@/components/AppShell";
 import { SydneyClockPill } from "@/components/SydneyClockPill";
 import { TimeGreeting } from "@/components/TimeGreeting";
+import { GoogleSearchConsolePanel } from "@/components/GoogleSearchConsolePanel";
 import { getDateTimeFormatter } from "@/lib/timezone";
 import {
   Calendar,
@@ -275,6 +276,11 @@ export default async function DesignerDashboardPage() {
             </div>
           </div>
         </div>
+
+        {/* Live Google Search Console Performance (gated by seo:search_console) */}
+        {canAccessSearchConsole && (
+          <GoogleSearchConsolePanel returnPath="/designer" />
+        )}
 
         {/* Main Website WP Panel Quick-Access Card */}
         <div className="bg-white border border-[#cde0e3] rounded-2xl p-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">

@@ -17,8 +17,10 @@ import {
   BarChart3,
   PanelLeftClose,
   PanelLeftOpen,
+  Search,
 } from "lucide-react";
 import { logoutAction } from "@/actions/auth";
+import { openCommandPalette } from "@/components/CommandPalette";
 
 export type SidebarIconName =
   | "LayoutDashboard"
@@ -74,6 +76,23 @@ export function CollapsibleSidebar({
   };
 }) {
   const [collapsed, setCollapsed] = useState(false);
+  const [bellRinging, setBellRinging] = useState(false);
+  const [hasLiveAlert, setHasLiveAlert] = useState(false);
+
+  useEffect(() => {
+    let ringTimer: number | null = null;
+    const onNewNotif = () => {
+      setHasLiveAlert(true);
+      setBellRinging(true);
+      if (ringTimer) window.clearTimeout(ringTimer);
+      ringTimer = window.setTimeout(() => setBellRinging(false), 900);
+    };
+    window.addEventListener("sk:new-notification", onNewNotif);
+    return () => {
+      window.removeEventListener("sk:new-notification", onNewNotif);
+      if (ringTimer) window.clearTimeout(ringTimer);
+    };
+  }, []);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -162,6 +181,33 @@ export function CollapsibleSidebar({
         </div>
       </div>
 
+      {/* Quick Jump (Ctrl+K / ⌘K) */}
+      <div className={collapsed ? "px-2.5 pt-2.5" : "px-3.5 pt-3"}>
+        <button
+          type="button"
+          onClick={openCommandPalette}
+          aria-label="Quick Jump (Ctrl+K)"
+          title="Quick Jump (Ctrl+K)"
+          className={`w-full flex items-center rounded-xl bg-[#0e3642]/80 hover:bg-[#144a5a] border border-[#1a5263] text-[#cdeaf0] hover:text-white cursor-pointer ${
+            collapsed
+              ? "justify-center py-2.5 px-0"
+              : "justify-between px-3 py-2 text-xs"
+          }`}
+        >
+          <span className="flex items-center gap-2 min-w-0">
+            <Search className="w-4 h-4 text-[#f5b841] shrink-0" />
+            {!collapsed && (
+              <span className="truncate font-medium">Quick Jump...</span>
+            )}
+          </span>
+          {!collapsed && (
+            <kbd className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#07222b] text-[#9ed6e0] border border-[#1a5263] shrink-0">
+              Ctrl K
+            </kbd>
+          )}
+        </button>
+      </div>
+
       {/* Navigation Links */}
       <nav
         className={`flex-1 overflow-y-auto space-y-1.5 ${
@@ -173,13 +219,16 @@ export function CollapsibleSidebar({
           const active =
             activePath === item.href ||
             (item.href !== "/" && activePath.startsWith(item.href + "/"));
+          const isBell = item.iconName === "Bell";
+          const showDot = isBell && hasLiveAlert && !active;
           return (
             <Link
               key={item.href}
               href={item.href}
+              onClick={isBell ? () => setHasLiveAlert(false) : undefined}
               title={collapsed ? item.label : undefined}
               aria-label={item.label}
-              className={`flex items-center rounded-xl text-sm font-medium transition ${
+              className={`relative flex items-center rounded-xl text-sm font-medium transition-all duration-150 ${
                 collapsed
                   ? "justify-center px-0 py-2.5"
                   : "gap-3 px-3.5 py-2.5"
@@ -189,11 +238,16 @@ export function CollapsibleSidebar({
                   : "text-[#cdeaf0]/80 hover:bg-[#0e3642] hover:text-white"
               }`}
             >
-              <Icon
-                className={`w-[18px] h-[18px] shrink-0 ${
-                  active ? "text-[#f5b841]" : ""
-                }`}
-              />
+              <span className="relative inline-flex shrink-0">
+                <Icon
+                  className={`w-[18px] h-[18px] shrink-0 ${
+                    active ? "text-[#f5b841]" : ""
+                  } ${isBell && bellRinging ? "crm-bell-ring text-[#f5b841]" : ""}`}
+                />
+                {showDot && (
+                  <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-[#f5b841] ring-2 ring-[#07222b]" />
+                )}
+              </span>
               {!collapsed && <span className="truncate">{item.label}</span>}
             </Link>
           );
