@@ -60,10 +60,29 @@ export default async function LeadsPage({
     page?: string;
     handoffPage?: string;
     error?: string;
+    sharedTitle?: string;
+    sharedText?: string;
+    sharedUrl?: string;
   }>;
 }) {
   const user = await requirePagePermission("leads:read");
   const sp = await searchParams;
+
+  // Android / OS Share Target pre-fill (when sharing a customer enquiry into Squeaky CRM)
+  const sharedCombined = [sp.sharedTitle, sp.sharedText, sp.sharedUrl]
+    .map((s) => (s || "").trim())
+    .filter(Boolean)
+    .join(" — ");
+  const hasSharedPayload = Boolean(sharedCombined);
+  const sharedPhoneMatch = sharedCombined.match(
+    /(?:\+?61[\s-]?4\d{2}[\s-]?\d{3}[\s-]?\d{3}|04\d{2}[\s-]?\d{3}[\s-]?\d{3}|\+?\d[\d\s()-]{7,15}\d)/
+  );
+  const sharedEmailMatch = sharedCombined.match(
+    /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i
+  );
+  const prefillPhone = sharedPhoneMatch ? sharedPhoneMatch[0].trim() : "";
+  const prefillEmail = sharedEmailMatch ? sharedEmailMatch[0].trim() : "";
+  const prefillNotes = sharedCombined;
   const db = await getDb();
   await ensureSeeded(db);
   await syncWebsiteLeads(db);
@@ -661,11 +680,17 @@ export default async function LeadsPage({
         {/* Create New Lead Form */}
         <details
           id="create-lead-details"
+          open={hasSharedPayload}
           className="bg-white border border-slate-200 rounded-xl shadow-sm"
         >
           <summary className="px-5 py-3.5 cursor-pointer flex items-center gap-2 text-sm font-semibold text-slate-900 select-none">
             <Plus className="w-4 h-4 text-indigo-600" />
             Create New Lead (auto-assigns next SK-L ID)
+            {hasSharedPayload && (
+              <span className="ml-2 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-bold">
+                Pre-filled from Share
+              </span>
+            )}
           </summary>
           <form
             action={createLeadAction}
@@ -689,7 +714,8 @@ export default async function LeadsPage({
               <input
                 name="phone"
                 required
-                placeholder="+1 (555) 123-4567"
+                defaultValue={prefillPhone}
+                placeholder="0412 345 678"
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
               />
             </div>
@@ -700,6 +726,7 @@ export default async function LeadsPage({
               <input
                 name="email"
                 type="email"
+                defaultValue={prefillEmail}
                 placeholder="jane@example.com"
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
               />
@@ -853,6 +880,7 @@ export default async function LeadsPage({
               <textarea
                 id="create-lead-notes"
                 name="notes"
+                defaultValue={prefillNotes}
                 rows={2}
                 placeholder="Home size, pets, special instructions..."
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"

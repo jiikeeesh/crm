@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Bell, BellRing, X } from "lucide-react";
+import { triggerHaptic, updateAppBadge } from "@/lib/device-features";
 
 interface PolledNotification {
   id: string;
@@ -111,8 +112,12 @@ export function NotificationPoller({ userId }: { userId: string }) {
         if (!res.ok) return;
         const data = (await res.json()) as {
           serverTime?: string;
+          unreadCount?: number;
           notifications?: PolledNotification[];
         };
+        if (typeof data.unreadCount === "number") {
+          updateAppBadge(data.unreadCount);
+        }
         const items = (data.notifications || []).filter(
           (n) => !shownIdsRef.current.has(n.id)
         );
@@ -120,6 +125,7 @@ export function NotificationPoller({ userId }: { userId: string }) {
           // Advance cursor to newest notification timestamp
           const newest = items[0].createdAt;
           localStorage.setItem(storageKey, newest);
+          triggerHaptic("alert");
 
           for (const item of items.slice().reverse()) {
             shownIdsRef.current.add(item.id);

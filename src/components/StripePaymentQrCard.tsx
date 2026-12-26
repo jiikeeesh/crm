@@ -13,6 +13,8 @@ import {
   RefreshCw,
   AlertTriangle,
 } from "lucide-react";
+import { NativeShareButton } from "@/components/NativeShareButton";
+import { triggerHaptic, useScreenWakeLock } from "@/lib/device-features";
 
 export interface ActivePaymentLinkInfo {
   id: string;
@@ -109,6 +111,12 @@ export function StripePaymentQrCard({
     };
   }, [link?.url]);
 
+  const isPendingActive = Boolean(
+    link && link.status === "PENDING" && !countdown.expired
+  );
+  // Keep phone/tablet screen awake while customer is scanning the live Square QR code
+  useScreenWakeLock(isPendingActive);
+
   // Live 1-second countdown timer while PENDING
   useEffect(() => {
     if (!link || link.status !== "PENDING") return;
@@ -146,6 +154,7 @@ export function StripePaymentQrCard({
               : prev
           );
           if (nextStatus === "PAID") {
+            triggerHaptic("success");
             router.refresh();
           }
         }
@@ -307,6 +316,13 @@ export function StripePaymentQrCard({
                 </>
               )}
             </button>
+            <NativeShareButton
+              title={`Squeaky Kleaners Payment — A$${link.amount.toFixed(2)} AUD`}
+              text={`Hi, here is your Squeaky Kleaners Square payment link for A$${link.amount.toFixed(2)} AUD:`}
+              url={link.url}
+              label="Share"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#07222b] hover:bg-[#0e3642] text-white text-xs font-semibold cursor-pointer"
+            />
             <a
               href={link.url}
               target="_blank"

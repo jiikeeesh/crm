@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { and, desc, eq, gt, ne } from "drizzle-orm";
+import { and, desc, eq, gt, ne, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { notifications } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
@@ -33,23 +33,36 @@ export async function GET(request: Request) {
     conditions.push(gt(notifications.createdAt, since));
   }
 
-  const rows = await db
-    .select({
-      id: notifications.id,
-      eventType: notifications.eventType,
-      title: notifications.title,
-      message: notifications.message,
-      entityType: notifications.entityType,
-      entityId: notifications.entityId,
-      createdAt: notifications.createdAt,
-    })
-    .from(notifications)
-    .where(and(...conditions))
-    .orderBy(desc(notifications.createdAt))
-    .limit(15);
+  const [rows, unreadCountRows] = await Promise.all([
+    db
+      .select({
+        id: notifications.id,
+        eventType: notifications.eventType,
+        title: notifications.title,
+        message: notifications.message,
+        entityType: notifications.entityType,
+        entityId: notifications.entityId,
+        createdAt: notifications.createdAt,
+      })
+      .from(notifications)
+      .where(and(...conditions))
+      .orderBy(desc(notifications.createdAt))
+      .limit(15),
+    db
+      .select({ count: sql<number>`count(*)` })
+      .from(notifications)
+      .where(
+        and(
+          eq(notifications.channel, "IN_APP"),
+          eq(notifications.recipientUserId, user.id),
+          ne(notifications.status, "READ")
+        )
+      ),
+  ]);
 
   return NextResponse.json({
     serverTime: new Date().toISOString(),
+    unreadCount: Number(unreadCountRows[0]?.count ?? 0),
     notifications: rows,
   });
 }

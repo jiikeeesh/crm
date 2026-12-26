@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { ContractRowActions } from "@/components/ContractRowActions";
+import { NativeShareButton } from "@/components/NativeShareButton";
 import { FileSignature, Pencil, X } from "lucide-react";
 
 export interface ContractCardItem {
@@ -160,11 +161,20 @@ export function ContractsDirectoryCards({
                     ? ` • Signed ${activeContract.signedAtFormatted}`
                     : ""}
                 </div>
-                <span
-                  className={`inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${activeContract.statusCls}`}
-                >
-                  {activeContract.statusLabel}
-                </span>
+                <div className="flex items-center gap-2">
+                  <NativeShareButton
+                    title={`Squeaky Kleaners — ${activeContract.templateLabel}`}
+                    text={`Hi ${activeContract.recipientName || ""}, please review and sign your Squeaky Kleaners agreement:`}
+                    url={activeContract.contractUrl}
+                    label="Share Link"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#07222b] hover:bg-[#0e3642] text-white text-[11px] font-semibold cursor-pointer"
+                  />
+                  <span
+                    className={`inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${activeContract.statusCls}`}
+                  >
+                    {activeContract.statusLabel}
+                  </span>
+                </div>
               </div>
 
               <ContractRowActions

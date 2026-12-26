@@ -27,8 +27,8 @@
   ],
   "shortcuts": [
     {
-      "name": "Job Board & Leads",
-      "short_name": "Job Board",
+      "name": "Operations (Leads & Jobs)",
+      "short_name": "Operations",
       "url": "/leads",
       "icons": [{ "src": "/logo.png", "sizes": "192x192" }]
     },
@@ -38,5 +38,14 @@
       "url": "/finance",
       "icons": [{ "src": "/logo.png", "sizes": "192x192" }]
     }
-  ]
+  ],
+  "share_target": {
+    "action": "/leads",
+    "method": "GET",
+    "params": {
+      "title": "sharedTitle",
+      "text": "sharedText",
+      "url": "sharedUrl"
+    }
+  }
 }
