@@ -18,12 +18,14 @@ import {
   users,
 } from "@/db/schema";
 import { requirePagePermission } from "@/lib/auth";
-import { ROLE_PERMANENT_DASHBOARD, type GroupId } from "@/lib/rbac";
+import { ROLE_PERMANENT_DASHBOARD, hasPermission, type GroupId } from "@/lib/rbac";
 import { AppShell } from "@/components/AppShell";
 import { AdminR2PhotosManager } from "@/components/AdminR2PhotosManager";
 import { CreateStaffForm } from "@/components/CreateStaffForm";
 import { DeveloperRolesManager } from "@/components/DeveloperRolesManager";
 import { StaffDirectoryTable } from "@/components/StaffDirectoryTable";
+import { RingotelConnectCard } from "@/components/RingotelConnectCard";
+import { getRingotelConfig } from "@/lib/ringotel";
 import {
   createServiceTypeAction,
   toggleServiceTypeActiveAction,
@@ -610,12 +612,17 @@ export default async function AdminPage({
           </form>
         )}
 
-        {/* TAB 4: INTEGRATIONS (SMS / WHATSAPP + PAYMENT PROVIDERS) */}
+        {/* TAB 4: INTEGRATIONS (RINGOTEL + SMS / WHATSAPP + PAYMENT PROVIDERS) */}
         {activeTab === "integrations" && (
-          <form
-            action={updateIntegrationsAction}
-            className="space-y-5"
-          >
+          <div className="space-y-5">
+            {hasPermission(user, "ringotel:access") && (
+              <RingotelConnectCard {...getRingotelConfig()} />
+            )}
+
+            <form
+              action={updateIntegrationsAction}
+              className="space-y-5"
+            >
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
               {/* SMS / WhatsApp Integration */}
               <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs space-y-4">
@@ -846,7 +853,8 @@ export default async function AdminPage({
                 Save Integration Settings
               </button>
             </div>
-          </form>
+            </form>
+          </div>
         )}
 
         {/* TAB 5: DELETION APPROVALS & ROLE PERMISSIONS */}

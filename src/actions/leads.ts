@@ -1001,3 +1001,57 @@ export async function manualUnlockQuoteGateAction(formData: FormData) {
   revalidatePath(`/leads/${leadId}`);
   revalidatePath("/leads");
 }
+
+/**
+ * Logs an outbound Ringotel Call or SMS against a lead's shared activity timeline.
+ * Restricted strictly to roles with `ringotel:access` (Sales, Admin/Owner, Developer).
+ */
+export async function logRingotelActivityAction(formData: FormData) {
+  const channel = String(formData.get("channel") || "CALL").trim().toUpperCase();
+  const isSms = channel === "SMS";
+  const actor = await requirePermission(isSms ? "ringotel:sms" : "ringotel:call");
+  const db = await getDb();
+
+  const leadId = String(formData.get("leadId") || "").trim();
+  const message = String(formData.get("message") || "").trim();
+
+  if (!leadId) throw new Error("Lead ID is required.");
+  const existing = (
+    await db.select().from(leads).where(eq(leads.id, leadId)).limit(1)
+  )[0];
+  if (!existing) throw new Error("Lead not found.");
+
+  const now = new Date().toISOString();
+  const summary = isSms
+    ? `Ringotel SMS to ${existing.phone}: ${message || "Sent customer follow-up SMS"}`
+    : `Ringotel Call to ${existing.phone}${message ? ` — ${message}` : ""}`;
+
+  const actId = await nextRecordId(db, "ACTIVITY");
+  await db.insert(leadActivities).values({
+    id: actId,
+    leadId,
+    authorId: actor.id,
+    type: isSms ? "SMS" : "CALL",
+    summary,
+    shiftLabel: isSms ? "Ringotel SMS" : "Ringotel Call",
+    createdAt: now,
+  });
+
+  if (existing.status === "NEW") {
+    await db
+      .update(leads)
+      .set({ status: "CONTACTED", updatedAt: now })
+      .where(eq(leads.id, leadId));
+  }
+
+  await logAudit(db, {
+    actorId: actor.id,
+    action: isSms ? "RINGOTEL_SMS_LOGGED" : "RINGOTEL_CALL_LOGGED",
+    entityType: "LEAD",
+    entityId: leadId,
+    details: { phone: existing.phone, channel: isSms ? "SMS" : "CALL" },
+  });
+
+  revalidatePath(`/leads/${leadId}`);
+  revalidatePath("/leads");
+}

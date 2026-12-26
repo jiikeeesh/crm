@@ -18,6 +18,8 @@ import { hasPermission } from "@/lib/rbac";
 import { AppShell } from "@/components/AppShell";
 import { ConfirmDeleteFormButton } from "@/components/ConfirmDeleteFormButton";
 import { StepProgressBar } from "@/components/StepProgressBar";
+import { RingotelDialerActions } from "@/components/RingotelDialerActions";
+import { getRingotelConfig, normalizeDialablePhone } from "@/lib/ringotel";
 import {
   addLeadActivityAction,
   approveDepositExceptionAndBookAction,
@@ -218,15 +220,33 @@ export default async function LeadDetailPage({
             </p>
           </div>
 
-          {linkedJob && (
-            <Link
-              href={`/jobs/${linkedJob.id}`}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold rounded-lg transition"
-            >
-              <Briefcase className="w-4 h-4" />
-              View Booked Job ({linkedJob.id})
-            </Link>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {(hasPermission(user, "ringotel:call") ||
+              hasPermission(user, "ringotel:sms")) &&
+              lead.phone && (
+                <RingotelDialerActions
+                  leadId={lead.id}
+                  customerName={lead.customerName}
+                  phone={lead.phone}
+                  dialablePhone={normalizeDialablePhone(lead.phone)}
+                  serviceType={lead.serviceType}
+                  address={lead.address}
+                  quotedAmount={lead.quotedAmount}
+                  webAppUrl={getRingotelConfig().webAppUrl}
+                  canCall={hasPermission(user, "ringotel:call")}
+                  canSms={hasPermission(user, "ringotel:sms")}
+                />
+              )}
+            {linkedJob && (
+              <Link
+                href={`/jobs/${linkedJob.id}`}
+                className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold rounded-lg transition"
+              >
+                <Briefcase className="w-4 h-4" />
+                View Booked Job ({linkedJob.id})
+              </Link>
+            )}
+          </div>
         </div>
 
         {/* 5-Stage Lead Conversion Stepper (Steps Style #8) */}
