@@ -6,6 +6,12 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(self.clients.claim());
 });
 
+// Network-only pass-through fetch handler so Chromium (PC & Android) always
+// recognizes the CRM as an installable PWA while keeping CRM data 100% live.
+self.addEventListener("fetch", () => {
+  // Intentionally delegate to browser network stack
+});
+
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const targetUrl =

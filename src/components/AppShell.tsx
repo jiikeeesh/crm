@@ -26,6 +26,7 @@ import {
   CollapsibleSidebar,
   type SidebarIconName,
 } from "@/components/CollapsibleSidebar";
+import { PwaInstallButton } from "@/components/PwaInstallButton";
 
 interface NavItem {
   href: string;
@@ -63,7 +64,7 @@ const NAV_ITEMS: NavItem[] = [
   },
   {
     href: "/sales",
-    label: "Sales Dashboard",
+    label: "Dashboard",
     shortLabel: "Home",
     icon: LayoutDashboard,
     iconName: "LayoutDashboard",
@@ -72,7 +73,7 @@ const NAV_ITEMS: NavItem[] = [
   },
   {
     href: "/designer",
-    label: "Designer Dashboard",
+    label: "Dashboard",
     shortLabel: "Home",
     icon: LayoutDashboard,
     iconName: "LayoutDashboard",
@@ -81,7 +82,7 @@ const NAV_ITEMS: NavItem[] = [
   },
   {
     href: "/leads",
-    label: "Leads & Pipeline",
+    label: "Leads",
     shortLabel: "Leads",
     icon: Users,
     iconName: "Users",
@@ -90,8 +91,8 @@ const NAV_ITEMS: NavItem[] = [
   },
   {
     href: "/jobs",
-    label: "Job Board",
-    shortLabel: "Jobs",
+    label: "Operations",
+    shortLabel: "Ops",
     icon: Briefcase,
     iconName: "Briefcase",
     permission: "jobs:read",
@@ -107,8 +108,8 @@ const NAV_ITEMS: NavItem[] = [
   },
   {
     href: "/cleaner",
-    label: "Cleaner Portal",
-    shortLabel: "Portal",
+    label: "My Jobs",
+    shortLabel: "Jobs",
     icon: ClipboardCheck,
     iconName: "ClipboardCheck",
     permission: "cleaner:portal",
@@ -124,8 +125,8 @@ const NAV_ITEMS: NavItem[] = [
   },
   {
     href: "/websites-seo",
-    label: "Website",
-    shortLabel: "Website",
+    label: "Design & Web",
+    shortLabel: "Design",
     icon: Globe,
     iconName: "Globe",
     permission: "websites_seo:manage",
@@ -134,7 +135,7 @@ const NAV_ITEMS: NavItem[] = [
   },
   {
     href: "/seo",
-    label: "SEO",
+    label: "SEO Studio",
     shortLabel: "SEO",
     icon: Search,
     iconName: "Search",
@@ -143,7 +144,7 @@ const NAV_ITEMS: NavItem[] = [
   },
   {
     href: "/notifications",
-    label: "Alerts",
+    label: "Notifications",
     shortLabel: "Alerts",
     icon: Bell,
     iconName: "Bell",
@@ -152,8 +153,8 @@ const NAV_ITEMS: NavItem[] = [
   },
   {
     href: "/admin",
-    label: "Admin",
-    shortLabel: "Admin",
+    label: "Settings",
+    shortLabel: "Settings",
     icon: Shield,
     iconName: "Shield",
     permission: "admin:manage",
@@ -242,7 +243,7 @@ export async function AppShell({
   }));
 
   return (
-    <div className="min-h-screen flex flex-col md:flex-row bg-[#f3f8f8] text-slate-900">
+    <div className="min-h-[100dvh] flex flex-col md:flex-row bg-[#f3f8f8] text-slate-900">
       <TimezoneSync />
       <NotificationPoller userId={user.id} />
       <CommandPalette items={sidebarItems} />
@@ -260,72 +261,82 @@ export async function AppShell({
         }}
       />
 
-      {/* Mobile Compact Top Bar (below md) */}
-      <header className="md:hidden sticky top-0 z-40 bg-[#07222b]/95 backdrop-blur-md text-white border-b border-[#123d4a] px-4 h-14 flex items-center justify-between gap-2">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/logo.png"
-              alt="Squeaky Kleaners"
-              className="w-8 h-8 rounded-lg object-contain shrink-0"
-            />
-            <div className="text-sm font-extrabold text-[#f5b841] tracking-tight truncate">
-              Squeaky Kleaners
+      {/* Mobile Compact Top Bar (below md) — Dynamic Island & Android cutout safe */}
+      <header
+        style={{
+          paddingTop: "env(safe-area-inset-top)",
+          paddingLeft: "max(env(safe-area-inset-left), 1rem)",
+          paddingRight: "max(env(safe-area-inset-right), 1rem)",
+        }}
+        className="md:hidden sticky top-0 z-40 bg-[#07222b]/95 backdrop-blur-md text-white border-b border-[#123d4a]"
+      >
+        <div className="h-14 flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/logo.png"
+                alt="Squeaky Kleaners"
+                className="w-8 h-8 rounded-lg object-contain shrink-0"
+              />
+              <div className="text-sm font-extrabold text-[#f5b841] tracking-tight truncate">
+                Squeaky Kleaners
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5 text-[10px] text-[#9ed6e0]/80 truncate">
+              <span className="font-mono text-white font-semibold">
+                {user.staffCode || user.id}
+              </span>
+              <span>•</span>
+              <span className="text-[#f5b841] font-semibold">
+                {user.groups.join(", ")}
+              </span>
             </div>
           </div>
-          <div className="flex items-center gap-1.5 text-[10px] text-[#9ed6e0]/80 truncate">
-            <span className="font-mono text-white font-semibold">
-              {user.staffCode || user.id}
-            </span>
-            <span>•</span>
-            <span className="text-[#f5b841] font-semibold">
-              {user.groups.join(", ")}
-            </span>
-          </div>
-        </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
-          <CommandPaletteButton />
-          {topBarShortcuts.map((item) => {
-            const Icon = item.icon;
-            const active =
-              effectiveActivePath === item.href ||
-              effectiveActivePath.startsWith(item.href + "/");
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                aria-label={item.label}
-                title={item.label}
-                className={`inline-flex items-center justify-center w-9 h-9 rounded-lg transition ${
-                  active
-                    ? "bg-[#0a6c7a] text-[#f5b841] ring-1 ring-[#f5b841]/50"
-                    : "bg-[#0e3642] text-[#cdeaf0] hover:bg-[#144a5a]"
-                }`}
+          <div className="flex items-center gap-1.5 shrink-0">
+            <PwaInstallButton variant="mobile-topbar" />
+            <CommandPaletteButton />
+            {topBarShortcuts.map((item) => {
+              const Icon = item.icon;
+              const active =
+                effectiveActivePath === item.href ||
+                effectiveActivePath.startsWith(item.href + "/");
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  aria-label={item.label}
+                  title={item.label}
+                  className={`inline-flex items-center justify-center w-9 h-9 rounded-lg transition ${
+                    active
+                      ? "bg-[#0a6c7a] text-[#f5b841] ring-1 ring-[#f5b841]/50"
+                      : "bg-[#0e3642] text-[#cdeaf0] hover:bg-[#144a5a]"
+                  }`}
+                >
+                  <Icon className="w-4 h-4" />
+                </Link>
+              );
+            })}
+
+            <form action={logoutAction}>
+              <button
+                type="submit"
+                aria-label="Sign Out"
+                title="Sign Out"
+                className="inline-flex items-center justify-center w-9 h-9 sm:w-auto sm:px-2.5 gap-1.5 rounded-lg bg-[#0e3642] hover:bg-[#144a5a] text-xs font-medium text-[#cdeaf0] transition cursor-pointer"
               >
-                <Icon className="w-4 h-4" />
-              </Link>
-            );
-          })}
-
-          <form action={logoutAction}>
-            <button
-              type="submit"
-              aria-label="Sign Out"
-              title="Sign Out"
-              className="inline-flex items-center justify-center w-9 h-9 sm:w-auto sm:px-2.5 gap-1.5 rounded-lg bg-[#0e3642] hover:bg-[#144a5a] text-xs font-medium text-[#cdeaf0] transition cursor-pointer"
-            >
-              <LogOut className="w-4 h-4" />
-              <span className="hidden sm:inline">Sign Out</span>
-            </button>
-          </form>
+                <LogOut className="w-4 h-4" />
+                <span className="hidden sm:inline">Sign Out</span>
+              </button>
+            </form>
+          </div>
         </div>
       </header>
 
       {/* Main Content Area (padded at bottom on mobile so bottom nav never overlaps) */}
       <main className="flex-1 min-w-0 overflow-x-hidden">
-        <div className="w-full px-4 py-5 sm:px-6 sm:py-6 lg:px-8 lg:py-7 pb-24 md:pb-10">
+        <div className="w-full px-4 py-5 sm:px-6 sm:py-6 lg:px-8 lg:py-7 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-10">
           {children}
         </div>
       </main>
@@ -334,7 +345,11 @@ export async function AppShell({
       <nav
         aria-label="Mobile Navigation"
         className="md:hidden fixed bottom-0 inset-x-0 z-50 bg-white/95 backdrop-blur-md border-t border-slate-200/90 shadow-[0_-4px_20px_rgba(15,23,42,0.06)]"
-        style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
+        style={{
+          paddingBottom: "max(env(safe-area-inset-bottom), 6px)",
+          paddingLeft: "env(safe-area-inset-left)",
+          paddingRight: "env(safe-area-inset-right)",
+        }}
       >
         <div className="flex items-stretch justify-around max-w-xl mx-auto h-[68px] px-2">
           {bottomNavItems.map((item) => {

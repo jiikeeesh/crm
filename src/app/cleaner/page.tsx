@@ -191,27 +191,31 @@ export default async function CleanerPortalPage() {
                 : "Cleaner Job Portal • No cleaner profile is linked to this account."}
             </p>
           </div>
-          {canManageCleaners && (
-            <div className="inline-flex flex-wrap items-center gap-1 bg-white border border-slate-200 rounded-full p-1 shadow-xs shrink-0 self-start sm:self-center">
+        </div>
+
+        {/* Unified Pill Tab Switcher (identical placement on Directory & Cleaner Portal) */}
+        {canManageCleaners && (
+          <div className="max-w-full overflow-x-auto no-scrollbar pb-0.5">
+            <div className="inline-flex flex-nowrap items-center gap-1 bg-white border border-slate-200 rounded-full p-1 shadow-xs">
               <Link
                 href="/cleaners"
                 prefetch={true}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-slate-600 hover:text-slate-900 hover:bg-slate-50 text-xs sm:text-sm font-semibold transition whitespace-nowrap"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-slate-600 hover:text-slate-900 hover:bg-slate-50 text-xs sm:text-sm font-semibold transition whitespace-nowrap shrink-0"
               >
-                <Sparkles className="w-4 h-4" />
+                <Sparkles className="w-4 h-4 shrink-0" />
                 Directory
               </Link>
               <Link
                 href="/cleaner"
                 prefetch={true}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#0a6c7a] text-white text-xs sm:text-sm font-semibold shadow-xs transition whitespace-nowrap"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#0a6c7a] text-white text-xs sm:text-sm font-semibold shadow-xs transition whitespace-nowrap shrink-0"
               >
-                <ClipboardCheck className="w-4 h-4" />
-                Cleaner Portal
+                <ClipboardCheck className="w-4 h-4 shrink-0" />
+                Portal
               </Link>
             </div>
-          )}
-        </div>
+          </div>
+        )}
 
         {/* Pending Job Offers from Owner / Manager */}
         <div className="space-y-3">

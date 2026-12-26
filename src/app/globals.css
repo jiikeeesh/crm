@@ -39,6 +39,8 @@
     color: var(--foreground);
     line-height: 1.55;
     -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior-y: none;
   }
 
   h1 {
@@ -222,6 +224,15 @@
 
 .crm-card-lift:hover {
   transform: translateY(-2px);
+}
+
+/* Hide scrollbars cleanly on horizontally scrollable pill tab bars (iPad / mobile) */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 .crm-stagger > * {

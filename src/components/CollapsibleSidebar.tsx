@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { logoutAction } from "@/actions/auth";
 import { openCommandPalette } from "@/components/CommandPalette";
+import { PwaInstallButton } from "@/components/PwaInstallButton";
 
 export type SidebarIconName =
   | "LayoutDashboard"
@@ -135,7 +136,7 @@ export function CollapsibleSidebar({
         const isCol = saved === "1";
         clientCollapsedPref = isCol;
         document.cookie = `${STORAGE_KEY}=${saved}; path=/; max-age=31536000; SameSite=Lax`;
-      } else if (window.innerWidth < 1024 && clientCollapsedPref === null) {
+      } else if (window.innerWidth < 1200 && clientCollapsedPref === null) {
         clientCollapsedPref = true;
         const timer = window.setTimeout(() => setCollapsed(true), 0);
         return () => window.clearTimeout(timer);
@@ -172,7 +173,8 @@ export function CollapsibleSidebar({
         </div>
       )}
       <aside
-        className={`hidden md:flex shrink-0 bg-[#07222b] text-slate-200 flex-col border-r border-[#123d4a] sticky top-0 h-screen ${
+        style={{ paddingLeft: "env(safe-area-inset-left)" }}
+        className={`hidden md:flex shrink-0 bg-[#07222b] text-slate-200 flex-col border-r border-[#123d4a] sticky top-0 h-[100dvh] overflow-hidden ${
           animateWidth ? "transition-[width] duration-200 ease-in-out" : ""
         } ${collapsed ? "w-[74px]" : "w-64"}`}
       >
@@ -255,7 +257,7 @@ export function CollapsibleSidebar({
 
       {/* Navigation Links */}
       <nav
-        className={`flex-1 overflow-y-auto space-y-1.5 ${
+        className={`flex-1 min-h-0 overflow-y-auto no-scrollbar space-y-1.5 ${
           collapsed ? "p-2.5 flex flex-col items-center" : "p-3.5"
         }`}
       >
@@ -305,9 +307,10 @@ export function CollapsibleSidebar({
         })}
       </nav>
 
-      {/* Footer User Card & Sign Out */}
+      {/* Footer User Card, Install App & Sign Out */}
       <div
-        className={`border-t border-[#123d4a] bg-[#051920] ${
+        style={{ paddingBottom: "max(env(safe-area-inset-bottom), 0.75rem)" }}
+        className={`shrink-0 border-t border-[#123d4a] bg-[#051920] ${
           collapsed ? "p-2.5 flex flex-col items-center gap-2" : "p-4"
         }`}
       >
@@ -319,6 +322,7 @@ export function CollapsibleSidebar({
             >
               {user.name.slice(0, 2)}
             </div>
+            <PwaInstallButton variant="sidebar" collapsed={true} />
             <form action={logoutAction} className="w-full">
               <button
                 type="submit"
@@ -349,15 +353,18 @@ export function CollapsibleSidebar({
                 </span>
               ))}
             </div>
-            <form action={logoutAction} className="mt-3">
-              <button
-                type="submit"
-                className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md bg-[#0e3642] hover:bg-[#144a5a] text-xs font-medium text-[#cdeaf0] transition cursor-pointer"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-                Sign Out
-              </button>
-            </form>
+            <div className="mt-3 space-y-2">
+              <PwaInstallButton variant="sidebar" collapsed={false} />
+              <form action={logoutAction}>
+                <button
+                  type="submit"
+                  className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md bg-[#0e3642] hover:bg-[#144a5a] text-xs font-medium text-[#cdeaf0] transition cursor-pointer"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  Sign Out
+                </button>
+              </form>
+            </div>
           </>
         )}
       </div>

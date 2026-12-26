@@ -132,40 +132,40 @@ export default async function FinancePage({
           </div>
         </div>
 
-        {/* Billing & Legal Pill Tab Switcher (RBAC-gated) */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="inline-flex flex-wrap items-center gap-1 bg-white border border-slate-200 rounded-full p-1 shadow-xs">
+        {/* Billing & Legal Pill Tab Switcher (RBAC-gated, iPad/mobile scrollable) */}
+        <div className="max-w-full overflow-x-auto no-scrollbar pb-0.5">
+          <div className="inline-flex flex-nowrap items-center gap-1 bg-white border border-slate-200 rounded-full p-1 shadow-xs">
             <Link
               href="/finance"
-              className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs sm:text-sm font-semibold transition ${
+              className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition ${
                 activeTab === "finance"
                   ? "bg-[#0a6c7a] text-white shadow-xs"
                   : "text-slate-600 hover:text-slate-900 hover:bg-slate-50"
               }`}
             >
-              <Wallet className="w-4 h-4" />
-              Finance &amp; Reconciliation
+              <Wallet className="w-4 h-4 shrink-0" />
+              Finance
             </Link>
             {canManageContracts && (
               <Link
                 href="/contracts"
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition"
               >
-                <FileSignature className="w-4 h-4" />
+                <FileSignature className="w-4 h-4 shrink-0" />
                 Contracts
               </Link>
             )}
             {canViewAudit && (
               <Link
                 href="/finance?tab=audit"
-                className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs sm:text-sm font-semibold transition ${
+                className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition ${
                   activeTab === "audit"
                     ? "bg-[#0a6c7a] text-white shadow-xs"
                     : "text-slate-600 hover:text-slate-900 hover:bg-slate-50"
                 }`}
               >
-                <ShieldCheck className="w-4 h-4" />
-                Immutable Audit Trail
+                <ShieldCheck className="w-4 h-4 shrink-0" />
+                Audit Log
               </Link>
             )}
           </div>

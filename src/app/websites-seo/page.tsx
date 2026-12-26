@@ -174,7 +174,8 @@ export default async function WebsitesSeoPage({
             </p>
           </div>
           {canManageJobs && (
-            <div className="inline-flex flex-wrap items-center gap-1 bg-white border border-slate-200 rounded-full p-1 shadow-xs shrink-0 self-start sm:self-center">
+            <div className="max-w-full overflow-x-auto no-scrollbar pb-0.5 self-start sm:self-center">
+              <div className="inline-flex flex-nowrap items-center gap-1 bg-white border border-slate-200 rounded-full p-1 shadow-xs">
               {hasPermission(user, "leads:read") && (
                 <Link
                   href="/leads"
@@ -182,7 +183,7 @@ export default async function WebsitesSeoPage({
                   className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-slate-600 hover:text-slate-900 hover:bg-slate-50 text-xs sm:text-sm font-semibold transition whitespace-nowrap"
                 >
                   <Users className="w-4 h-4" />
-                  Leads &amp; Pipeline
+                  Leads
                 </Link>
               )}
               <Link
@@ -191,7 +192,7 @@ export default async function WebsitesSeoPage({
                 className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-slate-600 hover:text-slate-900 hover:bg-slate-50 text-xs sm:text-sm font-semibold transition whitespace-nowrap"
               >
                 <Briefcase className="w-4 h-4" />
-                Cleaning Jobs
+                Jobs
               </Link>
               <Link
                 href="/websites-seo"
@@ -199,7 +200,7 @@ export default async function WebsitesSeoPage({
                 className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#0a6c7a] text-white text-xs sm:text-sm font-semibold shadow-xs whitespace-nowrap"
               >
                 <Globe className="w-4 h-4" />
-                Website
+                Design
               </Link>
               {canUseStaffMail && (
                 <Link
@@ -208,9 +209,10 @@ export default async function WebsitesSeoPage({
                   className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-slate-600 hover:text-slate-900 hover:bg-slate-50 text-xs sm:text-sm font-semibold transition whitespace-nowrap"
                 >
                   <Mail className="w-4 h-4" />
-                  Staff Mail
+                  Mail
                 </Link>
               )}
+              </div>
             </div>
           )}
         </div>

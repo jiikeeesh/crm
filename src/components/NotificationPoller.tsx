@@ -195,7 +195,7 @@ export function NotificationPoller({ userId }: { userId: string }) {
     <>
       {/* One-click prompt to enable background PC & Phone OS alerts */}
       {permState === "default" && !bannerDismissed && (
-        <div className="fixed bottom-20 lg:bottom-5 right-4 z-50 max-w-xs bg-[#07222b] text-white border border-[#244475] rounded-2xl shadow-lg p-3.5 flex items-start gap-3 crm-toast-in">
+        <div className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] md:bottom-5 right-4 z-50 max-w-xs bg-[#07222b] text-white border border-[#244475] rounded-2xl shadow-lg p-3.5 flex items-start gap-3 crm-toast-in">
           <div className="w-8 h-8 rounded-xl bg-[#0a6c7a] flex items-center justify-center shrink-0 mt-0.5">
             <BellRing className="w-4 h-4 text-white crm-bell-ring" />
           </div>
@@ -235,9 +235,12 @@ export function NotificationPoller({ userId }: { userId: string }) {
         </div>
       )}
 
-      {/* Live In-App Toast Stack */}
+      {/* Live In-App Toast Stack (Dynamic Island & Android cutout safe) */}
       {toasts.length > 0 && (
-        <div className="fixed top-4 right-4 z-50 w-[calc(100vw-2rem)] max-w-sm space-y-2">
+        <div
+          style={{ top: "calc(env(safe-area-inset-top) + 1rem)" }}
+          className="fixed right-4 z-50 w-[calc(100vw-2rem)] max-w-sm space-y-2"
+        >
           {toasts.map((t, index) => (
             <div
               key={t.id}

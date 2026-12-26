@@ -282,9 +282,9 @@ export default async function AdminPage({
           </div>
         )}
 
-        {/* Unified Pill Tab Bar (matching Analytics & Billing & Legal) */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="inline-flex flex-wrap items-center gap-1 bg-white border border-slate-200 rounded-full p-1 shadow-xs">
+        {/* Unified Pill Tab Bar (scrolls cleanly on iPad & mobile without wrapping) */}
+        <div className="max-w-full overflow-x-auto no-scrollbar pb-0.5">
+          <div className="inline-flex flex-nowrap items-center gap-1 bg-white border border-slate-200 rounded-full p-1 shadow-xs">
             {tabs.map((t) => {
               const Icon = t.icon;
               const active = activeTab === t.id;
