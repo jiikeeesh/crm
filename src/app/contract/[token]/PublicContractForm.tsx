@@ -2,6 +2,7 @@
 
 import { useActionState, useEffect, useRef, useState } from "react";
 import { submitPublicContractAction } from "@/actions/contracts";
+import { ModernDatePicker } from "@/components/ModernDatePicker";
 import {
   getContractTemplate,
   type ContractTemplateId,
@@ -274,14 +275,14 @@ export function PublicContractForm({
             <label className="block text-xs font-semibold text-slate-700 mb-1">
               Start Date *
             </label>
-            <input
+            <ModernDatePicker
               name="startDate"
-              type="date"
+              mode="date"
               required
               defaultValue={
                 defaultStartDate || new Date().toISOString().slice(0, 10)
               }
-              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white"
+              placeholder="Select start date"
             />
             {fe.startDate && (
               <p className="text-xs text-rose-600 mt-1">{fe.startDate}</p>

@@ -13,6 +13,7 @@ import { requirePagePermission } from "@/lib/auth";
 import { hasPermission } from "@/lib/rbac";
 import { AppShell } from "@/components/AppShell";
 import { WebSeoAttachments } from "@/components/WebSeoAttachments";
+import { ModernDatePicker } from "@/components/ModernDatePicker";
 import {
   addWebSeoCommentAction,
   createWebSeoTaskAction,
@@ -341,10 +342,10 @@ export default async function WebsitesSeoPage({
                 <label className="block text-xs font-semibold text-slate-600 mb-1">
                   Due Date
                 </label>
-                <input
+                <ModernDatePicker
                   name="dueDate"
-                  type="date"
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white"
+                  mode="date"
+                  placeholder="Select due date"
                 />
               </div>
             </div>
@@ -598,13 +599,15 @@ export default async function WebsitesSeoPage({
                             </option>
                           ))}
                         </select>
-                        <input
-                          name="dueDate"
-                          type="date"
-                          defaultValue={task.dueDate || ""}
-                          title="Update Due Date"
-                          className="px-3 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
-                        />
+                        <div className="min-w-[175px]">
+                          <ModernDatePicker
+                            name="dueDate"
+                            mode="date"
+                            defaultValue={task.dueDate || ""}
+                            placeholder="Due date"
+                            className="py-1.5 text-xs"
+                          />
+                        </div>
                         <button
                           type="submit"
                           className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg cursor-pointer"

@@ -18,6 +18,7 @@ import { hasPermission } from "@/lib/rbac";
 import { AppShell } from "@/components/AppShell";
 import { ConfirmDeleteFormButton } from "@/components/ConfirmDeleteFormButton";
 import { StepProgressBar } from "@/components/StepProgressBar";
+import { ModernDatePicker } from "@/components/ModernDatePicker";
 import { RingotelDialerActions } from "@/components/RingotelDialerActions";
 import { getRingotelConfig, normalizeDialablePhone } from "@/lib/ringotel";
 import {
@@ -328,11 +329,11 @@ export default async function LeadDetailPage({
                   <label className="block text-xs font-medium text-slate-600 mb-1">
                     Preferred Date
                   </label>
-                  <input
+                  <ModernDatePicker
                     name="preferredDate"
-                    type="date"
+                    mode="date"
                     defaultValue={lead.preferredDate || ""}
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                    placeholder="Select preferred date"
                   />
                 </div>
 
@@ -494,11 +495,10 @@ export default async function LeadDetailPage({
                       </div>
                     </>
                   )}
-                  <input
+                  <ModernDatePicker
                     name="nextFollowUpAt"
-                    type="datetime-local"
-                    title="Set Next Follow-Up"
-                    className="px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+                    mode="datetime"
+                    placeholder="Next follow-up date & time"
                   />
                 </div>
                 <textarea
@@ -822,15 +822,15 @@ export default async function LeadDetailPage({
                           <label className="block text-[11px] text-emerald-900 mb-1">
                             Job Date
                           </label>
-                          <input
+                          <ModernDatePicker
                             name="scheduledDate"
-                            type="date"
+                            mode="date"
                             required
                             defaultValue={
                               lead.preferredDate ||
                               new Date().toISOString().slice(0, 10)
                             }
-                            className="w-full px-2.5 py-1.5 text-sm border border-emerald-300 rounded bg-white"
+                            className="py-1.5 border-emerald-300"
                           />
                         </div>
                         <div>
@@ -880,15 +880,15 @@ export default async function LeadDetailPage({
                         className="w-full px-2.5 py-1.5 text-sm border border-indigo-300 rounded bg-white"
                       />
                       <div className="grid grid-cols-2 gap-2">
-                        <input
+                        <ModernDatePicker
                           name="scheduledDate"
-                          type="date"
+                          mode="date"
                           required
                           defaultValue={
                             lead.preferredDate ||
                             new Date().toISOString().slice(0, 10)
                           }
-                          className="w-full px-2.5 py-1.5 text-sm border border-indigo-300 rounded bg-white"
+                          className="py-1.5 border-indigo-300"
                         />
                         <input
                           name="scheduledTime"

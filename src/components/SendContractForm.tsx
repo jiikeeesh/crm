@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { sendContractAction } from "@/actions/contracts";
+import { ModernDatePicker } from "@/components/ModernDatePicker";
 import { CONTRACT_TEMPLATES, type ContractTemplateId } from "@/lib/contract-template";
 import { Check, Copy, FileText, Send } from "lucide-react";
 
@@ -214,10 +215,10 @@ export function SendContractForm({
               <label className="block text-xs font-semibold text-slate-600 mb-1">
                 Start Date
               </label>
-              <input
+              <ModernDatePicker
                 name="startDate"
-                type="date"
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white"
+                mode="date"
+                placeholder="Select start date"
               />
             </div>
           </div>

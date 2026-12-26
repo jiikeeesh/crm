@@ -15,6 +15,7 @@ import { hasPermission } from "@/lib/rbac";
 import { syncWebsiteLeads } from "@/lib/website-leads-sync";
 import { AppShell } from "@/components/AppShell";
 import { PillPagination } from "@/components/PillPagination";
+import { ModernDatePicker } from "@/components/ModernDatePicker";
 import { addLeadActivityAction, createLeadAction } from "@/actions/leads";
 import {
   DEPOSIT_STATUS_COLORS,
@@ -824,10 +825,10 @@ export default async function LeadsPage({
               <label className="block text-xs font-medium text-slate-600 mb-1">
                 Preferred Date
               </label>
-              <input
+              <ModernDatePicker
                 name="preferredDate"
-                type="date"
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                mode="date"
+                placeholder="Select preferred date"
               />
             </div>
             <div>
@@ -867,10 +868,10 @@ export default async function LeadsPage({
               <label className="block text-xs font-medium text-slate-600 mb-1">
                 Next Follow-Up
               </label>
-              <input
+              <ModernDatePicker
                 name="nextFollowUpAt"
-                type="datetime-local"
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                mode="datetime"
+                placeholder="Select follow-up date & time"
               />
             </div>
             <div className="md:col-span-3">

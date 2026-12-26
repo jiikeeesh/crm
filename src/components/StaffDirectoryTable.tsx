@@ -9,6 +9,7 @@ import { sendRoleAgreementAction } from "@/actions/contracts";
 import { directDeleteRecordAction } from "@/actions/deletions";
 import { ResetPasswordButton } from "@/components/ResetPasswordButton";
 import { ConfirmDeleteFormButton } from "@/components/ConfirmDeleteFormButton";
+import { ModernDatePicker } from "@/components/ModernDatePicker";
 import { getDefaultRoleScheduleForGroups } from "@/lib/contract-template";
 import { ChevronRight, FileText, Send, Shield, Trash2, UserCog, X } from "lucide-react";
 
@@ -478,11 +479,11 @@ export function StaffDirectoryTable({
                           <label className="block text-[11px] font-semibold text-slate-600 mb-1">
                             Start Date
                           </label>
-                          <input
+                          <ModernDatePicker
                             name="startDate"
-                            type="date"
+                            mode="date"
                             defaultValue={new Date().toISOString().slice(0, 10)}
-                            className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                            className="py-1.5 text-xs"
                           />
                         </div>
                       </div>
