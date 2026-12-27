@@ -223,10 +223,10 @@ export const PERMISSION_SECTIONS: {
   {
     title: "Billing & Legal (Finance, Records, Contracts & Audit Log)",
     items: [
-      { key: "finance:view", label: "Finance & Reconciliation" },
-      { key: "finance:records", label: "Payment Records & CSV Export" },
+      { key: "finance:view", label: "Finance, Square/Cash Ledger & Reconciliation" },
+      { key: "finance:records", label: "Payment Records, Square/Cash Totals & CSV Export" },
       { key: "finance:record", label: "Record Payments" },
-      { key: "finance:reconcile", label: "Verify Cash Handover" },
+      { key: "finance:reconcile", label: "Confirm Hand Cash Received from Cleaners" },
       { key: "finance:adjust", label: "Record Payment Adjustments" },
       { key: "invoices:manage", label: "Square Invoices" },
       { key: "commissions:manage", label: "Manage Commissions" },

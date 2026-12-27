@@ -171,12 +171,27 @@ export default async function FinancePage({
       let remainingQrOnline = 0;
       let remainingHandCash = 0;
       let cashCollectedByCleaner = 0;
+      const pendingHandoverPaymentIds: string[] = [];
+      let hasRemittedHandover = false;
+      let latestHandoverVerifiedIso: string | null = null;
       let earliestAdvanceIso: string | null = null;
       let latestFinalPayIso: string | null = null;
 
       for (const p of leadPayments) {
         if (isCleanerHandCash(p.method)) {
           cashCollectedByCleaner += p.amount;
+          if (
+            p.status === "CASH_HELD_BY_CLEANER" ||
+            p.status === "REMITTANCE_PENDING"
+          ) {
+            pendingHandoverPaymentIds.push(p.id);
+          } else if (p.status === "REMITTED" || p.status === "VERIFIED") {
+            hasRemittedHandover = true;
+            const vAt = p.handoverVerifiedAt || p.recordedAt;
+            if (!latestHandoverVerifiedIso || vAt > latestHandoverVerifiedIso) {
+              latestHandoverVerifiedIso = vAt;
+            }
+          }
         }
         if (p.kind === "DEPOSIT") {
           advancePaid += p.amount;
@@ -256,6 +271,8 @@ export default async function FinancePage({
         advanceMethod,
         remainingQrOnline: Number(remainingQrOnline.toFixed(2)),
         remainingHandCash: Number(remainingHandCash.toFixed(2)),
+        totalSquareOnline: Number((advanceQr + remainingQrOnline).toFixed(2)),
+        totalHandCash: Number((advanceCash + remainingHandCash).toFixed(2)),
         totalPaid,
         balanceDue,
         cleanerName,
@@ -263,6 +280,14 @@ export default async function FinancePage({
         cashHeldByCleaner: cleanerCash,
         companyGivesCleaner,
         cleanerReturnsToCompany,
+        pendingHandoverPaymentIds,
+        handoverVerified:
+          cleanerCash > 0 &&
+          pendingHandoverPaymentIds.length === 0 &&
+          hasRemittedHandover,
+        handoverVerifiedLabel: latestHandoverVerifiedIso
+          ? formatDateTime(latestHandoverVerifiedIso)
+          : null,
         leadDateIso: lead.createdAt,
         leadDateLabel: formatDateTime(lead.createdAt),
         advanceDateIso: earliestAdvanceIso,
@@ -295,14 +320,37 @@ export default async function FinancePage({
   const cleanerMap = new Map(allCleaners.map((c) => [c.id, c]));
   const jobMap = new Map(allJobs.map((j) => [j.id, j]));
 
+  const isCashPaymentMethod = (m: string) => {
+    const u = (m || "").toUpperCase();
+    return (
+      u === "CASH_TO_CLEANER" ||
+      u === "CASH_TO_COMPANY" ||
+      u === "HAND_CASH" ||
+      u.includes("CASH")
+    );
+  };
+
   const pendingHandovers = allPayments.filter(
     (p) =>
       p.status === "CASH_HELD_BY_CLEANER" || p.status === "REMITTANCE_PENDING"
   );
   const cashHeldTotal = pendingHandovers.reduce((sum, p) => sum + p.amount, 0);
-  const verifiedTotal = allPayments
-    .filter((p) => p.status === "VERIFIED" || p.status === "REMITTED")
+  const verifiedPayments = allPayments.filter(
+    (p) => p.status === "VERIFIED" || p.status === "REMITTED"
+  );
+  const verifiedTotal = verifiedPayments.reduce((sum, p) => sum + p.amount, 0);
+  const squarePayments = verifiedPayments.filter(
+    (p) => !isCashPaymentMethod(p.method)
+  );
+  const squareOnlineTotal = squarePayments.reduce((sum, p) => sum + p.amount, 0);
+  const squareDepositTotal = squarePayments
+    .filter((p) => p.kind === "DEPOSIT")
     .reduce((sum, p) => sum + p.amount, 0);
+  const squareBalanceTotal = squareOnlineTotal - squareDepositTotal;
+  const handCashVerifiedTotal = verifiedPayments
+    .filter((p) => isCashPaymentMethod(p.method))
+    .reduce((sum, p) => sum + p.amount, 0);
+  const handCashGrandTotal = handCashVerifiedTotal + cashHeldTotal;
 
   const PAYMENTS_PAGE_SIZE = 20;
   const totalPaymentPages = Math.max(
@@ -396,40 +444,65 @@ export default async function FinancePage({
           <BillingRecordsPanel
             records={billingRecords}
             generatedAtIso={new Date().toISOString()}
+            canReconcile={canReconcile}
           />
         )}
 
         {activeTab === "finance" && (
         <>
-        {/* Summary Strip */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
-            <div className="text-xs font-medium text-slate-500">
-              Verified / Remitted Revenue (AUD)
+        {/* Account Balance Breakdown: Square vs Hand Cash */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="bg-white border border-indigo-200 rounded-2xl p-4 shadow-xs">
+            <div className="text-xs font-semibold text-indigo-700">
+              Money in Square (Online / QR)
             </div>
-            <div className="text-2xl font-bold text-emerald-700 mt-1">
-              {formatCurrency(verifiedTotal)}{" "}
-              <span className="text-xs font-bold text-emerald-600">AUD</span>
+            <div className="text-2xl font-bold text-indigo-800 mt-1">
+              {formatCurrency(squareOnlineTotal)}{" "}
+              <span className="text-xs font-bold text-indigo-500">AUD</span>
+            </div>
+            <div className="text-[11px] text-slate-500 mt-0.5">
+              Adv: {formatCurrency(squareDepositTotal)} &bull; Bal:{" "}
+              {formatCurrency(squareBalanceTotal)}
             </div>
           </div>
-          <div className="bg-white border border-rose-200 rounded-xl p-4 shadow-sm">
-            <div className="text-xs font-medium text-rose-700">
-              Cash Held by Cleaners (AUD — Remittance Pending)
+
+          <div className="bg-white border border-amber-200 rounded-2xl p-4 shadow-xs">
+            <div className="text-xs font-semibold text-amber-800">
+              Hand Cash Received (Verified)
+            </div>
+            <div className="text-2xl font-bold text-amber-700 mt-1">
+              {formatCurrency(handCashVerifiedTotal)}{" "}
+              <span className="text-xs font-bold text-amber-500">AUD</span>
+            </div>
+            <div className="text-[11px] text-slate-500 mt-0.5">
+              Total Hand Cash (incl. pending):{" "}
+              {formatCurrency(handCashGrandTotal)}
+            </div>
+          </div>
+
+          <div className="bg-white border border-rose-200 rounded-2xl p-4 shadow-xs">
+            <div className="text-xs font-semibold text-rose-700">
+              Hand Cash Held by Cleaners
             </div>
             <div className="text-2xl font-bold text-rose-700 mt-1">
               {formatCurrency(cashHeldTotal)}{" "}
               <span className="text-xs font-bold text-rose-500">AUD</span>
             </div>
-            <div className="text-xs text-slate-500 mt-0.5">
+            <div className="text-[11px] text-slate-500 mt-0.5">
               {pendingHandovers.length} handover(s) awaiting verification
             </div>
           </div>
-          <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
-            <div className="text-xs font-medium text-slate-500">
-              Immutable Ledger Entries
+
+          <div className="bg-white border border-emerald-200 rounded-2xl p-4 shadow-xs">
+            <div className="text-xs font-semibold text-emerald-700">
+              Total Verified Revenue (Square + Cash)
             </div>
-            <div className="text-2xl font-bold text-slate-900 mt-1">
-              {allPayments.length}
+            <div className="text-2xl font-bold text-emerald-700 mt-1">
+              {formatCurrency(verifiedTotal)}{" "}
+              <span className="text-xs font-bold text-emerald-600">AUD</span>
+            </div>
+            <div className="text-[11px] text-slate-500 mt-0.5">
+              {allPayments.length} immutable ledger entries
             </div>
           </div>
         </div>
@@ -448,24 +521,47 @@ export default async function FinancePage({
                   ? cleanerMap.get(job.cleanerId)
                   : null;
                 const lead = p.leadId ? leadMap.get(p.leadId) : null;
+                const cleanerComm = job?.cleanerPayoutAmount || 0;
+                const netReturnToCo = Math.max(
+                  0,
+                  Number((p.amount - cleanerComm).toFixed(2))
+                );
                 return (
                   <div
                     key={p.id}
                     className="bg-white border border-rose-200 rounded-lg p-4 flex flex-wrap items-center justify-between gap-4"
                   >
-                    <div>
+                    <div className="space-y-1">
                       <div className="text-sm font-bold text-slate-900">
                         <span className="font-mono text-indigo-700 mr-2">
                           {p.id}
                         </span>
-                        {formatCurrency(p.amount)} held by{" "}
+                        {formatCurrency(p.amount)} Hand Cash collected by{" "}
                         {cleaner?.name || "Assigned Cleaner"}
                       </div>
-                      <div className="text-xs text-slate-600 mt-0.5">
+                      <div className="text-xs text-slate-600">
                         Job {p.jobId} ({lead?.customerName}) • Logged{" "}
                         {formatDateTime(p.recordedAt)} by{" "}
                         {userMap.get(p.recordedById)}
                       </div>
+                      {cleanerComm > 0 && (
+                        <div className="flex flex-wrap items-center gap-2 text-[11px] pt-0.5">
+                          <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-semibold">
+                            Cleaner Commission: {formatCurrency(cleanerComm)}
+                          </span>
+                          {netReturnToCo > 0 ? (
+                            <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 font-bold">
+                              Remaining to Receive from Cleaner:{" "}
+                              {formatCurrency(netReturnToCo)}
+                            </span>
+                          ) : (
+                            <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold">
+                              Within Cleaner Commission (Top-up:{" "}
+                              {formatCurrency(Math.max(0, cleanerComm - p.amount))})
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </div>
 
                     {canReconcile && (
@@ -476,7 +572,7 @@ export default async function FinancePage({
                         <input type="hidden" name="paymentId" value={p.id} />
                         <input
                           name="handoverNote"
-                          placeholder="Handover receipt / note"
+                          placeholder="Cash / PayID ref note"
                           className="w-full sm:w-48 px-3 py-2 text-xs border border-slate-300 rounded-lg"
                         />
                         <button
@@ -484,7 +580,9 @@ export default async function FinancePage({
                           className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold rounded-lg shrink-0 cursor-pointer"
                         >
                           <CheckCircle2 className="w-3.5 h-3.5" />
-                          Verify Daily Handover
+                          {netReturnToCo > 0
+                            ? `Confirm Received ${formatCurrency(netReturnToCo)}`
+                            : "Confirm Handover Settled"}
                         </button>
                       </form>
                     )}

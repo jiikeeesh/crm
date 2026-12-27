@@ -224,6 +224,45 @@ export async function verifyCashHandoverAction(formData: FormData) {
   revalidatePath("/dashboard");
 }
 
+/**
+ * Safe wrapper for verifying one or more pending cleaner hand-cash payments
+ * (used by both the Finance Reconciliation Queue and Billing & Legal → Records).
+ */
+export async function verifyCashHandoverSafeAction(
+  formData: FormData
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const rawIds = String(
+      formData.get("paymentIds") || formData.get("paymentId") || ""
+    )
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const handoverNote = String(formData.get("handoverNote") || "").trim();
+
+    if (rawIds.length === 0) {
+      return { ok: false, error: "No pending hand-cash payment selected." };
+    }
+
+    for (const id of rawIds) {
+      const fd = new FormData();
+      fd.set("paymentId", id);
+      if (handoverNote) fd.set("handoverNote", handoverNote);
+      await verifyCashHandoverAction(fd);
+    }
+
+    return { ok: true };
+  } catch (err) {
+    return {
+      ok: false,
+      error:
+        err instanceof Error
+          ? err.message
+          : "Could not verify cleaner cash handover.",
+    };
+  }
+}
+
 export async function recordPaymentAdjustmentAction(formData: FormData) {
   const actor = await requirePermission("finance:adjust");
   const db = await getDb();

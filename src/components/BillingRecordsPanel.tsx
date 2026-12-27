@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Download,
   Search,
@@ -12,9 +13,12 @@ import {
   Wallet,
   ChevronLeft,
   ChevronRight,
+  CheckCircle2,
+  Loader2,
   X,
 } from "lucide-react";
 import { ModernDatePicker } from "@/components/ModernDatePicker";
+import { verifyCashHandoverSafeAction } from "@/actions/finance";
 
 export interface BillingRecordRow {
   leadId: string;
@@ -28,6 +32,8 @@ export interface BillingRecordRow {
   advanceMethod: string;
   remainingQrOnline: number;
   remainingHandCash: number;
+  totalSquareOnline: number;
+  totalHandCash: number;
   totalPaid: number;
   balanceDue: number;
   cleanerName: string | null;
@@ -35,6 +41,9 @@ export interface BillingRecordRow {
   cashHeldByCleaner: number;
   companyGivesCleaner: number;
   cleanerReturnsToCompany: number;
+  pendingHandoverPaymentIds: string[];
+  handoverVerified: boolean;
+  handoverVerifiedLabel: string | null;
   leadDateIso: string;
   leadDateLabel: string;
   advanceDateIso: string | null;
@@ -85,14 +94,23 @@ function formatAud(amount: number): string {
 export function BillingRecordsPanel({
   records,
   generatedAtIso,
+  canReconcile = false,
 }: {
   records: BillingRecordRow[];
   generatedAtIso: string;
+  canReconcile?: boolean;
 }) {
+  const router = useRouter();
   const [range, setRange] = useState<RangeKey>("30d");
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
   const [downloadOpen, setDownloadOpen] = useState(false);
+  const [handoverTarget, setHandoverTarget] = useState<BillingRecordRow | null>(
+    null
+  );
+  const [handoverNote, setHandoverNote] = useState("");
+  const [verifyingHandover, setVerifyingHandover] = useState(false);
+  const [handoverError, setHandoverError] = useState<string | null>(null);
   const [downloadMode, setDownloadMode] = useState<"preset" | "custom">(
     "preset"
   );
@@ -142,6 +160,15 @@ export function BillingRecordsPanel({
         acc.advance += r.advancePaid;
         acc.remQr += r.remainingQrOnline;
         acc.remCash += r.remainingHandCash;
+        acc.totalSquare += r.totalSquareOnline;
+        acc.totalCash += r.totalHandCash;
+        acc.cashVerified += r.handoverVerified
+          ? r.totalHandCash
+          : r.pendingHandoverPaymentIds.length === 0
+            ? r.totalHandCash
+            : 0;
+        acc.cashPending +=
+          r.pendingHandoverPaymentIds.length > 0 ? r.cashHeldByCleaner : 0;
         acc.paid += r.totalPaid;
         acc.balance += r.balanceDue;
         acc.cleanerComm += r.cleanerCommission;
@@ -155,6 +182,10 @@ export function BillingRecordsPanel({
         advance: 0,
         remQr: 0,
         remCash: 0,
+        totalSquare: 0,
+        totalCash: 0,
+        cashVerified: 0,
+        cashPending: 0,
         paid: 0,
         balance: 0,
         cleanerComm: 0,
@@ -200,6 +231,8 @@ export function BillingRecordsPanel({
       "Advance Method",
       "Remaining Paid - QR / Online (AUD)",
       "Remaining Paid - Hand Cash (AUD)",
+      "Total in Square (AUD)",
+      "Total Hand Cash (AUD)",
       "Total Paid (AUD)",
       "Balance Due (AUD)",
       "Cleaner Name",
@@ -207,6 +240,7 @@ export function BillingRecordsPanel({
       "Hand Cash Held by Cleaner (AUD)",
       "Company to Give Cleaner (AUD)",
       "Cleaner to Return to Company (AUD)",
+      "Cleaner Hand Cash Status",
       "Lead Created Date",
       "Advance Paid Date",
       "Final Payment Date",
@@ -228,6 +262,8 @@ export function BillingRecordsPanel({
           r.advanceMethod,
           r.remainingQrOnline.toFixed(2),
           r.remainingHandCash.toFixed(2),
+          r.totalSquareOnline.toFixed(2),
+          r.totalHandCash.toFixed(2),
           r.totalPaid.toFixed(2),
           r.balanceDue.toFixed(2),
           r.cleanerName || "-",
@@ -235,6 +271,11 @@ export function BillingRecordsPanel({
           r.cashHeldByCleaner.toFixed(2),
           r.companyGivesCleaner.toFixed(2),
           r.cleanerReturnsToCompany.toFixed(2),
+          r.cashHeldByCleaner <= 0
+            ? "N/A (Online)"
+            : r.handoverVerified
+              ? `Received (${r.handoverVerifiedLabel || "Verified"})`
+              : "Pending from Cleaner",
           r.leadDateLabel,
           r.advanceDateLabel || "-",
           r.finalPaymentDateLabel || "-",
@@ -243,6 +284,59 @@ export function BillingRecordsPanel({
           .map(csvCell)
           .join(",")
       ),
+      "",
+      ["ACCOUNTING SUMMARY", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""].map(csvCell).join(","),
+      [
+        "Total Money in Square (Online / QR)",
+        exportRows.reduce((s, r) => s + r.totalSquareOnline, 0).toFixed(2),
+        "AUD",
+      ]
+        .map(csvCell)
+        .join(","),
+      [
+        "Total Hand Cash (All)",
+        exportRows.reduce((s, r) => s + r.totalHandCash, 0).toFixed(2),
+        "AUD",
+      ]
+        .map(csvCell)
+        .join(","),
+      [
+        "Total Collected (Square + Hand Cash)",
+        exportRows.reduce((s, r) => s + r.totalPaid, 0).toFixed(2),
+        "AUD",
+      ]
+        .map(csvCell)
+        .join(","),
+      [
+        "Total Cleaner Commissions",
+        exportRows.reduce((s, r) => s + r.cleanerCommission, 0).toFixed(2),
+        "AUD",
+      ]
+        .map(csvCell)
+        .join(","),
+      [
+        "Company to Give Cleaners (Online)",
+        exportRows.reduce((s, r) => s + r.companyGivesCleaner, 0).toFixed(2),
+        "AUD",
+      ]
+        .map(csvCell)
+        .join(","),
+      [
+        "Cleaners to Return to Company (Hand Cash)",
+        exportRows.reduce((s, r) => s + r.cleanerReturnsToCompany, 0).toFixed(2),
+        "AUD",
+      ]
+        .map(csvCell)
+        .join(","),
+      [
+        "Net Company Revenue (Collected - Cleaner Comm.)",
+        exportRows
+          .reduce((s, r) => s + (r.totalPaid - r.cleanerCommission), 0)
+          .toFixed(2),
+        "AUD",
+      ]
+        .map(csvCell)
+        .join(","),
     ];
 
     // UTF-8 BOM so Microsoft Excel opens currency & symbols cleanly
@@ -335,6 +429,53 @@ export function BillingRecordsPanel({
               placeholder="Search Lead ID, Job ID, client..."
               className="w-full pl-9 pr-3 py-2 text-xs border border-slate-300 rounded-xl bg-white"
             />
+          </div>
+        </div>
+      </div>
+
+      {/* Square vs. Hand Cash Account Balance Strip */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <div className="bg-[#07222b] text-white rounded-2xl p-4 shadow-xs border border-[#123d4a]">
+          <div className="text-[11px] font-bold uppercase tracking-wide text-[#9ed6e0] flex items-center gap-1.5">
+            <QrCode className="w-3.5 h-3.5 text-[#f5b841]" />
+            Money in Square (Online / QR)
+          </div>
+          <div className="text-2xl font-extrabold text-white mt-1 font-mono">
+            {formatAud(totals.totalSquare)}{" "}
+            <span className="text-xs font-sans text-[#f5b841]">AUD</span>
+          </div>
+          <div className="text-[11px] text-[#9ed6e0]/80 mt-0.5">
+            Includes all online advances + QR/card final balances
+          </div>
+        </div>
+
+        <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 shadow-xs">
+          <div className="text-[11px] font-bold uppercase tracking-wide text-amber-800 flex items-center gap-1.5">
+            <Banknote className="w-3.5 h-3.5 text-amber-700" />
+            Money in Hand Cash
+          </div>
+          <div className="text-2xl font-extrabold text-amber-900 mt-1 font-mono">
+            {formatAud(totals.totalCash)}{" "}
+            <span className="text-xs font-sans text-amber-700">AUD</span>
+          </div>
+          <div className="text-[11px] text-amber-800/80 mt-0.5">
+            Verified: <strong>{formatAud(totals.cashVerified)}</strong> &bull;
+            Pending w/ Cleaners: <strong>{formatAud(totals.cashPending)}</strong>
+          </div>
+        </div>
+
+        <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 shadow-xs">
+          <div className="text-[11px] font-bold uppercase tracking-wide text-emerald-800 flex items-center gap-1.5">
+            <Wallet className="w-3.5 h-3.5 text-emerald-700" />
+            Net Company Account (After Cleaner Comm.)
+          </div>
+          <div className="text-2xl font-extrabold text-emerald-800 mt-1 font-mono">
+            {formatAud(totals.paid - totals.cleanerComm)}{" "}
+            <span className="text-xs font-sans text-emerald-700">AUD</span>
+          </div>
+          <div className="text-[11px] text-emerald-800/80 mt-0.5">
+            Total Collected {formatAud(totals.paid)} &minus; Cleaner Comm.{" "}
+            {formatAud(totals.cleanerComm)}
           </div>
         </div>
       </div>
@@ -575,14 +716,70 @@ export function BillingRecordsPanel({
                                   : " (Online)"}
                               </span>
                             ) : r.cleanerReturnsToCompany > 0 ? (
-                              <span className="inline-flex px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold">
-                                Keeps {formatAud(r.cleanerCommission)} &bull;
-                                Return Co: {formatAud(r.cleanerReturnsToCompany)}
-                              </span>
+                              <div className="space-y-1">
+                                <span className="inline-flex px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold">
+                                  Keeps {formatAud(r.cleanerCommission)} &bull;
+                                  Return Co:{" "}
+                                  {formatAud(r.cleanerReturnsToCompany)}
+                                </span>
+                                {r.handoverVerified ? (
+                                  <div
+                                    title={
+                                      r.handoverVerifiedLabel
+                                        ? `Verified on ${r.handoverVerifiedLabel}`
+                                        : "Verified"
+                                    }
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold"
+                                  >
+                                    <CheckCircle2 className="w-3 h-3" />
+                                    Received from Cleaner
+                                  </div>
+                                ) : r.pendingHandoverPaymentIds.length > 0 &&
+                                  canReconcile ? (
+                                  <div>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setHandoverTarget(r);
+                                        setHandoverNote("");
+                                        setHandoverError(null);
+                                      }}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-bold transition cursor-pointer"
+                                    >
+                                      <CheckCircle2 className="w-3 h-3" />
+                                      Confirm Received{" "}
+                                      {formatAud(r.cleanerReturnsToCompany)}
+                                    </button>
+                                  </div>
+                                ) : r.pendingHandoverPaymentIds.length > 0 ? (
+                                  <div className="text-[10px] font-semibold text-rose-600">
+                                    Awaiting cleaner handover
+                                  </div>
+                                ) : null}
+                              </div>
                             ) : (
-                              <span className="inline-flex px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
-                                Settled (Kept {formatAud(r.cleanerCommission)})
-                              </span>
+                              <div className="space-y-1">
+                                <span className="inline-flex px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
+                                  Settled (Kept {formatAud(r.cleanerCommission)})
+                                </span>
+                                {r.pendingHandoverPaymentIds.length > 0 &&
+                                  canReconcile && (
+                                    <div>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setHandoverTarget(r);
+                                          setHandoverNote("");
+                                          setHandoverError(null);
+                                        }}
+                                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-bold transition cursor-pointer"
+                                      >
+                                        <CheckCircle2 className="w-3 h-3" />
+                                        Verify Cash Handover
+                                      </button>
+                                    </div>
+                                  )}
+                              </div>
                             )}
                           </div>
                         ) : (
@@ -661,6 +858,144 @@ export function BillingRecordsPanel({
           </div>
         )}
       </div>
+
+      {/* Confirm Received Remaining Hand Cash from Cleaner Modal */}
+      {handoverTarget && (
+        <div
+          className="fixed inset-0 z-[140] bg-slate-950/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 crm-backdrop-in"
+          onClick={() => {
+            if (!verifyingHandover) setHandoverTarget(null);
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{ paddingBottom: "max(env(safe-area-inset-bottom), 1rem)" }}
+            className="w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl border border-slate-200 overflow-hidden crm-modal-in"
+          >
+            <div className="bg-[#07222b] text-white px-5 py-4 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <span className="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                  <Banknote className="w-4 h-4" />
+                </span>
+                <div>
+                  <div className="text-sm font-bold">
+                    Confirm Cash Received from Cleaner
+                  </div>
+                  <div className="text-[11px] text-[#9ed6e0] font-mono">
+                    {handoverTarget.jobId || handoverTarget.leadId} &bull;{" "}
+                    {handoverTarget.cleanerName || "Cleaner"}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={verifyingHandover}
+                onClick={() => setHandoverTarget(null)}
+                aria-label="Close"
+                className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5 text-xs">
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Hand Cash Collected:</span>
+                  <strong className="font-mono text-slate-900">
+                    {formatAud(handoverTarget.cashHeldByCleaner)}
+                  </strong>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-500">
+                    Cleaner Commission (Kept):
+                  </span>
+                  <strong className="font-mono text-[#0a6c7a]">
+                    {formatAud(handoverTarget.cleanerCommission)}
+                  </strong>
+                </div>
+                <div className="flex justify-between pt-1.5 border-t border-slate-200 text-sm">
+                  <span className="font-bold text-slate-900">
+                    Remaining to Receive:
+                  </span>
+                  <strong className="font-mono text-emerald-700">
+                    {formatAud(handoverTarget.cleanerReturnsToCompany)}
+                  </strong>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Handover Reference / Note (optional)
+                </label>
+                <input
+                  type="text"
+                  value={handoverNote}
+                  onChange={(e) => setHandoverNote(e.target.value)}
+                  placeholder="e.g. Received via PayID / Cash handed over at office"
+                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl bg-white"
+                />
+              </div>
+
+              {handoverError && (
+                <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
+                  {handoverError}
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={verifyingHandover}
+                  onClick={() => setHandoverTarget(null)}
+                  className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={verifyingHandover}
+                  onClick={async () => {
+                    setVerifyingHandover(true);
+                    setHandoverError(null);
+                    const fd = new FormData();
+                    fd.set(
+                      "paymentIds",
+                      handoverTarget.pendingHandoverPaymentIds.join(",")
+                    );
+                    if (handoverNote.trim()) {
+                      fd.set("handoverNote", handoverNote.trim());
+                    }
+                    const res = await verifyCashHandoverSafeAction(fd);
+                    setVerifyingHandover(false);
+                    if (!res.ok) {
+                      setHandoverError(
+                        res.error || "Could not verify cleaner cash handover."
+                      );
+                      return;
+                    }
+                    setHandoverTarget(null);
+                    router.refresh();
+                  }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-bold shadow-xs cursor-pointer"
+                >
+                  {verifyingHandover ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      Confirming...
+                    </>
+                  ) : (
+                    <>
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      Confirm Received
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Download Time Frame & Custom Date Range Modal */}
       {downloadOpen && (
