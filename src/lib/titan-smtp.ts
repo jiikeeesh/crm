@@ -577,6 +577,7 @@ export function buildPaymentReceivedEmail(params: {
   paymentKind: string;
   paymentMethod: string;
   reference?: string | null;
+  cleanerName?: string | null;
 }): { subject: string; text: string; html: string } {
   const refCode = params.jobId || params.leadId || "Squeaky Kleaners";
   const subtotalExGst = Number((params.amount / 1.1).toFixed(2));
@@ -584,18 +585,35 @@ export function buildPaymentReceivedEmail(params: {
   const amountFormatted = `A$${params.amount.toFixed(2)}`;
   const kindLabel =
     params.paymentKind === "DEPOSIT" ? "Advance Deposit" : "Service Payment";
+  const isHandCash =
+    params.paymentMethod === "CASH_TO_CLEANER" ||
+    params.paymentMethod === "HAND_CASH" ||
+    params.paymentMethod === "CASH_TO_COMPANY";
   const methodLabel =
     params.paymentMethod === "CASH_TO_CLEANER" || params.paymentMethod === "HAND_CASH"
-      ? "Cash (Paid to Cleaner)"
+      ? "Hand Cash (Paid to Cleaner)"
       : params.paymentMethod === "CASH_TO_COMPANY"
-        ? "Cash (Paid to Company)"
+        ? "Hand Cash (Paid to Company)"
         : "Online Payment";
 
-  const subject = `Payment Received (${amountFormatted} incl. GST) — ${refCode} | Squeaky Kleaners`;
+  const subject = isHandCash
+    ? `Hand Cash Payment Confirmation (${amountFormatted} incl. GST) — ${refCode} | Squeaky Kleaners`
+    : `Payment Received (${amountFormatted} incl. GST) — ${refCode} | Squeaky Kleaners`;
+
+  const disputeSubject = encodeURIComponent(
+    `Hand Cash Payment Issue — ${refCode} (${amountFormatted})`
+  );
+  const disputeBody = encodeURIComponent(
+    `Hi Squeaky Kleaners,\n\nI received a hand cash confirmation email for ${refCode} (${amountFormatted}), however I did NOT pay this cash amount / the amount is incorrect.\n\nActual amount paid (if any): \nNotes: `
+  );
+  const disputeMailto = `mailto:info@squeakykleaners.com.au?subject=${disputeSubject}&body=${disputeBody}`;
+
   const text = [
     `Hi ${params.customerName},`,
     ``,
-    `Thank you! We have received your payment for your Squeaky Kleaners service. Your official Paid Tax Invoice PDF is attached.`,
+    isHandCash
+      ? `Our team has recorded a Hand Cash payment of ${amountFormatted} AUD for your Squeaky Kleaners service${params.cleanerName ? ` (collected by ${params.cleanerName})` : ""}. Your official Paid Tax Invoice PDF is attached.`
+      : `Thank you! We have received your payment for your Squeaky Kleaners service. Your official Paid Tax Invoice PDF is attached.`,
     ``,
     `Reference: ${refCode}`,
     `Service Price (ex. GST): A$${subtotalExGst.toFixed(2)}`,
@@ -603,22 +621,57 @@ export function buildPaymentReceivedEmail(params: {
     `Final Total Paid (incl. GST): ${amountFormatted} AUD`,
     `Payment Type: ${kindLabel}`,
     `Method: ${methodLabel}`,
+    params.cleanerName ? `Collected By: ${params.cleanerName}` : null,
     params.reference ? `Receipt / Ref: ${params.reference}` : null,
-    ``,
-    `Please keep this email as your payment confirmation.`,
+    ...(isHandCash
+      ? [
+          ``,
+          `PLEASE CONFIRM YOUR HAND CASH PAYMENT:`,
+          `- If you paid ${amountFormatted} in hand cash, no action is needed — please keep this email & attached PDF as your receipt.`,
+          `- If you did NOT pay this hand cash (or paid a different amount), please reply immediately to info@squeakykleaners.com.au or call 02 9070 3139 right away.`,
+        ]
+      : [``, `Please keep this email as your payment confirmation.`]),
     ``,
     `Warm regards,`,
     `Squeaky Kleaners Team`,
   ]
-    .filter(Boolean)
+    .filter((l) => l !== null)
     .join("\n");
+
+  const handCashConfirmHtml = isHandCash
+    ? `
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 18px;">
+      <tr>
+        <td style="background:#fffbeb;border:1px solid #fde68a;border-left:4px solid #f5b841;border-radius:10px;padding:14px 16px;font-size:13px;line-height:1.6;color:#78350f;">
+          <div style="font-weight:800;color:#92400e;margin-bottom:6px;">Please Confirm Your Hand Cash Payment</div>
+          <p style="margin:0 0 8px;">
+            Our records show you paid <strong>${escapeHtml(amountFormatted)} AUD in Hand Cash</strong>${params.cleanerName ? ` to <strong>${escapeHtml(params.cleanerName)}</strong>` : ""}.
+          </p>
+          <ul style="margin:0 0 12px;padding-left:18px;">
+            <li><strong>Yes, I paid this cash:</strong> No action is needed &mdash; keep this email &amp; attached Paid Tax Invoice PDF for your records.</li>
+            <li><strong>No, I did NOT pay this cash (or paid a different amount):</strong> Please notify us immediately so our office can investigate right away.</li>
+          </ul>
+          <a href="${disputeMailto}" style="display:inline-block;padding:9px 16px;background:#b91c1c;color:#ffffff;font-size:12px;font-weight:700;text-decoration:none;border-radius:8px;">
+            Report Cash Issue / Didn&rsquo;t Pay Cash &rarr;
+          </a>
+          <span style="display:inline-block;margin-left:10px;font-size:12px;color:#78350f;">
+            or call <a href="tel:0290703139" style="color:#0a6c7a;font-weight:700;text-decoration:none;">02 9070 3139</a>
+          </span>
+        </td>
+      </tr>
+    </table>`
+    : "";
 
   const bodyHtml = `
     <p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#334155;">
       Hi <strong>${escapeHtml(params.customerName)}</strong>,
     </p>
     <p style="margin:0 0 18px;font-size:14px;line-height:1.6;color:#334155;">
-      Thank you! We have received your payment. Your <strong>official Paid Tax Invoice PDF is attached</strong>, and your receipt summary is below:
+      ${
+        isHandCash
+          ? `Our cleaner has recorded a <strong>Hand Cash payment of ${escapeHtml(amountFormatted)} AUD</strong> for your Squeaky Kleaners service. Your <strong>official Paid Tax Invoice PDF is attached</strong>, and your receipt summary is below:`
+          : `Thank you! We have received your payment. Your <strong>official Paid Tax Invoice PDF is attached</strong>, and your receipt summary is below:`
+      }
     </p>
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#F0FDF4;border:1px solid #BBF7D0;border-radius:12px;padding:16px;margin-bottom:18px;font-size:13px;">
       <tr><td style="padding:5px 0;color:#475569;">Service Price (ex. GST)</td><td style="padding:5px 0;font-weight:600;text-align:right;color:#0F1F38;">A$${subtotalExGst.toFixed(2)}</td></tr>
@@ -628,11 +681,17 @@ export function buildPaymentReceivedEmail(params: {
       <tr><td style="padding:5px 0;color:#475569;">Payment Type</td><td style="padding:5px 0;font-weight:600;text-align:right;">${escapeHtml(kindLabel)}</td></tr>
       <tr><td style="padding:5px 0;color:#475569;">Method</td><td style="padding:5px 0;font-weight:600;text-align:right;">${escapeHtml(methodLabel)}</td></tr>
       ${
+        params.cleanerName
+          ? `<tr><td style="padding:5px 0;color:#475569;">Collected By</td><td style="padding:5px 0;font-weight:600;text-align:right;">${escapeHtml(params.cleanerName)}</td></tr>`
+          : ""
+      }
+      ${
         params.reference
           ? `<tr><td style="padding:5px 0;color:#475569;">Transaction Ref</td><td style="padding:5px 0;font-family:monospace;font-weight:600;text-align:right;">${escapeHtml(params.reference)}</td></tr>`
           : ""
       }
     </table>
+    ${handCashConfirmHtml}
     <p style="margin:0;font-size:13px;line-height:1.6;color:#475569;">
       Thank you for choosing Squeaky Kleaners. Please keep this email for your records.
     </p>
@@ -641,7 +700,11 @@ export function buildPaymentReceivedEmail(params: {
   return {
     subject,
     text,
-    html: wrapBrandedHtml("Payment Received", "Payment Confirmation", bodyHtml),
+    html: wrapBrandedHtml(
+      isHandCash ? "Hand Cash Payment Confirmation" : "Payment Received",
+      isHandCash ? "Cash Payment Verification" : "Payment Confirmation",
+      bodyHtml
+    ),
   };
 }
 
@@ -1677,5 +1740,90 @@ export function buildStaffTaskAssignedEmail(params: {
       isNoReply: true,
       fromAdministrative: true,
     }),
+  };
+}
+
+export function buildJobReviewRequestEmail(params: {
+  customerName: string;
+  jobId: string;
+  serviceType: string;
+  serviceAddress?: string | null;
+  reviewUrl?: string | null;
+}): { subject: string; text: string; html: string } {
+  const greeting = params.customerName.trim() || "Valued Customer";
+  const serviceName = (params.serviceType || "").trim() || "Cleaning Service";
+  const reviewUrl =
+    (params.reviewUrl || "").trim() ||
+    (process.env.GOOGLE_REVIEW_URL || "").trim() ||
+    "https://www.google.com/search?q=Squeaky+Kleaners+Sydney+reviews";
+
+  const subject = `How Was Your ${serviceName}? Leave a Quick Review — Squeaky Kleaners`;
+
+  const text = [
+    `Hi ${greeting},`,
+    ``,
+    `Thank you for choosing Squeaky Kleaners for your ${serviceName} (${params.jobId})!`,
+    params.serviceAddress ? `Property: ${params.serviceAddress}` : null,
+    ``,
+    `We hope your property is sparkling clean and you're delighted with the result. If you have 30 seconds, we would truly appreciate a quick Google review — your feedback helps our local Sydney team grow and serve more customers like you.`,
+    ``,
+    `Leave a Review Here: ${reviewUrl}`,
+    ``,
+    `If anything wasn't 100% to your satisfaction, please reply directly to this email or call 02 9070 3139 right away so we can make it right.`,
+    ``,
+    `Warm regards,`,
+    `Squeaky Kleaners Team`,
+    `Greater Sydney, NSW, Australia | squeakykleaners.com.au`,
+  ]
+    .filter((l) => l !== null)
+    .join("\n");
+
+  const bodyHtml = `
+    <p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#334155;">
+      Hi <strong>${escapeHtml(greeting)}</strong>,
+    </p>
+    <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#334155;">
+      Thank you for choosing <strong>Squeaky Kleaners</strong> for your recent <strong>${escapeHtml(serviceName)}</strong>! We hope everything looks spotless and exceeded your expectations.
+    </p>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f3f8f8;border:1px solid #cde0e3;border-radius:12px;padding:12px 16px;margin-bottom:18px;font-size:13px;">
+      <tr><td style="padding:4px 0;color:#475569;">Booking Reference</td><td style="padding:4px 0;font-family:monospace;font-weight:700;text-align:right;color:#07222b;">${escapeHtml(params.jobId)}</td></tr>
+      <tr><td style="padding:4px 0;color:#475569;border-top:1px solid #e2eef0;">Service Completed</td><td style="padding:4px 0;font-weight:700;text-align:right;color:#0a6c7a;border-top:1px solid #e2eef0;">${escapeHtml(serviceName)}</td></tr>
+      ${params.serviceAddress ? `<tr><td style="padding:4px 0;color:#475569;border-top:1px solid #e2eef0;">Property</td><td style="padding:4px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(params.serviceAddress)}</td></tr>` : ""}
+    </table>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-bottom:16px;">
+      <tr>
+        <td align="center" style="background:#fffbeb;border:1px solid #fde68a;border-radius:12px;padding:18px 16px;">
+          <div style="font-size:20px;letter-spacing:4px;color:#f59e0b;margin-bottom:6px;">&#9733;&#9733;&#9733;&#9733;&#9733;</div>
+          <div style="font-size:14px;font-weight:700;color:#07222b;margin-bottom:6px;">Loved your clean? Share your experience!</div>
+          <div style="font-size:12.5px;color:#78350f;margin-bottom:14px;line-height:1.5;">
+            It takes less than 30 seconds and means the world to our local Sydney cleaning team.
+          </div>
+          <table role="presentation" cellspacing="0" cellpadding="0" border="0">
+            <tr>
+              <td align="center" bgcolor="#0a6c7a" style="border-radius:10px;background-color:#0a6c7a;">
+                <a href="${escapeHtml(reviewUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:13px 26px;font-size:14px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:10px;">
+                  Leave a Google Review &rarr;
+                </a>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+    <p style="margin:0 0 10px;font-size:12.5px;line-height:1.6;color:#475569;">
+      If anything wasn&rsquo;t 100% to your satisfaction, please reply directly to this email or call
+      <a href="tel:0290703139" style="color:#0a6c7a;font-weight:700;text-decoration:none;">02 9070 3139</a>
+      and we&rsquo;ll make it right immediately.
+    </p>
+  `;
+
+  return {
+    subject,
+    text,
+    html: wrapBrandedHtml(
+      "Thank You for Choosing Us!",
+      "Job Completed • Review Request",
+      bodyHtml
+    ),
   };
 }

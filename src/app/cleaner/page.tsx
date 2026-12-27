@@ -41,6 +41,9 @@ import {
   ClipboardCheck,
   Phone,
   User,
+  Wallet,
+  Briefcase,
+  Lock,
 } from "lucide-react";
 
 export default async function CleanerPortalPage() {
@@ -163,6 +166,27 @@ export default async function CleanerPortalPage() {
     (j) => myCleaner && j.cleanerId === myCleaner.id
   );
 
+  const isCompletedStage = (status: string) => {
+    const st = normalizeJobStatus(status);
+    return (
+      st === "JOB_COMPLETED" ||
+      st === "FINAL_PAYMENT_CHECKED" ||
+      st === "JOB_CLOSED"
+    );
+  };
+
+  const activeJobs = acceptedJobs.filter((j) => !isCompletedStage(j.status));
+  const completedJobs = acceptedJobs.filter((j) => isCompletedStage(j.status));
+
+  const completedCommission = completedJobs.reduce(
+    (sum, j) => sum + (j.cleanerPayoutAmount || 0),
+    0
+  );
+  const pendingCommission = activeJobs.reduce(
+    (sum, j) => sum + (j.cleanerPayoutAmount || 0),
+    0
+  );
+
   const declinedOffers = myJobs.filter(
     (j) =>
       myCleaner &&
@@ -216,6 +240,61 @@ export default async function CleanerPortalPage() {
             </div>
           </div>
         )}
+
+        {/* Cleaner Personal Report & Commission Summary (Locked Dashboard) */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 crm-stagger">
+          <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs">
+            <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
+              <span>Pending Offers</span>
+              <Clock className="w-4 h-4 text-amber-600" />
+            </div>
+            <div className="text-2xl font-bold text-amber-700 mt-1.5">
+              {pendingOffers.length}
+            </div>
+            <div className="text-[11px] text-slate-400 mt-0.5">
+              Awaiting your response
+            </div>
+          </div>
+
+          <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs">
+            <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
+              <span>Pending / Active</span>
+              <Briefcase className="w-4 h-4 text-[#0a6c7a]" />
+            </div>
+            <div className="text-2xl font-bold text-[#0a6c7a] mt-1.5">
+              {activeJobs.length}
+            </div>
+            <div className="text-[11px] text-slate-400 mt-0.5">
+              In progress &amp; upcoming
+            </div>
+          </div>
+
+          <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs">
+            <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
+              <span>Completed Jobs</span>
+              <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+            </div>
+            <div className="text-2xl font-bold text-emerald-700 mt-1.5">
+              {completedJobs.length}
+            </div>
+            <div className="text-[11px] text-slate-400 mt-0.5">
+              Total jobs finished
+            </div>
+          </div>
+
+          <div className="bg-white border border-emerald-200 rounded-2xl p-4 shadow-xs">
+            <div className="flex items-center justify-between text-xs font-semibold text-emerald-700">
+              <span>My Commission</span>
+              <Wallet className="w-4 h-4 text-emerald-600" />
+            </div>
+            <div className="text-2xl font-bold text-emerald-700 mt-1.5">
+              {formatCurrency(completedCommission)}
+            </div>
+            <div className="text-[11px] text-slate-500 mt-0.5">
+              Earned &bull; {formatCurrency(pendingCommission)} pending
+            </div>
+          </div>
+        </div>
 
         {/* Pending Job Offers from Owner / Manager */}
         <div className="space-y-3">
@@ -361,15 +440,15 @@ export default async function CleanerPortalPage() {
           )}
         </div>
 
-        {/* Accepted / Assigned Jobs */}
+        {/* Active / Pending Jobs */}
         <div className="space-y-3">
           <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wide">
-            My Accepted & Assigned Jobs ({acceptedJobs.length})
+            My Active &amp; Pending Jobs ({activeJobs.length})
           </h2>
 
           {/* Mobile Card View (< md) */}
           <div className="md:hidden space-y-3">
-            {acceptedJobs.map((job) => {
+            {activeJobs.map((job) => {
               const lead = leadMap.get(job.leadId);
               const stage = normalizeJobStatus(job.status);
               const paidSoFar = paidByJobMap.get(job.id) || 0;
@@ -495,44 +574,49 @@ export default async function CleanerPortalPage() {
                       </form>
                     )}
 
-                    {stage === "CLEANER_ARRIVED" && (
-                      <form action={cleanerUpdateJobProgressAction}>
-                        <input type="hidden" name="jobId" value={job.id} />
-                        <input
-                          type="hidden"
-                          name="status"
-                          value="CLEANING_IN_PROGRESS"
-                        />
-                        <button
-                          type="submit"
-                          className="px-3 py-1.5 bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold rounded-lg cursor-pointer"
-                        >
-                          Start Cleaning
-                        </button>
-                      </form>
-                    )}
-
-                    {(stage === "JOB_COMPLETED" ||
-                      stage === "FINAL_PAYMENT_CHECKED" ||
-                      stage === "JOB_CLOSED") && (
-                      <span className="text-xs text-slate-400">
-                        Awaiting office / closed
-                      </span>
-                    )}
+                    {stage === "CLEANER_ARRIVED" &&
+                      (hasBefore ? (
+                        <form action={cleanerUpdateJobProgressAction}>
+                          <input type="hidden" name="jobId" value={job.id} />
+                          <input
+                            type="hidden"
+                            name="status"
+                            value="CLEANING_IN_PROGRESS"
+                          />
+                          <button
+                            type="submit"
+                            className="px-3 py-1.5 bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold rounded-lg cursor-pointer"
+                          >
+                            Start Cleaning
+                          </button>
+                        </form>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-semibold">
+                          <Lock className="w-3 h-3" />
+                          Upload Before Photo to Start
+                        </span>
+                      ))}
                   </div>
 
-                  {/* Before & After Photos (Required after Start Cleaning; viewable after completion) */}
-                  {(stage === "CLEANING_IN_PROGRESS" ||
+                  {/* Step 1: Before Cleaning Photo (Required at CLEANER_ARRIVED to unlock Start Cleaning)
+                      Step 2: After Cleaning Photo (Required at CLEANING_IN_PROGRESS to unlock QR / Payment) */}
+                  {(stage === "CLEANER_ARRIVED" ||
+                    stage === "CLEANING_IN_PROGRESS" ||
                     photosForJob.length > 0) && (
                     <CleanerJobPhotos
                       jobId={job.id}
                       photos={photosForJob}
                       canUpload={stage === "CLEANING_IN_PROGRESS"}
+                      canUploadBefore={
+                        stage === "CLEANER_ARRIVED" ||
+                        stage === "CLEANING_IN_PROGRESS"
+                      }
+                      canUploadAfter={stage === "CLEANING_IN_PROGRESS"}
                       canManagePhotos={hasPermission(user, "photos:manage")}
                     />
                   )}
 
-                  {/* Mandatory Payment Verification Gate before Finishing Job (Stripe QR/Email or Hand Cash) */}
+                  {/* Mandatory Payment Verification Gate (locked until After Cleaning photo is uploaded) */}
                   {stage === "CLEANING_IN_PROGRESS" && (
                     <CleanerFinishJobPanel
                       jobId={job.id}
@@ -545,9 +629,9 @@ export default async function CleanerPortalPage() {
                 </div>
               );
             })}
-            {acceptedJobs.length === 0 && (
+            {activeJobs.length === 0 && (
               <div className="bg-white border border-slate-200 rounded-xl p-6 text-center text-sm text-slate-400">
-                No assigned jobs yet.
+                No active jobs right now.
               </div>
             )}
           </div>
@@ -566,7 +650,7 @@ export default async function CleanerPortalPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {acceptedJobs.map((job) => {
+                {activeJobs.map((job) => {
                   const lead = leadMap.get(job.leadId);
                   const stage = normalizeJobStatus(job.status);
                   const paidSoFar = paidByJobMap.get(job.id) || 0;
@@ -673,20 +757,44 @@ export default async function CleanerPortalPage() {
                             </form>
                           )}
                           {stage === "CLEANER_ARRIVED" && (
-                            <form action={cleanerUpdateJobProgressAction}>
-                              <input type="hidden" name="jobId" value={job.id} />
-                              <input
-                                type="hidden"
-                                name="status"
-                                value="CLEANING_IN_PROGRESS"
+                            <div className="space-y-2 w-full max-w-md">
+                              <CleanerJobPhotos
+                                jobId={job.id}
+                                photos={photosForJob}
+                                canUpload={false}
+                                canUploadBefore={true}
+                                canUploadAfter={false}
+                                canManagePhotos={hasPermission(
+                                  user,
+                                  "photos:manage"
+                                )}
                               />
-                              <button
-                                type="submit"
-                                className="px-2.5 py-1 bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold rounded cursor-pointer"
-                              >
-                                Start Cleaning
-                              </button>
-                            </form>
+                              {hasBefore ? (
+                                <form action={cleanerUpdateJobProgressAction}>
+                                  <input
+                                    type="hidden"
+                                    name="jobId"
+                                    value={job.id}
+                                  />
+                                  <input
+                                    type="hidden"
+                                    name="status"
+                                    value="CLEANING_IN_PROGRESS"
+                                  />
+                                  <button
+                                    type="submit"
+                                    className="px-3 py-1.5 bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold rounded-lg cursor-pointer"
+                                  >
+                                    Start Cleaning
+                                  </button>
+                                </form>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-semibold">
+                                  <Lock className="w-3 h-3" />
+                                  Upload Before Photo to Start Cleaning
+                                </span>
+                              )}
+                            </div>
                           )}
                           {stage === "CLEANING_IN_PROGRESS" && (
                             <div className="space-y-2 w-full max-w-md">
@@ -709,23 +817,6 @@ export default async function CleanerPortalPage() {
                               />
                             </div>
                           )}
-                          {(stage === "JOB_COMPLETED" ||
-                            stage === "FINAL_PAYMENT_CHECKED" ||
-                            stage === "JOB_CLOSED") && (
-                            <div className="space-y-1.5">
-                              <span className="text-xs text-slate-400 block">
-                                Awaiting office / closed
-                              </span>
-                              {photosForJob.length > 0 && (
-                                <CleanerJobPhotos
-                                  jobId={job.id}
-                                  photos={photosForJob}
-                                  canUpload={false}
-                                  canManagePhotos={hasPermission(user, "photos:manage")}
-                                />
-                              )}
-                            </div>
-                          )}
                         </div>
                       </td>
                       <td className="px-4 py-3 font-bold text-emerald-700">
@@ -734,13 +825,13 @@ export default async function CleanerPortalPage() {
                     </tr>
                   );
                 })}
-                {acceptedJobs.length === 0 && (
+                {activeJobs.length === 0 && (
                   <tr>
                     <td
                       colSpan={6}
                       className="px-4 py-6 text-center text-slate-400"
                     >
-                      No assigned jobs yet.
+                      No active jobs right now.
                     </td>
                   </tr>
                 )}
@@ -748,6 +839,47 @@ export default async function CleanerPortalPage() {
             </table>
           </div>
         </div>
+
+        {/* Completed & Closed Jobs (Minimized Summary — No Full Details or Photos) */}
+        {completedJobs.length > 0 && (
+          <div className="space-y-2.5">
+            <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wide">
+              Completed Jobs ({completedJobs.length})
+            </h2>
+            <div className="bg-white border border-slate-200 rounded-2xl shadow-xs divide-y divide-slate-100 overflow-hidden">
+              {completedJobs.map((job) => (
+                <div
+                  key={job.id}
+                  className="px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs hover:bg-slate-50/70 transition"
+                >
+                  <div className="flex flex-wrap items-center gap-2 min-w-0">
+                    <span className="font-mono font-bold text-[#0a6c7a] bg-[#e9f6f8] px-2 py-0.5 rounded">
+                      {job.id}
+                    </span>
+                    <span className="font-semibold text-slate-900 truncate">
+                      {job.serviceType}
+                    </span>
+                    <span className="text-slate-400">
+                      &bull; {job.scheduledDate}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2.5 shrink-0">
+                    <span className="font-mono font-bold text-emerald-700">
+                      {formatCurrency(job.cleanerPayoutAmount)}
+                    </span>
+                    <span
+                      className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                        JOB_STATUS_COLORS[job.status] || ""
+                      }`}
+                    >
+                      {formatJobStatus(job.status)}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Recently Declined */}
         {declinedOffers.length > 0 && (

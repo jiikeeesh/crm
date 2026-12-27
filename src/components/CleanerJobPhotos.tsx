@@ -97,13 +97,19 @@ export function CleanerJobPhotos({
   jobId,
   photos,
   canUpload,
+  canUploadBefore,
+  canUploadAfter,
   canManagePhotos = false,
 }: {
   jobId: string;
   photos: JobPhotoItem[];
   canUpload: boolean;
+  canUploadBefore?: boolean;
+  canUploadAfter?: boolean;
   canManagePhotos?: boolean;
 }) {
+  const allowBefore = canUploadBefore ?? canUpload;
+  const allowAfter = canUploadAfter ?? canUpload;
   const router = useRouter();
   const [uploading, setUploading] = useState<"BEFORE" | "AFTER" | null>(null);
   const [deletingPhoto, setDeletingPhoto] = useState<JobPhotoItem | null>(null);
@@ -392,7 +398,7 @@ export function CleanerJobPhotos({
             )}
           </div>
 
-          {canUpload && (
+          {allowBefore && (
             <div className="flex flex-wrap gap-1.5">
               <input
                 ref={beforeCamFallbackRef}
@@ -501,7 +507,7 @@ export function CleanerJobPhotos({
             )}
           </div>
 
-          {canUpload && (
+          {allowAfter ? (
             <div className="flex flex-wrap gap-1.5">
               <input
                 ref={afterCamFallbackRef}
@@ -543,7 +549,12 @@ export function CleanerJobPhotos({
                 Upload
               </button>
             </div>
-          )}
+          ) : allowBefore ? (
+            <div className="text-[11px] text-slate-500 bg-white border border-dashed border-slate-300 rounded-lg px-2.5 py-2">
+              Upload your <strong>Before Cleaning</strong> photo and tap{" "}
+              <strong>Start Cleaning</strong> to unlock After photos.
+            </div>
+          ) : null}
 
           {afterPhotos.length > 0 && (
             <div className="grid grid-cols-3 gap-1.5">

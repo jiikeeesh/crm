@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
-import { cleaners, jobs } from "@/db/schema";
+import { cleaners, jobPhotos, jobs } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/rbac";
 import {
@@ -76,6 +76,23 @@ export async function POST(request: Request) {
         return NextResponse.json(
           { error: "Forbidden: job is not assigned to your cleaner account." },
           { status: 403 }
+        );
+      }
+
+      // Enforce Before & After cleaning photos before allowing a cleaner to generate a QR / payment link
+      const uploadedPhotos = await db
+        .select({ phase: jobPhotos.phase })
+        .from(jobPhotos)
+        .where(eq(jobPhotos.jobId, job.id));
+      const hasBefore = uploadedPhotos.some((p) => p.phase === "BEFORE");
+      const hasAfter = uploadedPhotos.some((p) => p.phase === "AFTER");
+      if (!hasBefore || !hasAfter) {
+        return NextResponse.json(
+          {
+            error:
+              "Please take and upload your After Cleaning photo first before generating the QR payment link.",
+          },
+          { status: 400 }
         );
       }
     }

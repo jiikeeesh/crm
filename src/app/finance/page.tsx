@@ -139,6 +139,8 @@ export default async function FinancePage({
       paymentsByLeadId.set(targetLeadId, arr);
     }
 
+    const cleanerNameById = new Map(allCleaners.map((c) => [c.id, c.name]));
+
     const isCashMethod = (m: string) => {
       const u = (m || "").toUpperCase();
       return (
@@ -147,6 +149,11 @@ export default async function FinancePage({
         u === "HAND_CASH" ||
         u.includes("CASH")
       );
+    };
+
+    const isCleanerHandCash = (m: string) => {
+      const u = (m || "").toUpperCase();
+      return u === "CASH_TO_CLEANER" || u === "HAND_CASH";
     };
 
     for (const lead of allLeads) {
@@ -162,10 +169,14 @@ export default async function FinancePage({
       let advanceCash = 0;
       let remainingQrOnline = 0;
       let remainingHandCash = 0;
+      let cashCollectedByCleaner = 0;
       let earliestAdvanceIso: string | null = null;
       let latestFinalPayIso: string | null = null;
 
       for (const p of leadPayments) {
+        if (isCleanerHandCash(p.method)) {
+          cashCollectedByCleaner += p.amount;
+        }
         if (p.kind === "DEPOSIT") {
           advancePaid += p.amount;
           if (isCashMethod(p.method)) advanceCash += p.amount;
@@ -218,6 +229,20 @@ export default async function FinancePage({
         job?.createdAt ||
         lead.createdAt;
 
+      const cleanerCommission = Number(
+        (job?.cleanerPayoutAmount || 0).toFixed(2)
+      );
+      const cleanerCash = Number(cashCollectedByCleaner.toFixed(2));
+      const companyGivesCleaner = Number(
+        Math.max(0, cleanerCommission - cleanerCash).toFixed(2)
+      );
+      const cleanerReturnsToCompany = Number(
+        Math.max(0, cleanerCash - cleanerCommission).toFixed(2)
+      );
+      const cleanerName = job?.cleanerId
+        ? cleanerNameById.get(job.cleanerId) || job.cleanerId
+        : null;
+
       billingRecords.push({
         leadId: lead.id,
         jobId: job?.id || null,
@@ -232,6 +257,11 @@ export default async function FinancePage({
         remainingHandCash: Number(remainingHandCash.toFixed(2)),
         totalPaid,
         balanceDue,
+        cleanerName,
+        cleanerCommission,
+        cashHeldByCleaner: cleanerCash,
+        companyGivesCleaner,
+        cleanerReturnsToCompany,
         leadDateIso: lead.createdAt,
         leadDateLabel: formatDateTime(lead.createdAt),
         advanceDateIso: earliestAdvanceIso,

@@ -120,8 +120,8 @@ export const cleaners = sqliteTable("cleaners", {
   email: text("email"),
   serviceAreas: text("service_areas").notNull(),
   availability: text("availability").notNull(),
-  agreedRate: real("agreed_rate").notNull(),
-  rateType: text("rate_type").notNull().default("FLAT"), // FLAT | HOURLY | PERCENTAGE
+  agreedRate: real("agreed_rate").notNull().default(35),
+  rateType: text("rate_type").notNull().default("PERCENTAGE"), // FLAT | HOURLY | PERCENTAGE
   isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
   notes: text("notes"),
   createdAt: text("created_at").notNull(),

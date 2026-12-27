@@ -18,6 +18,7 @@ import {
   buildPaymentRequestEmail,
 } from "@/lib/titan-smtp";
 import { buildPaymentInvoiceAttachment } from "@/lib/quote-pdf";
+import { maybeSendJobReviewEmail } from "@/lib/job-review";
 
 export const PAYMENT_LINK_TTL_MS = 30 * 60 * 1000; // 30 minutes
 export const DEPOSIT_BASE_AUD = 100;
@@ -694,8 +695,25 @@ export async function syncStripePaymentLinkStatus(
             .where(eq(jobs.id, targetJobId));
 
           await syncJobCommissions(db, targetJobId);
+
+          if (
+            nextJobStatus === "JOB_COMPLETED" ||
+            nextJobStatus === "JOB_CLOSED"
+          ) {
+            await maybeSendJobReviewEmail(db, targetJobId);
+          }
         }
       }
+
+      // Immediately deactivate this paid Square link on Square's servers AND expire any
+      // other open PENDING QR/links for the same lead/job so nobody can pay twice.
+      await deactivateSquarePaymentLink(sq, squarePaymentLinkIdToExpire);
+      await expirePendingPaymentLinksForEntity(db, {
+        leadId: targetLeadId,
+        jobId: targetJobId,
+        purpose: link.purpose,
+        excludeLinkId: link.id,
+      });
 
       await notifyManagersAndOwners(db, {
         eventType: "PAYMENT_RECEIVED",
@@ -786,21 +804,7 @@ export async function syncStripePaymentLinkStatus(
 
   if (providerExpired) {
     // Deactivate the Square payment link on Square's servers so the QR/link genuinely expires after 30 minutes
-    if (sq.accessToken && squarePaymentLinkIdToExpire) {
-      try {
-        await fetch(
-          `${sq.baseUrl}/v2/online-checkout/payment-links/${encodeURIComponent(
-            squarePaymentLinkIdToExpire
-          )}`,
-          {
-            method: "DELETE",
-            headers: squareHeaders(sq.accessToken),
-          }
-        );
-      } catch {
-        // Best-effort remote deactivation
-      }
-    }
+    await deactivateSquarePaymentLink(sq, squarePaymentLinkIdToExpire);
     await db
       .update(paymentLinks)
       .set({ status: "EXPIRED" })
@@ -947,4 +951,80 @@ export async function syncAllPendingPaymentLinks(
   );
 
   return { checked: pendingRows.length, newlyPaid };
+}
+
+async function deactivateSquarePaymentLink(
+  sq: ReturnType<typeof getSquareConfig>,
+  squarePaymentLinkId: string | null | undefined
+): Promise<void> {
+  if (!sq.accessToken || !squarePaymentLinkId) return;
+  try {
+    await fetch(
+      `${sq.baseUrl}/v2/online-checkout/payment-links/${encodeURIComponent(
+        squarePaymentLinkId
+      )}`,
+      {
+        method: "DELETE",
+        headers: squareHeaders(sq.accessToken),
+      }
+    );
+  } catch {
+    // Best-effort remote deactivation
+  }
+}
+
+/**
+ * Marks all remaining PENDING payment links for a lead/job (matching purpose)
+ * as EXPIRED in D1 and deletes their Square Checkout links so the QR & URL
+ * stop accepting payments immediately once paid (online or cash).
+ */
+export async function expirePendingPaymentLinksForEntity(
+  db: Database,
+  params: {
+    leadId?: string | null;
+    jobId?: string | null;
+    purpose?: string | null;
+    excludeLinkId?: string | null;
+  }
+): Promise<number> {
+  const { leadId, jobId, purpose, excludeLinkId } = params;
+  if (!leadId && !jobId) return 0;
+
+  const targetMatch =
+    leadId && jobId
+      ? or(eq(paymentLinks.leadId, leadId), eq(paymentLinks.jobId, jobId))
+      : leadId
+        ? eq(paymentLinks.leadId, leadId)
+        : eq(paymentLinks.jobId, jobId!);
+
+  const pendingSiblings = await db
+    .select()
+    .from(paymentLinks)
+    .where(and(eq(paymentLinks.status, "PENDING"), targetMatch));
+
+  const toExpire = pendingSiblings.filter((row) => {
+    if (excludeLinkId && row.id === excludeLinkId) return false;
+    if (purpose && row.purpose !== purpose) return false;
+    return true;
+  });
+
+  if (toExpire.length === 0) return 0;
+
+  const sq = getSquareConfig();
+  await Promise.all(
+    toExpire.map(async (row) => {
+      if (row.providerTransactionId?.startsWith("sqord:")) {
+        const sqLinkId = row.providerTransactionId.split(":")[2] || null;
+        await deactivateSquarePaymentLink(sq, sqLinkId);
+      }
+      await db
+        .update(paymentLinks)
+        .set({ status: "EXPIRED" })
+        .where(
+          and(eq(paymentLinks.id, row.id), eq(paymentLinks.status, "PENDING"))
+        );
+    })
+  );
+
+  return toExpire.length;
 }

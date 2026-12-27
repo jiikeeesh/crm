@@ -30,6 +30,11 @@ export interface BillingRecordRow {
   remainingHandCash: number;
   totalPaid: number;
   balanceDue: number;
+  cleanerName: string | null;
+  cleanerCommission: number;
+  cashHeldByCleaner: number;
+  companyGivesCleaner: number;
+  cleanerReturnsToCompany: number;
   leadDateIso: string;
   leadDateLabel: string;
   advanceDateIso: string | null;
@@ -139,6 +144,9 @@ export function BillingRecordsPanel({
         acc.remCash += r.remainingHandCash;
         acc.paid += r.totalPaid;
         acc.balance += r.balanceDue;
+        acc.cleanerComm += r.cleanerCommission;
+        acc.giveCleaner += r.companyGivesCleaner;
+        acc.cleanerReturns += r.cleanerReturnsToCompany;
         return acc;
       },
       {
@@ -149,6 +157,9 @@ export function BillingRecordsPanel({
         remCash: 0,
         paid: 0,
         balance: 0,
+        cleanerComm: 0,
+        giveCleaner: 0,
+        cleanerReturns: 0,
       }
     );
   }, [filteredRecords]);
@@ -191,6 +202,11 @@ export function BillingRecordsPanel({
       "Remaining Paid - Hand Cash (AUD)",
       "Total Paid (AUD)",
       "Balance Due (AUD)",
+      "Cleaner Name",
+      "Cleaner Commission (AUD)",
+      "Hand Cash Held by Cleaner (AUD)",
+      "Company to Give Cleaner (AUD)",
+      "Cleaner to Return to Company (AUD)",
       "Lead Created Date",
       "Advance Paid Date",
       "Final Payment Date",
@@ -214,6 +230,11 @@ export function BillingRecordsPanel({
           r.remainingHandCash.toFixed(2),
           r.totalPaid.toFixed(2),
           r.balanceDue.toFixed(2),
+          r.cleanerName || "-",
+          r.cleanerCommission.toFixed(2),
+          r.cashHeldByCleaner.toFixed(2),
+          r.companyGivesCleaner.toFixed(2),
+          r.cleanerReturnsToCompany.toFixed(2),
           r.leadDateLabel,
           r.advanceDateLabel || "-",
           r.finalPaymentDateLabel || "-",
@@ -319,7 +340,7 @@ export function BillingRecordsPanel({
       </div>
 
       {/* Period Summary KPI Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+      <div className="grid grid-cols-2 lg:grid-cols-6 gap-3">
         <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs">
           <div className="text-[11px] font-semibold uppercase text-slate-500">
             Final Quoted ({filteredRecords.length})
@@ -371,7 +392,7 @@ export function BillingRecordsPanel({
           </div>
         </div>
 
-        <div className="col-span-2 lg:col-span-1 bg-white border border-emerald-200 rounded-2xl p-4 shadow-xs">
+        <div className="bg-white border border-emerald-200 rounded-2xl p-4 shadow-xs">
           <div className="text-[11px] font-semibold uppercase text-emerald-700">
             Total Collected
           </div>
@@ -380,6 +401,24 @@ export function BillingRecordsPanel({
           </div>
           <div className="text-[11px] text-rose-600 font-medium mt-0.5">
             Due: {formatAud(totals.balance)}
+          </div>
+        </div>
+
+        <div className="bg-white border border-[#cde0e3] rounded-2xl p-4 shadow-xs">
+          <div className="text-[11px] font-semibold uppercase text-[#0a6c7a]">
+            Cleaner Settlement
+          </div>
+          <div className="text-xl font-bold text-slate-900 mt-1">
+            {formatAud(totals.cleanerComm)}
+          </div>
+          <div className="text-[11px] text-slate-600 mt-0.5 space-x-1.5">
+            <span className="text-[#0a6c7a] font-semibold">
+              Give: {formatAud(totals.giveCleaner)}
+            </span>
+            <span>&bull;</span>
+            <span className="text-amber-700 font-semibold">
+              Return: {formatAud(totals.cleanerReturns)}
+            </span>
           </div>
         </div>
       </div>
@@ -398,6 +437,7 @@ export function BillingRecordsPanel({
                 <th className="px-3.5 py-3 text-right">Rem. QR / Online</th>
                 <th className="px-3.5 py-3 text-right">Rem. Hand Cash</th>
                 <th className="px-3.5 py-3 text-right">Balance</th>
+                <th className="px-3.5 py-3">Cleaner Comm. &amp; Settlement</th>
                 <th className="px-3.5 py-3">Dates Completed</th>
               </tr>
             </thead>
@@ -405,7 +445,7 @@ export function BillingRecordsPanel({
               {paginated.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={9}
+                    colSpan={10}
                     className="px-4 py-10 text-center text-sm text-slate-400"
                   >
                     No payment records found for this time period.
@@ -515,6 +555,38 @@ export function BillingRecordsPanel({
                           <span className="font-bold text-rose-600">
                             {formatAud(r.balanceDue)}
                           </span>
+                        )}
+                      </td>
+
+                      <td className="px-3.5 py-3 align-top whitespace-nowrap">
+                        {r.cleanerCommission > 0 || r.cleanerName ? (
+                          <div className="space-y-1">
+                            <div className="font-semibold text-slate-900">
+                              {r.cleanerName || "Cleaner"}{" "}
+                              <span className="font-mono text-[#0a6c7a]">
+                                ({formatAud(r.cleanerCommission)})
+                              </span>
+                            </div>
+                            {r.companyGivesCleaner > 0 ? (
+                              <span className="inline-flex px-2 py-0.5 rounded-full bg-[#e9f6f8] text-[#0a6c7a] border border-[#cde0e3] text-[10px] font-bold">
+                                Give Cleaner: {formatAud(r.companyGivesCleaner)}
+                                {r.cashHeldByCleaner > 0
+                                  ? ` (Kept ${formatAud(r.cashHeldByCleaner)} cash)`
+                                  : " (Online)"}
+                              </span>
+                            ) : r.cleanerReturnsToCompany > 0 ? (
+                              <span className="inline-flex px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold">
+                                Keeps {formatAud(r.cleanerCommission)} &bull;
+                                Return Co: {formatAud(r.cleanerReturnsToCompany)}
+                              </span>
+                            ) : (
+                              <span className="inline-flex px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
+                                Settled (Kept {formatAud(r.cleanerCommission)})
+                              </span>
+                            )}
+                          </div>
+                        ) : (
+                          <span className="text-slate-400">—</span>
                         )}
                       </td>
 

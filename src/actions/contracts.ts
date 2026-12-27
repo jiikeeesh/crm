@@ -645,8 +645,11 @@ export async function importContractToStaffAction(
       email,
       serviceAreas: "Greater Sydney",
       availability: "Mon-Sat",
-      agreedRate: contract.payRate > 0 ? contract.payRate : 0,
-      rateType: contract.payType === "PERCENTAGE" ? "PERCENTAGE" : "FLAT",
+      agreedRate: contract.payRate > 0 ? contract.payRate : 35,
+      rateType:
+        contract.payRate > 0 && contract.payType !== "PERCENTAGE"
+          ? "FLAT"
+          : "PERCENTAGE",
       isActive: true,
       notes: cleanerNotes,
       createdAt: now,

@@ -17,7 +17,9 @@ import {
   Mail,
   QrCode,
   RefreshCw,
+  Lock,
 } from "lucide-react";
+import { useScreenWakeLock } from "@/lib/device-features";
 
 interface CleanerStripeLink {
   id: string;
@@ -174,16 +176,18 @@ export function CleanerFinishJobPanel({
     [autoClose, photosReady, router, runCompleteJob]
   );
 
-  // Live 5-second automatic Stripe check while QR/link is active
+  // Live 3-second automatic Square check while QR/link is active
   useEffect(() => {
     if (!link || link.status !== "PENDING") return;
     const interval = window.setInterval(() => {
       if (document.visibilityState === "visible") {
         void checkStatus(link.id, true);
       }
-    }, 5000);
+    }, 3000);
     return () => window.clearInterval(interval);
   }, [link, checkStatus]);
+
+  useScreenWakeLock(Boolean(link && link.status === "PENDING" && !countdown.expired));
 
   const createStripeLink = async (alsoEmail: boolean) => {
     setError(null);
@@ -249,14 +253,16 @@ export function CleanerFinishJobPanel({
           : `Final Payment Required: A$${remainingBalance.toFixed(2)} AUD`}
       </div>
 
-      {!photosReady && (
-        <div className="text-[11px] font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-2.5 py-1.5">
-          Upload both <strong>Before</strong> and <strong>After</strong> photos
-          before finishing this job.
+      {!photosReady ? (
+        <div className="flex items-start gap-2 text-xs font-medium text-rose-800 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2.5">
+          <Lock className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+          <div>
+            <strong>After Cleaning Photo Required:</strong> Take or upload at
+            least 1 <strong>After Cleaning</strong> photo above to unlock QR
+            Code / Hand Cash payment &amp; finish this job.
+          </div>
         </div>
-      )}
-
-      {stripePaid ? (
+      ) : stripePaid ? (
         <div className="space-y-2">
           {link?.status === "PAID" && (
             <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-semibold flex items-center gap-2">

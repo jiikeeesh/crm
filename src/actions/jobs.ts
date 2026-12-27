@@ -26,6 +26,8 @@ import {
   buildPaymentReceivedEmail,
 } from "@/lib/titan-smtp";
 import { buildPaymentInvoiceAttachment } from "@/lib/quote-pdf";
+import { maybeSendJobReviewEmail } from "@/lib/job-review";
+import { expirePendingPaymentLinksForEntity } from "@/lib/stripe-checkout";
 
 const VALID_JOB_STATUSES = [
   "BOOKING_CONFIRMED",
@@ -243,6 +245,11 @@ export async function updateJobStatusAction(formData: FormData) {
 
   // Unlock commissions if job reached Final payment checked / Job closed
   await syncJobCommissions(db, jobId);
+
+  // Automatically email the customer a review request when the job is completed/closed
+  if (status === "JOB_COMPLETED" || status === "JOB_CLOSED") {
+    await maybeSendJobReviewEmail(db, jobId);
+  }
 
   revalidatePath(`/jobs/${jobId}`);
   revalidatePath("/jobs");
@@ -539,30 +546,34 @@ export async function respondToJobOfferAction(formData: FormData) {
       entityId: jobId,
     });
 
-    // Email the customer via Titan SMTP that their cleaner is assigned
-    const lead = (
-      await db.select().from(leads).where(eq(leads.id, job.leadId)).limit(1)
-    )[0];
-    if (lead?.email) {
-      const emailContent = buildCleanerAssignedEmail({
-        customerName: lead.customerName,
-        jobId,
-        cleanerName: myCleaner.name,
-        serviceType: job.serviceType,
-        scheduledDate: job.scheduledDate,
-        scheduledTime: job.scheduledTime,
-        serviceAddress: job.serviceAddress,
-      });
-      await sendNotification(db, {
-        channel: "EMAIL",
-        recipientContact: lead.email,
-        eventType: "CLEANER_ASSIGNED_EMAIL",
-        title: emailContent.subject,
-        message: emailContent.text,
-        html: emailContent.html,
-        entityType: "JOB",
-        entityId: jobId,
-      });
+    // Email the customer via Titan SMTP that their cleaner is assigned (non-fatal if SMTP transiently fails)
+    try {
+      const lead = (
+        await db.select().from(leads).where(eq(leads.id, job.leadId)).limit(1)
+      )[0];
+      if (lead?.email) {
+        const emailContent = buildCleanerAssignedEmail({
+          customerName: lead.customerName,
+          jobId,
+          cleanerName: myCleaner.name,
+          serviceType: job.serviceType,
+          scheduledDate: job.scheduledDate,
+          scheduledTime: job.scheduledTime,
+          serviceAddress: job.serviceAddress,
+        });
+        await sendNotification(db, {
+          channel: "EMAIL",
+          recipientContact: lead.email,
+          eventType: "CLEANER_ASSIGNED_EMAIL",
+          title: emailContent.subject,
+          message: emailContent.text,
+          html: emailContent.html,
+          entityType: "JOB",
+          entityId: jobId,
+        });
+      }
+    } catch {
+      // Non-fatal: job acceptance is already committed
     }
   } else {
     await db
@@ -657,6 +668,20 @@ export async function cleanerUpdateJobProgressAction(formData: FormData) {
 
   const now = new Date().toISOString();
   let nextPaymentStatus = job.paymentStatus;
+
+  // Enforce at least 1 BEFORE cleaning photo before starting cleaning
+  if (nextStatus === "CLEANING_IN_PROGRESS") {
+    const beforePhotos = await db
+      .select({ id: jobPhotos.id })
+      .from(jobPhotos)
+      .where(and(eq(jobPhotos.jobId, job.id), eq(jobPhotos.phase, "BEFORE")))
+      .limit(1);
+    if (beforePhotos.length === 0) {
+      throw new Error(
+        `Please take and upload at least 1 Before Cleaning photo for ${job.id} before starting cleaning.`
+      );
+    }
+  }
 
   // Enforce BEFORE & AFTER photos + payment check before finishing the job
   if (nextStatus === "JOB_COMPLETED") {
@@ -790,6 +815,7 @@ export async function cleanerUpdateJobProgressAction(formData: FormData) {
           paymentKind: "BALANCE",
           paymentMethod: isHandCash ? "HAND_CASH" : "ONLINE",
           reference: paymentReference || (isHandCash ? "HAND-CASH-ON-SITE" : "SQUARE"),
+          cleanerName: isHandCash ? cleanerLabel : null,
         });
         const attachments = await buildPaymentInvoiceAttachment({
           invoiceNumber: `INV-${payId}`,
@@ -840,6 +866,19 @@ export async function cleanerUpdateJobProgressAction(formData: FormData) {
     .where(eq(jobs.id, jobId));
 
   await syncJobCommissions(db, jobId);
+
+  // If paid in full (including Hand Cash), expire any open Square balance QR/links immediately
+  if (nextPaymentStatus === "FULLY_PAID" || nextPaymentStatus === "CASH_HELD_BY_CLEANER") {
+    await expirePendingPaymentLinksForEntity(db, {
+      jobId,
+      purpose: "BALANCE",
+    });
+  }
+
+  // Automatically send Google review request email when cleaner completes/closes the job
+  if (finalStatus === "JOB_COMPLETED" || finalStatus === "JOB_CLOSED") {
+    await maybeSendJobReviewEmail(db, jobId);
+  }
 
   await logAudit(db, {
     actorId: actor.id,

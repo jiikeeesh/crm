@@ -17,8 +17,12 @@ export async function createCleanerAction(formData: FormData) {
   const email = String(formData.get("email") || "").trim() || null;
   const serviceAreas = String(formData.get("serviceAreas") || "").trim();
   const availability = String(formData.get("availability") || "").trim();
-  const agreedRate = Number(formData.get("agreedRate") || 0);
-  const rateType = String(formData.get("rateType") || "FLAT").trim();
+  const agreedRateRaw = formData.get("agreedRate");
+  const agreedRate =
+    agreedRateRaw !== null && String(agreedRateRaw).trim() !== ""
+      ? Number(agreedRateRaw)
+      : 35;
+  const rateType = String(formData.get("rateType") || "PERCENTAGE").trim();
   const notes = String(formData.get("notes") || "").trim() || null;
 
   if (!name || !phone || !serviceAreas || !availability) {
