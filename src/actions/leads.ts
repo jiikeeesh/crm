@@ -23,6 +23,7 @@ import {
   buildPaymentInvoiceAttachment,
   generateLeadQuoteInvoicePdf,
 } from "@/lib/quote-pdf";
+import { maybeAutoSendLeadQuote } from "@/lib/auto-quote";
 import { fetchStripeInvoiceById } from "@/lib/stripe-invoices";
 import {
   getAllowedShiftOptions,
@@ -166,30 +167,52 @@ export async function createLeadAction(formData: FormData) {
     });
   }
 
-  // Automatically email the client from info@squeakykleaners.com.au acknowledging their enquiry
+  // For End of Lease & Carpet leads with a valid email & quoted amount, auto-send the Quote PDF immediately.
+  // Otherwise, send the standard inquiry thank-you email from info@squeakykleaners.com.au.
   if (email && email.includes("@")) {
+    let autoQuoteSent = false;
     try {
-      const thankYou = buildLeadInquiryThankYouEmail({
-        customerName,
+      const autoRes = await maybeAutoSendLeadQuote(db, {
         leadId,
+        actorId: actor.id,
+        customerName,
+        email,
+        phone,
         serviceType,
         serviceAddress: address,
-        serviceArea,
         preferredDate,
+        quotedAmount: Number.isFinite(quotedAmount) ? quotedAmount : 0,
+        sourceLabel: `CRM Lead (${leadSource})`,
       });
-      await sendNotification(db, {
-        channel: "EMAIL",
-        recipientContact: email,
-        eventType: "LEAD_INQUIRY_ACKNOWLEDGEMENT",
-        title: thankYou.subject,
-        message: thankYou.text,
-        html: thankYou.html,
-        entityType: "LEAD",
-        entityId: leadId,
-        senderProfile: "INFO",
-      });
+      autoQuoteSent = autoRes.sent;
     } catch {
-      // Non-fatal: lead creation still succeeds even if outbound SMTP transiently fails
+      // Fall back to standard inquiry email if auto-quote fails
+    }
+
+    if (!autoQuoteSent) {
+      try {
+        const thankYou = buildLeadInquiryThankYouEmail({
+          customerName,
+          leadId,
+          serviceType,
+          serviceAddress: address,
+          serviceArea,
+          preferredDate,
+        });
+        await sendNotification(db, {
+          channel: "EMAIL",
+          recipientContact: email,
+          eventType: "LEAD_INQUIRY_ACKNOWLEDGEMENT",
+          title: thankYou.subject,
+          message: thankYou.text,
+          html: thankYou.html,
+          entityType: "LEAD",
+          entityId: leadId,
+          senderProfile: "INFO",
+        });
+      } catch {
+        // Non-fatal: lead creation still succeeds even if outbound SMTP transiently fails
+      }
     }
   }
 

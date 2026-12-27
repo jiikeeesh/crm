@@ -17,6 +17,7 @@ import {
   sendStaffTaskAssignedEmail,
 } from "@/lib/notifications";
 import { buildLeadInquiryThankYouEmail } from "@/lib/titan-smtp";
+import { maybeAutoSendLeadQuote } from "@/lib/auto-quote";
 
 interface RawWebsiteQuoteLead {
   id: number | string;
@@ -413,23 +414,52 @@ export async function syncWebsiteLeads(db: Database): Promise<{
       });
     }
 
-    // Automatically send Thank-You email from info@squeakykleaners.com.au to the client
+    // For End of Lease & Carpet website leads with email + price, auto-send the official Quote PDF immediately.
+    // Otherwise, send the standard Thank-You email from info@squeakykleaners.com.au.
     if (email && email.includes("@")) {
+      let autoQuoteSent = false;
       try {
-        const thankYou = buildLeadInquiryThankYouEmail({ customerName });
-        await sendNotification(db, {
-          channel: "EMAIL",
-          recipientContact: email,
-          eventType: "LEAD_INQUIRY_ACKNOWLEDGEMENT",
-          title: thankYou.subject,
-          message: thankYou.text,
-          html: thankYou.html,
-          entityType: "LEAD",
-          entityId: leadId,
-          senderProfile: "INFO",
+        const autoRes = await maybeAutoSendLeadQuote(db, {
+          leadId,
+          actorId: assignedOwner.id,
+          customerName,
+          email,
+          phone,
+          serviceType: matchedService,
+          serviceAddress: address,
+          preferredDate,
+          quotedAmount,
+          sourceLabel: leadSource,
         });
+        autoQuoteSent = autoRes.sent;
       } catch {
-        // Non-fatal: lead is already saved in CRM
+        // Non-fatal: fall back to standard thank-you email
+      }
+
+      if (!autoQuoteSent) {
+        try {
+          const thankYou = buildLeadInquiryThankYouEmail({
+            customerName,
+            leadId,
+            serviceType: matchedService,
+            serviceAddress: address,
+            serviceArea,
+            preferredDate,
+          });
+          await sendNotification(db, {
+            channel: "EMAIL",
+            recipientContact: email,
+            eventType: "LEAD_INQUIRY_ACKNOWLEDGEMENT",
+            title: thankYou.subject,
+            message: thankYou.text,
+            html: thankYou.html,
+            entityType: "LEAD",
+            entityId: leadId,
+            senderProfile: "INFO",
+          });
+        } catch {
+          // Non-fatal: lead is already saved in CRM
+        }
       }
     }
 

@@ -411,7 +411,7 @@ export async function generateLeadQuoteInvoicePdf(params: {
   const subtotalExGst = Number((params.totalAmount / 1.1).toFixed(2));
   const gstPortion = Number((params.totalAmount - subtotalExGst).toFixed(2));
 
-  page.drawText("Subtotal (ex. GST)", {
+  page.drawText("Service Price (ex. GST)", {
     x: totalsX,
     y: totalsTop - 10,
     size: 9.5,
@@ -426,15 +426,15 @@ export async function generateLeadQuoteInvoicePdf(params: {
     color: ink,
   });
 
-  page.drawText("GST (10% included)", {
+  page.drawText("GST (10%)", {
     x: totalsX,
     y: totalsTop - 28,
     size: 9.5,
     font: fontRegular,
     color: muted,
   });
-  page.drawText(`A$${gstPortion.toFixed(2)}`, {
-    x: width - margin - 72,
+  page.drawText(`+ A$${gstPortion.toFixed(2)}`, {
+    x: width - margin - 78,
     y: totalsTop - 28,
     size: 9.5,
     font: fontRegular,
@@ -449,7 +449,7 @@ export async function generateLeadQuoteInvoicePdf(params: {
     height: 30,
     color: brandTeal,
   });
-  page.drawText("TOTAL QUOTED (AUD)", {
+  page.drawText("FINAL TOTAL (incl. GST)", {
     x: totalsX,
     y: totalsTop - 57,
     size: 10,
@@ -880,7 +880,7 @@ export async function generatePaymentInvoicePdf(params: {
   const subtotalExGst = Number((params.amountPaid / 1.1).toFixed(2));
   const gstPortion = Number((params.amountPaid - subtotalExGst).toFixed(2));
 
-  page.drawText("Subtotal (ex. GST)", {
+  page.drawText("Service Price (ex. GST)", {
     x: totalsX,
     y: totalsTop - 10,
     size: 9.5,
@@ -895,15 +895,15 @@ export async function generatePaymentInvoicePdf(params: {
     color: ink,
   });
 
-  page.drawText("GST (10% included)", {
+  page.drawText("GST (10%)", {
     x: totalsX,
     y: totalsTop - 28,
     size: 9.5,
     font: fontRegular,
     color: muted,
   });
-  page.drawText(`A$${gstPortion.toFixed(2)}`, {
-    x: width - margin - 74,
+  page.drawText(`+ A$${gstPortion.toFixed(2)}`, {
+    x: width - margin - 80,
     y: totalsTop - 28,
     size: 9.5,
     font: fontRegular,
@@ -918,7 +918,7 @@ export async function generatePaymentInvoicePdf(params: {
     height: 30,
     color: emerald,
   });
-  page.drawText("AMOUNT PAID (AUD)", {
+  page.drawText("FINAL PAID (incl. GST)", {
     x: totalsX,
     y: totalsTop - 57,
     size: 10,

@@ -579,6 +579,8 @@ export function buildPaymentReceivedEmail(params: {
   reference?: string | null;
 }): { subject: string; text: string; html: string } {
   const refCode = params.jobId || params.leadId || "Squeaky Kleaners";
+  const subtotalExGst = Number((params.amount / 1.1).toFixed(2));
+  const gstPortion = Number((params.amount - subtotalExGst).toFixed(2));
   const amountFormatted = `A$${params.amount.toFixed(2)}`;
   const kindLabel =
     params.paymentKind === "DEPOSIT" ? "Advance Deposit" : "Service Payment";
@@ -589,14 +591,16 @@ export function buildPaymentReceivedEmail(params: {
         ? "Cash (Paid to Company)"
         : "Online Payment";
 
-  const subject = `Payment Received (${amountFormatted}) — ${refCode} | Squeaky Kleaners`;
+  const subject = `Payment Received (${amountFormatted} incl. GST) — ${refCode} | Squeaky Kleaners`;
   const text = [
     `Hi ${params.customerName},`,
     ``,
     `Thank you! We have received your payment for your Squeaky Kleaners service. Your official Paid Tax Invoice PDF is attached.`,
     ``,
     `Reference: ${refCode}`,
-    `Amount Received: ${amountFormatted}`,
+    `Service Price (ex. GST): A$${subtotalExGst.toFixed(2)}`,
+    `GST (10%): + A$${gstPortion.toFixed(2)}`,
+    `Final Total Paid (incl. GST): ${amountFormatted} AUD`,
     `Payment Type: ${kindLabel}`,
     `Method: ${methodLabel}`,
     params.reference ? `Receipt / Ref: ${params.reference}` : null,
@@ -617,8 +621,10 @@ export function buildPaymentReceivedEmail(params: {
       Thank you! We have received your payment. Your <strong>official Paid Tax Invoice PDF is attached</strong>, and your receipt summary is below:
     </p>
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#F0FDF4;border:1px solid #BBF7D0;border-radius:12px;padding:16px;margin-bottom:18px;font-size:13px;">
-      <tr><td style="padding:5px 0;color:#166534;">Amount Received</td><td style="padding:5px 0;font-weight:800;font-size:16px;text-align:right;color:#15803D;">${escapeHtml(amountFormatted)}</td></tr>
-      <tr><td style="padding:5px 0;color:#475569;">Booking / Reference</td><td style="padding:5px 0;font-weight:700;text-align:right;color:#0F1F38;">${escapeHtml(refCode)}</td></tr>
+      <tr><td style="padding:5px 0;color:#475569;">Service Price (ex. GST)</td><td style="padding:5px 0;font-weight:600;text-align:right;color:#0F1F38;">A$${subtotalExGst.toFixed(2)}</td></tr>
+      <tr><td style="padding:5px 0;color:#475569;">GST (10%)</td><td style="padding:5px 0;font-weight:600;text-align:right;color:#0F1F38;">+ A$${gstPortion.toFixed(2)}</td></tr>
+      <tr><td style="padding:6px 0;color:#166534;font-weight:700;border-top:1px solid #BBF7D0;">Final Total Paid (incl. GST)</td><td style="padding:6px 0;font-weight:800;font-size:16px;text-align:right;color:#15803D;border-top:1px solid #BBF7D0;">${escapeHtml(amountFormatted)} AUD</td></tr>
+      <tr><td style="padding:5px 0;color:#475569;border-top:1px solid #DCFCE7;">Booking / Reference</td><td style="padding:5px 0;font-weight:700;text-align:right;color:#0F1F38;border-top:1px solid #DCFCE7;">${escapeHtml(refCode)}</td></tr>
       <tr><td style="padding:5px 0;color:#475569;">Payment Type</td><td style="padding:5px 0;font-weight:600;text-align:right;">${escapeHtml(kindLabel)}</td></tr>
       <tr><td style="padding:5px 0;color:#475569;">Method</td><td style="padding:5px 0;font-weight:600;text-align:right;">${escapeHtml(methodLabel)}</td></tr>
       ${
@@ -1214,11 +1220,13 @@ export function buildStripeInvoiceEmail(params: {
 }) {
   const greeting = params.customerName.trim() || "Valued Customer";
   const isPaid = params.status === "PAID";
+  const subtotalExGst = Number((params.total / 1.1).toFixed(2));
+  const gstPortion = Number((params.total - subtotalExGst).toFixed(2));
   const amountLabel = `A$${params.total.toFixed(2)} ${params.currency}`;
   const note = (params.customMessage || "").trim();
   const subject = isPaid
-    ? `Squeaky Kleaners Tax Invoice ${params.invoiceNumber} — Paid (${amountLabel})`
-    : `Squeaky Kleaners Invoice ${params.invoiceNumber} — ${amountLabel}`;
+    ? `Squeaky Kleaners Tax Invoice ${params.invoiceNumber} — Paid (${amountLabel} incl. GST)`
+    : `Squeaky Kleaners Invoice ${params.invoiceNumber} — ${amountLabel} (incl. GST)`;
 
   const textLines = [
     `Hi ${greeting},`,
@@ -1233,7 +1241,9 @@ export function buildStripeInvoiceEmail(params: {
     ...(params.jobId ? [`Job Reference: ${params.jobId}`] : []),
     ...(params.description ? [`Details: ${params.description}`] : []),
     `Status: ${params.status}`,
-    `Total: ${amountLabel}`,
+    `Service Price (ex. GST): A$${subtotalExGst.toFixed(2)}`,
+    `GST (10%): + A$${gstPortion.toFixed(2)}`,
+    `Final Total (incl. GST): ${amountLabel}`,
     ...(!isPaid && params.amountDue > 0
       ? [`Amount Due: A$${params.amountDue.toFixed(2)} ${params.currency}`]
       : []),
@@ -1273,7 +1283,9 @@ export function buildStripeInvoiceEmail(params: {
       ${params.jobId ? `<tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;">Job Reference</td><td style="padding:6px 0;font-family:monospace;font-weight:700;text-align:right;color:#0a6c7a;border-top:1px solid #e2eef0;">${escapeHtml(params.jobId)}</td></tr>` : ""}
       ${params.description ? `<tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;">Description</td><td style="padding:6px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(params.description)}</td></tr>` : ""}
       <tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;">Status</td><td style="padding:6px 0;font-weight:700;text-align:right;color:${isPaid ? "#15803d" : "#b45309"};border-top:1px solid #e2eef0;">${escapeHtml(params.status)}</td></tr>
-      <tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;">Total Amount</td><td style="padding:6px 0;font-size:16px;font-weight:800;text-align:right;color:#07222b;border-top:1px solid #e2eef0;">${escapeHtml(amountLabel)}</td></tr>
+      <tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;">Service Price (ex. GST)</td><td style="padding:6px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">A$${subtotalExGst.toFixed(2)}</td></tr>
+      <tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;">GST (10%)</td><td style="padding:6px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">+ A$${gstPortion.toFixed(2)}</td></tr>
+      <tr><td style="padding:8px 0 4px;color:#07222b;font-weight:700;border-top:1px solid #cde0e3;">Final Total (incl. GST)</td><td style="padding:8px 0 4px;font-size:16px;font-weight:800;text-align:right;color:#07222b;border-top:1px solid #cde0e3;">${escapeHtml(amountLabel)}</td></tr>
     </table>
     ${
       primaryUrl
@@ -1318,8 +1330,10 @@ export function buildLeadQuoteInvoiceEmail(params: {
   approvalUrl: string;
 }) {
   const greeting = params.customerName.trim() || "Valued Customer";
+  const subtotalExGst = Number((params.totalAmount / 1.1).toFixed(2));
+  const gstPortion = Number((params.totalAmount - subtotalExGst).toFixed(2));
   const formattedTotal = `A$${params.totalAmount.toFixed(2)} AUD`;
-  const subject = `Squeaky Kleaners Cleaning Quote (${params.leadId}) — ${formattedTotal}`;
+  const subject = `Squeaky Kleaners Cleaning Quote (${params.leadId}) — ${formattedTotal} (incl. GST)`;
 
   const text = [
     `Hi ${greeting},`,
@@ -1330,7 +1344,9 @@ export function buildLeadQuoteInvoiceEmail(params: {
     `Service: ${params.serviceType}`,
     `Property Address: ${params.serviceAddress}`,
     ...(params.preferredDate ? [`Preferred Date: ${params.preferredDate}`] : []),
-    `Total Quoted Amount: ${formattedTotal}`,
+    `Service Price (ex. GST): A$${subtotalExGst.toFixed(2)}`,
+    `GST (10%): + A$${gstPortion.toFixed(2)}`,
+    `Final Total (incl. GST): ${formattedTotal}`,
     ``,
     `ADVANCE BOOKING DEPOSIT CLAUSE:`,
     `To confirm your booking, an advance deposit of A$100.00 + 10% GST (A$10.00) = A$110.00 AUD is required (deducted from your final balance).`,
@@ -1354,7 +1370,9 @@ export function buildLeadQuoteInvoiceEmail(params: {
       <tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;">Service</td><td style="padding:6px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(params.serviceType)}</td></tr>
       <tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;">Address</td><td style="padding:6px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(params.serviceAddress)}</td></tr>
       ${params.preferredDate ? `<tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;">Preferred Date</td><td style="padding:6px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(params.preferredDate)}</td></tr>` : ""}
-      <tr><td style="padding:8px 0 4px;color:#07222b;font-weight:700;border-top:1px solid #cde0e3;">Total Amount</td><td style="padding:8px 0 4px;font-size:18px;font-weight:800;text-align:right;color:#0a6c7a;border-top:1px solid #cde0e3;">${escapeHtml(formattedTotal)}</td></tr>
+      <tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;">Service Price (ex. GST)</td><td style="padding:6px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">A$${subtotalExGst.toFixed(2)}</td></tr>
+      <tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;">GST (10%)</td><td style="padding:6px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">+ A$${gstPortion.toFixed(2)}</td></tr>
+      <tr><td style="padding:8px 0 4px;color:#07222b;font-weight:700;border-top:1px solid #cde0e3;">Final Total (incl. GST)</td><td style="padding:8px 0 4px;font-size:18px;font-weight:800;text-align:right;color:#0a6c7a;border-top:1px solid #cde0e3;">${escapeHtml(formattedTotal)}</td></tr>
     </table>
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 18px;">
       <tr>
@@ -1454,12 +1472,18 @@ export function buildLeadInquiryThankYouEmail(params: {
   preferredDate?: string | null;
 }) {
   const greeting = params.customerName.trim() || "Valued Customer";
-  const subject = `Thank You for Your Enquiry — Squeaky Kleaners`;
+  const serviceName = (params.serviceType || "").trim();
+  const subject = serviceName
+    ? `Thank You for Your ${serviceName} Enquiry — Squeaky Kleaners`
+    : `Thank You for Your Enquiry — Squeaky Kleaners`;
 
   const text = [
     `Hi ${greeting},`,
     ``,
-    `Thank you for enquiring with Squeaky Kleaners! We have received your enquiry and our sales team will contact you shortly to discuss your requirements and assist you further.`,
+    serviceName
+      ? `Thank you for enquiring with Squeaky Kleaners regarding ${serviceName}! We have received your enquiry and our sales team will contact you shortly to discuss your requirements and prepare your tailored quote.`
+      : `Thank you for enquiring with Squeaky Kleaners! We have received your enquiry and our sales team will contact you shortly to discuss your requirements and assist you further.`,
+    ...(serviceName ? [``, `Service Applied For: ${serviceName}`] : []),
     ``,
     `Need to speak with us as soon as possible?`,
     `Sales Email: sales@squeakykleaners.com.au`,
@@ -1474,9 +1498,16 @@ export function buildLeadInquiryThankYouEmail(params: {
     <p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#334155;">
       Hi <strong>${escapeHtml(greeting)}</strong>,
     </p>
-    <p style="margin:0 0 18px;font-size:14px;line-height:1.6;color:#334155;">
-      Thank you for reaching out to <strong>Squeaky Kleaners</strong>! We have received your enquiry and our <strong>Sales Team</strong> will contact you very soon to assist you and prepare your tailored quote.
+    <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#334155;">
+      Thank you for reaching out to <strong>Squeaky Kleaners</strong>${serviceName ? ` regarding <strong>${escapeHtml(serviceName)}</strong>` : ""}! We have received your enquiry and our <strong>Sales Team</strong> will contact you very soon to assist you and prepare your tailored quote.
     </p>
+    ${
+      serviceName
+        ? `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f3f8f8;border:1px solid #cde0e3;border-radius:12px;padding:12px 16px;margin-bottom:18px;font-size:13px;">
+      <tr><td style="padding:4px 0;color:#475569;">Service Applied For</td><td style="padding:4px 0;font-weight:700;text-align:right;color:#0a6c7a;">${escapeHtml(serviceName)}</td></tr>
+    </table>`
+        : ""
+    }
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 18px;">
       <tr>
         <td style="background:#fffbeb;border:1px solid #fde68a;border-left:4px solid #f5b841;border-radius:10px;padding:14px 16px;font-size:13px;line-height:1.6;color:#78350f;">
