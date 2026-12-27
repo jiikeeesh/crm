@@ -1,9 +1,10 @@
 export const SERVICE_CATEGORIES = [
   "End of Lease & Residential",
-  "Commercial & Strata",
   "Carpet & Upholstery",
-  "Hard Floors & Exterior",
   "Junk & Rubbish Removal",
+  "Hard Floors & Exterior",
+  "Oven & BBQ Cleaning",
+  "Commercial & Strata",
 ] as const;
 
 export type ServiceCategory = (typeof SERVICE_CATEGORIES)[number];

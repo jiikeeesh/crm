@@ -25,12 +25,9 @@ import { CreateStaffForm } from "@/components/CreateStaffForm";
 import { DeveloperRolesManager } from "@/components/DeveloperRolesManager";
 import { StaffDirectoryTable } from "@/components/StaffDirectoryTable";
 import { RingotelConnectCard } from "@/components/RingotelConnectCard";
+import { AdminServicesCatalog } from "@/components/AdminServicesCatalog";
 import { getRingotelConfig } from "@/lib/ringotel";
-import {
-  createServiceTypeAction,
-  toggleServiceTypeActiveAction,
-  updateCommissionRulesAction,
-} from "@/actions/admin";
+import { updateCommissionRulesAction } from "@/actions/admin";
 import { updateIntegrationsAction } from "@/actions/integrations";
 import { reviewDeletionRequestAction } from "@/actions/deletions";
 import {
@@ -41,7 +38,6 @@ import {
   runRemindersNowAction,
 } from "@/actions/notifications";
 import { getDateTimeFormatter } from "@/lib/timezone";
-import { SERVICE_CATEGORIES } from "@/lib/services";
 import { checkStripeHealth } from "@/lib/stripe-checkout";
 import {
   Bell,
@@ -352,153 +348,17 @@ export default async function AdminPage({
           </div>
         )}
 
-        {/* TAB 2: SERVICE TYPES */}
+        {/* TAB 2: SERVICES & SUB-SERVICES (Remodeled Grouped Catalog) */}
         {activeTab === "services" && (
-          <div className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
-            <div className="p-5 border-b border-slate-200 space-y-3">
-              <div className="text-sm font-bold text-slate-900">
-                Add Service Type
-              </div>
-              <form
-                action={createServiceTypeAction}
-                className="grid grid-cols-1 md:grid-cols-12 gap-3"
-              >
-                <select
-                  name="category"
-                  defaultValue="End of Lease & Residential"
-                  className="md:col-span-3 px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white"
-                >
-                  {SERVICE_CATEGORIES.map((cat) => (
-                    <option key={cat} value={cat}>
-                      {cat}
-                    </option>
-                  ))}
-                </select>
-                <input
-                  name="name"
-                  required
-                  placeholder="Service Name (e.g. Solar Panel Cleaning)"
-                  className="md:col-span-3 px-3 py-2 text-sm border border-slate-300 rounded-xl"
-                />
-                <input
-                  name="description"
-                  placeholder="Short description (optional)"
-                  className="md:col-span-4 px-3 py-2 text-sm border border-slate-300 rounded-xl"
-                />
-                <button
-                  type="submit"
-                  className="md:col-span-2 px-4 py-2 bg-[#0a6c7a] hover:bg-[#085864] text-white text-xs font-semibold rounded-xl cursor-pointer"
-                >
-                  Add Service
-                </button>
-              </form>
-            </div>
-
-            <div className="md:hidden divide-y divide-slate-100">
-              {allServiceTypes.map((st) => (
-                <div key={st.id} className="p-4 space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-[11px] font-bold text-[#0a6c7a]">
-                      {st.id}
-                    </span>
-                    <span className="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[10px] font-semibold">
-                      {st.category}
-                    </span>
-                  </div>
-                  <div className="text-sm font-bold text-slate-900">
-                    {st.name}
-                  </div>
-                  {st.description && (
-                    <p className="text-xs text-slate-500">{st.description}</p>
-                  )}
-                  <div className="flex items-center justify-between pt-1">
-                    <span
-                      className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
-                        st.isActive
-                          ? "bg-emerald-100 text-emerald-800"
-                          : "bg-slate-200 text-slate-600"
-                      }`}
-                    >
-                      {st.isActive ? "Active" : "Inactive"}
-                    </span>
-                    <form action={toggleServiceTypeActiveAction}>
-                      <input
-                        type="hidden"
-                        name="serviceTypeId"
-                        value={st.id}
-                      />
-                      <button
-                        type="submit"
-                        className="text-xs font-semibold text-slate-700 underline cursor-pointer"
-                      >
-                        {st.isActive ? "Deactivate" : "Reactivate"}
-                      </button>
-                    </form>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <div className="hidden md:block overflow-x-auto">
-              <table className="w-full text-sm text-left">
-                <thead className="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-500">
-                  <tr>
-                    <th className="px-4 py-3">ID</th>
-                    <th className="px-4 py-3">Service & Section</th>
-                    <th className="px-4 py-3">Description</th>
-                    <th className="px-4 py-3">Status</th>
-                    <th className="px-4 py-3">Action</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {allServiceTypes.map((st) => (
-                    <tr key={st.id}>
-                      <td className="px-4 py-3 font-mono text-xs text-[#0a6c7a]">
-                        {st.id}
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="font-medium text-slate-900">
-                          {st.name}
-                        </div>
-                        <div className="text-[11px] text-[#0a6c7a] font-semibold">
-                          {st.category}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3 text-xs text-slate-500">
-                        {st.description || "—"}
-                      </td>
-                      <td className="px-4 py-3">
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
-                            st.isActive
-                              ? "bg-emerald-100 text-emerald-800"
-                              : "bg-slate-200 text-slate-600"
-                          }`}
-                        >
-                          {st.isActive ? "Active" : "Inactive"}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3">
-                        <form action={toggleServiceTypeActiveAction}>
-                          <input
-                            type="hidden"
-                            name="serviceTypeId"
-                            value={st.id}
-                          />
-                          <button
-                            type="submit"
-                            className="text-xs font-medium text-slate-600 hover:text-slate-900 underline cursor-pointer"
-                          >
-                            {st.isActive ? "Deactivate" : "Reactivate"}
-                          </button>
-                        </form>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
+          <AdminServicesCatalog
+            services={allServiceTypes.map((st) => ({
+              id: st.id,
+              category: st.category,
+              name: st.name,
+              description: st.description,
+              isActive: st.isActive,
+            }))}
+          />
         )}
 
         {/* TAB 3: COMMISSION RULES */}

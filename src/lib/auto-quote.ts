@@ -9,13 +9,13 @@ import { generateLeadQuoteInvoicePdf } from "@/lib/quote-pdf";
 import { getAppBaseUrl } from "@/lib/app-url";
 
 /**
- * Returns true if the lead's service is End of Lease Cleaning or Carpet Cleaning
- * (eligible for immediate automatic Quote PDF dispatch on lead creation).
+ * Returns true if the lead's service is End of Lease Cleaning, House Cleaning,
+ * Airbnb Cleaning, or Carpet Cleaning (eligible for immediate automatic Quote PDF dispatch).
  */
 export function isAutoQuoteService(serviceType: string | null | undefined): boolean {
   const s = String(serviceType || "").trim().toLowerCase();
   if (!s) return false;
-  return /end\s*of\s*lease|bond\s*clean|vacate\s*clean|carpet/.test(s);
+  return /end\s*of\s*lease|bond\s*clean|vacate\s*clean|house\s*clean|air\s*bnb|airbnb|carpet/.test(s);
 }
 
 function generateQuoteApprovalToken(): string {

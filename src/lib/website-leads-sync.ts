@@ -66,11 +66,23 @@ function matchServiceType(
   const normItems = normalizeText(rawItems);
   const haystack = `${normService} ${normItems}`.trim();
 
-  // Business rule: incoming website leads for House Cleaning or Airbnb are recorded as End of Lease Cleaning
-  if (
-    /\bhouse\s*clean|\bair\s*bnb|\bairbnb|\bairbub/.test(normService) ||
-    (!normService && /\bhouse\s*clean|\bair\s*bnb|\bairbnb|\bairbub/.test(haystack))
-  ) {
+  // Explicit exact-form matching for the 3 End of Lease & Residential services
+  // so each keeps its own name in emails/quotes while staying under "End of Lease & Residential"
+  if (/\bair\s*bnb|\bairbnb|\bairbub/.test(normService)) {
+    const abnb = activeServices.find(
+      (st) =>
+        normalizeText(st.name).includes("airbnb") ||
+        normalizeText(st.name).includes("air bnb")
+    );
+    return abnb ? abnb.name : "Air Bnb Cleaning";
+  }
+  if (/\bhouse\s*clean/.test(normService)) {
+    const house = activeServices.find((st) =>
+      normalizeText(st.name).includes("house clean")
+    );
+    return house ? house.name : "House Cleaning";
+  }
+  if (/\bend\s*of\s*lease|\bbond\s*clean|\bvacate/.test(normService)) {
     const eol = activeServices.find((st) =>
       normalizeText(st.name).includes("end of lease")
     );
@@ -116,13 +128,24 @@ function matchServiceType(
       );
       if (uph) return uph.name;
     }
+    if (haystack.includes("airbnb") || haystack.includes("air bnb")) {
+      const abnb = activeServices.find(
+        (st) =>
+          normalizeText(st.name).includes("airbnb") ||
+          normalizeText(st.name).includes("air bnb")
+      );
+      if (abnb) return abnb.name;
+    }
+    if (haystack.includes("house clean")) {
+      const house = activeServices.find((st) =>
+        normalizeText(st.name).includes("house clean")
+      );
+      if (house) return house.name;
+    }
     if (
       haystack.includes("lease") ||
       haystack.includes("bond") ||
-      haystack.includes("vacate") ||
-      haystack.includes("airbnb") ||
-      haystack.includes("air bnb") ||
-      haystack.includes("house clean")
+      haystack.includes("vacate")
     ) {
       const eol = activeServices.find((st) =>
         normalizeText(st.name).includes("end of lease")
@@ -425,8 +448,11 @@ export async function syncWebsiteLeads(db: Database): Promise<{
       });
     }
 
-    // For End of Lease & Carpet website leads with email + price, auto-send the official Quote PDF immediately.
+    // For End of Lease, House, Airbnb & Carpet website leads with email + price, auto-send the official Quote PDF immediately.
     // Otherwise, send the standard Thank-You email from info@squeakykleaners.com.au.
+    // Always show the exact original website form service name in customer emails/PDFs (without altering CRM categories).
+    const emailServiceLabel =
+      (row.service || row.service_type || "").trim() || matchedService;
     if (email && email.includes("@")) {
       let autoQuoteSent = false;
       try {
@@ -436,7 +462,7 @@ export async function syncWebsiteLeads(db: Database): Promise<{
           customerName,
           email,
           phone,
-          serviceType: matchedService,
+          serviceType: emailServiceLabel,
           serviceAddress: address,
           preferredDate,
           quotedAmount,
@@ -452,7 +478,7 @@ export async function syncWebsiteLeads(db: Database): Promise<{
           const thankYou = buildLeadInquiryThankYouEmail({
             customerName,
             leadId,
-            serviceType: matchedService,
+            serviceType: emailServiceLabel,
             serviceAddress: address,
             serviceArea,
             preferredDate,
