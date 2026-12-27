@@ -317,6 +317,7 @@ export default async function LeadDetailPage({
                     Quoted Amount ($)
                   </label>
                   <input
+                    key={lead.quotedAmount}
                     name="quotedAmount"
                     type="number"
                     step="0.01"
@@ -615,6 +616,7 @@ export default async function LeadDetailPage({
                 )}
 
                 <LeadQuoteInvoiceForm
+                  key={lead.quotedAmount}
                   leadId={lead.id}
                   defaultAmount={lead.quotedAmount || 0}
                   hasEmail={Boolean(lead.email)}

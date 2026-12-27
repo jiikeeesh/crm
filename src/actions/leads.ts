@@ -351,6 +351,7 @@ export async function updateLeadAction(formData: FormData) {
   revalidatePath("/notifications");
   revalidatePath("/leads");
   revalidatePath("/dashboard");
+  revalidatePath("/finance");
 }
 
 export async function addLeadActivityAction(formData: FormData) {
@@ -960,6 +961,7 @@ export async function sendLeadQuoteInvoiceAction(formData: FormData) {
   revalidatePath(`/leads/${leadId}`);
   revalidatePath("/leads");
   revalidatePath("/dashboard");
+  revalidatePath("/finance");
 }
 
 export async function sendLeadQuoteInvoiceSafeAction(

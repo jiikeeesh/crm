@@ -95,8 +95,9 @@ export default async function FinancePage({
           .from(auditLogs)
           .where(
             inArray(auditLogs.action, [
-              "LEAD_CREATED",
               "WEBSITE_LEAD_SYNCED",
+              "LEAD_CREATED",
+              "LEAD_UPDATED",
               "LEAD_QUOTE_SENT",
               "LEAD_AUTO_QUOTE_SENT",
             ])

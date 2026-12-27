@@ -64,6 +64,18 @@ function matchServiceType(
   const cleaned = rawService.trim();
   const normService = normalizeText(cleaned);
   const normItems = normalizeText(rawItems);
+  const haystack = `${normService} ${normItems}`.trim();
+
+  // Business rule: incoming website leads for House Cleaning or Airbnb are recorded as End of Lease Cleaning
+  if (
+    /\bhouse\s*clean|\bair\s*bnb|\bairbnb|\bairbub/.test(normService) ||
+    (!normService && /\bhouse\s*clean|\bair\s*bnb|\bairbnb|\bairbub/.test(haystack))
+  ) {
+    const eol = activeServices.find((st) =>
+      normalizeText(st.name).includes("end of lease")
+    );
+    return eol ? eol.name : "End of Lease Cleaning";
+  }
 
   if (normService) {
     // 1. Exact case-insensitive match
@@ -81,7 +93,6 @@ function matchServiceType(
   }
 
   // 3. Keyword / word-overlap match across service + items
-  const haystack = `${normService} ${normItems}`.trim();
   if (haystack) {
     const keywordMatch = activeServices.find((st) => {
       const n = normalizeText(st.name);
@@ -105,18 +116,18 @@ function matchServiceType(
       );
       if (uph) return uph.name;
     }
-    if (haystack.includes("lease") || haystack.includes("bond") || haystack.includes("vacate")) {
+    if (
+      haystack.includes("lease") ||
+      haystack.includes("bond") ||
+      haystack.includes("vacate") ||
+      haystack.includes("airbnb") ||
+      haystack.includes("air bnb") ||
+      haystack.includes("house clean")
+    ) {
       const eol = activeServices.find((st) =>
         normalizeText(st.name).includes("end of lease")
       );
       if (eol) return eol.name;
-    }
-    if (haystack.includes("airbnb")) {
-      const abnb = activeServices.find((st) =>
-        normalizeText(st.name).includes("airbnb") ||
-        normalizeText(st.name).includes("air bnb")
-      );
-      if (abnb) return abnb.name;
     }
   }
 
