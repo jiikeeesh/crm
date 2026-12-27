@@ -6,10 +6,12 @@ import { notifyManagersAndOwners, sendNotification } from "./notifications";
 import { buildLeadFollowUpEmail } from "./titan-smtp";
 import { syncWebsiteLeads } from "./website-leads-sync";
 import { expireStaleContracts } from "./contract-expiry";
+import { syncAllPendingPaymentLinks } from "./stripe-checkout";
 
 const TWO_DAYS_MS = 48 * 3600_000;
 let lastAutoFollowUpCheckMs = 0;
 let lastWebsiteLeadSyncMs = 0;
+let lastPendingPaymentSyncMs = 0;
 
 /**
  * Sends a professional follow-up email from info@squeakykleaners.com.au every 2 days
@@ -113,6 +115,23 @@ export async function maybeSyncWebsiteLeads(db: Database): Promise<number> {
   }
 }
 
+/**
+ * Lightweight throttled sweep (at most once every 8 seconds per worker isolate)
+ * that checks all PENDING Square payment links so advance deposits & balance
+ * payments are verified immediately while any staff member is using the CRM.
+ */
+export async function maybeSyncPendingPayments(db: Database): Promise<number> {
+  const now = Date.now();
+  if (now - lastPendingPaymentSyncMs < 8_000) return 0;
+  lastPendingPaymentSyncMs = now;
+  try {
+    const res = await syncAllPendingPaymentLinks(db);
+    return res.newlyPaid;
+  } catch {
+    return 0;
+  }
+}
+
 async function wasRecentlyReminded(
   db: Database,
   eventType: string,
@@ -141,6 +160,7 @@ export async function runReminderSweep(db: Database): Promise<{
   cashHeldCount: number;
   leadFollowUpEmailsSent: number;
   websiteLeadsSynced: number;
+  paymentsVerified: number;
 }> {
   // 0. Sync any new website quote leads from D1 `website_quote_leads` first
   const websiteSync = await syncWebsiteLeads(db);
@@ -250,7 +270,10 @@ export async function runReminderSweep(db: Database): Promise<{
   }
 
   // 5. Automated 2-day client follow-up emails from info@squeakykleaners.com.au (Leads only)
-  const leadFollowUpEmailsSent = await runLeadTwoDayFollowUps(db, allLeads);
+  const [leadFollowUpEmailsSent, paymentSync] = await Promise.all([
+    runLeadTwoDayFollowUps(db, allLeads),
+    syncAllPendingPaymentLinks(db).catch(() => ({ checked: 0, newlyPaid: 0 })),
+  ]);
   createdCount += leadFollowUpEmailsSent;
 
   return {
@@ -261,5 +284,6 @@ export async function runReminderSweep(db: Database): Promise<{
     cashHeldCount: cashHeld.length,
     leadFollowUpEmailsSent,
     websiteLeadsSynced: websiteSync.synced,
+    paymentsVerified: paymentSync.newlyPaid,
   };
 }

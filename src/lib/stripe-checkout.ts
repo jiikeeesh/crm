@@ -443,13 +443,13 @@ export async function syncStripePaymentLinkStatus(
           };
           const order = data.order;
           const tenders = order?.tenders || [];
-          if (tenders.length > 0) {
+          if (tenders.length > 0 || order?.state === "COMPLETED") {
             providerPaid = true;
             providerExpired = false;
-            txRef = tenders[0].payment_id || tenders[0].id || orderId;
+            txRef = tenders[0]?.payment_id || tenders[0]?.id || orderId;
             const cents =
               order?.total_money?.amount ||
-              tenders[0].amount_money?.amount ||
+              tenders[0]?.amount_money?.amount ||
               0;
             if (cents > 0) {
               paidAmount = Number((cents / 100).toFixed(2));
@@ -912,4 +912,39 @@ export async function checkStripeHealth(): Promise<StripeHealthResult> {
           : "Unable to reach Square API.",
     };
   }
+}
+
+/**
+ * Sweeps all currently PENDING Square/Stripe payment links (up to 15 most recent)
+ * in parallel so advance deposits & balance payments are verified and auto-booked
+ * within seconds — even if nobody has the lead/job page open.
+ */
+export async function syncAllPendingPaymentLinks(
+  db: Database
+): Promise<{ checked: number; newlyPaid: number }> {
+  const pendingRows = await db
+    .select({ id: paymentLinks.id })
+    .from(paymentLinks)
+    .where(eq(paymentLinks.status, "PENDING"))
+    .limit(15);
+
+  if (pendingRows.length === 0) {
+    return { checked: 0, newlyPaid: 0 };
+  }
+
+  let newlyPaid = 0;
+  await Promise.all(
+    pendingRows.map(async (row) => {
+      try {
+        const res = await syncStripePaymentLinkStatus(db, row.id, null);
+        if (res && res.status === "PAID") {
+          newlyPaid++;
+        }
+      } catch {
+        // Non-fatal: continue checking remaining links
+      }
+    })
+  );
+
+  return { checked: pendingRows.length, newlyPaid };
 }

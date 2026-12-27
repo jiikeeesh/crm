@@ -167,15 +167,24 @@ export function StripePaymentQrCard({
     [router]
   );
 
-  // Automatic 5-second Stripe status polling while PENDING
+  // Automatic 3-second Square status polling while PENDING + instant check on tab focus
   useEffect(() => {
     if (!link || link.status !== "PENDING") return;
-    const interval = window.setInterval(() => {
+    const checkNow = () => {
       if (document.visibilityState === "visible") {
         void checkStatus(link.id, true);
       }
-    }, 5000);
-    return () => window.clearInterval(interval);
+    };
+    const initial = window.setTimeout(checkNow, 800);
+    const interval = window.setInterval(checkNow, 3000);
+    window.addEventListener("focus", checkNow);
+    document.addEventListener("visibilitychange", checkNow);
+    return () => {
+      window.clearTimeout(initial);
+      window.clearInterval(interval);
+      window.removeEventListener("focus", checkNow);
+      document.removeEventListener("visibilitychange", checkNow);
+    };
   }, [link, checkStatus]);
 
   const handleGenerate = async () => {

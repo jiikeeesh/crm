@@ -1,5 +1,6 @@
 import { getDb } from "@/db";
 import { syncStripePaymentLinkStatus } from "@/lib/stripe-checkout";
+import { PaymentResultAutoVerify } from "@/components/PaymentResultAutoVerify";
 import { CheckCircle2, Clock, XCircle } from "lucide-react";
 
 export const dynamic = "force-dynamic";
@@ -99,6 +100,9 @@ export default async function PaymentResultPage({
             </>
           ) : (
             <>
+              {ref && isSuccessParam && (
+                <PaymentResultAutoVerify linkId={ref} />
+              )}
               <div className="w-12 h-12 rounded-full bg-sky-100 text-[#0a6c7a] flex items-center justify-center mx-auto">
                 <Clock className="w-7 h-7" />
               </div>

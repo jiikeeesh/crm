@@ -4,6 +4,7 @@ import { getDb } from "@/db";
 import { leads, notifications } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
 import {
+  maybeSyncPendingPayments,
   maybeSyncWebsiteLeads,
   maybeTriggerLeadFollowUps,
 } from "@/lib/reminders";
@@ -18,9 +19,10 @@ export async function GET(request: Request) {
   const since = url.searchParams.get("since");
   const db = await getDb();
 
-  // Auto-sync any new website quote leads (throttled to every 8s) + 2-day follow-ups (every 30m)
-  const [syncedLeadsCount] = await Promise.all([
+  // Auto-sync any new website quote leads (every 8s), pending Square payments (every 8s), and 2-day follow-ups (every 30m)
+  const [syncedLeadsCount, syncedPaymentsCount] = await Promise.all([
     maybeSyncWebsiteLeads(db),
+    maybeSyncPendingPayments(db),
     maybeTriggerLeadFollowUps(db),
   ]);
 
@@ -69,6 +71,7 @@ export async function GET(request: Request) {
     serverTime: new Date().toISOString(),
     unreadCount: Number(unreadCountRows[0]?.count ?? 0),
     syncedLeadsCount,
+    syncedPaymentsCount,
     latestLeadId: latestLeadRows[0]?.id ?? null,
     notifications: rows,
   });

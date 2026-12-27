@@ -123,6 +123,7 @@ export function NotificationPoller({ userId }: { userId: string }) {
           serverTime?: string;
           unreadCount?: number;
           syncedLeadsCount?: number;
+          syncedPaymentsCount?: number;
           latestLeadId?: string | null;
           notifications?: PolledNotification[];
         };
@@ -130,8 +131,10 @@ export function NotificationPoller({ userId }: { userId: string }) {
           updateAppBadge(data.unreadCount);
         }
 
-        // Detect new website/CRM leads synced in background (by this poll OR Cloudflare Cron)
-        let hasNewLeadOnServer = (data.syncedLeadsCount ?? 0) > 0;
+        // Detect new website/CRM leads or verified Square payments synced in background
+        let hasNewLeadOrPaymentOnServer =
+          (data.syncedLeadsCount ?? 0) > 0 ||
+          (data.syncedPaymentsCount ?? 0) > 0;
         if (latestLeadIdRef.current === undefined) {
           latestLeadIdRef.current = data.latestLeadId ?? null;
         } else if (
@@ -139,14 +142,17 @@ export function NotificationPoller({ userId }: { userId: string }) {
           data.latestLeadId !== latestLeadIdRef.current
         ) {
           latestLeadIdRef.current = data.latestLeadId;
-          hasNewLeadOnServer = true;
+          hasNewLeadOrPaymentOnServer = true;
         }
 
         const items = (data.notifications || []).filter(
           (n) => !shownIdsRef.current.has(n.id)
         );
         const hasLeadOrJobNotif = items.some(
-          (n) => n.entityType === "LEAD" || n.entityType === "JOB"
+          (n) =>
+            n.entityType === "LEAD" ||
+            n.entityType === "JOB" ||
+            n.entityType === "PAYMENT"
         );
 
         if (items.length > 0) {
@@ -170,21 +176,24 @@ export function NotificationPoller({ userId }: { userId: string }) {
           localStorage.setItem(storageKey, data.serverTime);
         }
 
-        // Live-update /leads, /dashboard, /sales, /jobs automatically without manual browser refresh
+        // Live-update /leads, /leads/[id], /dashboard, /sales, /jobs, /finance automatically
         // (skip only if the user is actively typing in an input/textarea/select)
-        if (hasNewLeadOnServer || hasLeadOrJobNotif) {
+        if (hasNewLeadOrPaymentOnServer || hasLeadOrJobNotif) {
           const curPath = pathnameRef.current || "";
-          const onLiveListPage =
+          const onLivePage =
             curPath === "/leads" ||
+            curPath.startsWith("/leads/") ||
             curPath === "/dashboard" ||
             curPath === "/sales" ||
-            curPath === "/jobs";
+            curPath === "/jobs" ||
+            curPath.startsWith("/jobs/") ||
+            curPath === "/finance";
           const activeTag = document.activeElement?.tagName?.toUpperCase();
           const isTyping =
             activeTag === "INPUT" ||
             activeTag === "TEXTAREA" ||
             activeTag === "SELECT";
-          if (onLiveListPage && !isTyping) {
+          if (onLivePage && !isTyping) {
             router.refresh();
           }
         }
