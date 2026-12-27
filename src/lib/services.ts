@@ -1,7 +1,7 @@
 export const SERVICE_CATEGORIES = [
+  "Junk & Rubbish Removal",
   "End of Lease & Residential",
   "Carpet & Upholstery",
-  "Junk & Rubbish Removal",
   "Hard Floors & Exterior",
   "Oven & BBQ Cleaning",
   "Commercial & Strata",
@@ -34,14 +34,16 @@ export const SQUEAKY_KLEANERS_SERVICES: OfficialServiceDef[] = [
   {
     id: "SVC-003",
     category: "End of Lease & Residential",
-    name: "Air Bnb Cleaning",
+    name: "Airbnb Cleaning",
     description: "Fast short-stay turnaround cleaning and linen refresh.",
   },
+
+  // 2. Oven & BBQ Cleaning
   {
     id: "SVC-004",
-    category: "End of Lease & Residential",
+    category: "Oven & BBQ Cleaning",
     name: "Oven & BBQ Cleaning",
-    description: "Deep degreasing for ovens, rangehoods, cooktops, and BBQs.",
+    description: "Deep caustic-free carbon & grease strip for ovens, racks, door glass, fans, cooktops & multi-burner BBQs.",
   },
 
   // 2. Commercial & Strata
@@ -164,5 +166,11 @@ export const SQUEAKY_KLEANERS_SERVICES: OfficialServiceDef[] = [
     category: "Junk & Rubbish Removal",
     name: "Green & Garden Waste Removal",
     description: "Branches, clippings, soil, and green yard waste removal.",
+  },
+  {
+    id: "SVC-024",
+    category: "Junk & Rubbish Removal",
+    name: "Construction & Renovation",
+    description: "Post-renovation timber, bricks, plasterboard, and site debris removal.",
   },
 ];

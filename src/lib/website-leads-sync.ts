@@ -74,7 +74,7 @@ function matchServiceType(
         normalizeText(st.name).includes("airbnb") ||
         normalizeText(st.name).includes("air bnb")
     );
-    return abnb ? abnb.name : "Air Bnb Cleaning";
+    return abnb ? abnb.name : "Airbnb Cleaning";
   }
   if (/\bhouse\s*clean/.test(normService)) {
     const house = activeServices.find((st) =>
