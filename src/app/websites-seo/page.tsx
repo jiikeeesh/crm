@@ -14,6 +14,7 @@ import { hasPermission } from "@/lib/rbac";
 import { AppShell } from "@/components/AppShell";
 import { WebSeoAttachments } from "@/components/WebSeoAttachments";
 import { ModernDatePicker } from "@/components/ModernDatePicker";
+import { ConfirmDeleteFormButton } from "@/components/ConfirmDeleteFormButton";
 import {
   addWebSeoCommentAction,
   createWebSeoTaskAction,
@@ -80,7 +81,7 @@ export default async function WebsitesSeoPage({
 }) {
   const user = await requirePagePermission("websites_seo:manage");
   const canDelete = hasPermission(user, "records:delete");
-  const canManageJobs = hasPermission(user, "jobs:manage");
+  const canReadJobs = hasPermission(user, "jobs:read");
   const canUseStaffMail = hasPermission(user, "staff_mail:send");
   const sp = await searchParams;
   const statusFilter = sp.status || "ALL";
@@ -161,20 +162,20 @@ export default async function WebsitesSeoPage({
   };
 
   return (
-    <AppShell user={user} activePath={canManageJobs ? "/jobs" : "/websites-seo"}>
+    <AppShell user={user} activePath={canReadJobs ? "/jobs" : "/websites-seo"}>
       <div className="space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="min-w-0 flex-1">
             <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
               <Globe className="w-6 h-6 text-[#0a6c7a] shrink-0" />
-              Website
+              Design &amp; Web
             </h1>
             <p className="text-sm text-slate-500">
-              Send website updates and SEO tasks with due dates, track progress,
-              and post follow-up comments inside each job.
+              Send website updates, design, and SEO tasks with due dates, track
+              progress, and post follow-up comments inside each task.
             </p>
           </div>
-          {canManageJobs && (
+          {canReadJobs && (
             <div className="max-w-full overflow-x-auto no-scrollbar pb-0.5 self-start sm:self-center">
               <div className="inline-flex flex-nowrap items-center gap-1 bg-white border border-slate-200 rounded-full p-1 shadow-xs">
               {hasPermission(user, "leads:read") && (
@@ -255,7 +256,7 @@ export default async function WebsitesSeoPage({
         {/* Send New Website / SEO Job Form */}
         <details
           className="bg-white border border-slate-200 rounded-2xl shadow-xs"
-          open
+          open={allTasks.length === 0}
         >
           <summary className="px-5 py-4 cursor-pointer flex items-center gap-2 text-sm font-bold text-slate-900 select-none">
             <Plus className="w-4 h-4 text-[#0a6c7a]" />
@@ -507,31 +508,33 @@ export default async function WebsitesSeoPage({
                               Due: {task.dueDate}
                             </span>
                           )}
-                          {task.pageUrl && (
-                            <a
-                              href={task.pageUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 text-[#0a6c7a] hover:underline font-medium break-all"
-                            >
-                              <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-                              {task.pageUrl}
-                            </a>
-                          )}
+                          {task.pageUrl &&
+                            /^https?:\/\//i.test(task.pageUrl) && (
+                              <a
+                                href={task.pageUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 text-[#0a6c7a] hover:underline font-medium break-all"
+                              >
+                                <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                                {task.pageUrl}
+                              </a>
+                            )}
                         </div>
                       </div>
 
                       {canDelete && (
-                        <form action={deleteWebSeoTaskAction}>
-                          <input type="hidden" name="taskId" value={task.id} />
-                          <button
-                            type="submit"
-                            title="Delete task"
-                            className="p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </form>
+                        <ConfirmDeleteFormButton
+                          action={deleteWebSeoTaskAction}
+                          hiddenFields={{ taskId: task.id }}
+                          title={`Delete Task ${task.id}?`}
+                          description={`Permanently delete "${task.title}" along with all its comments and uploaded attachments?`}
+                          confirmLabel="Delete Task"
+                          buttonTitle="Delete task"
+                          className="p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer shrink-0"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </ConfirmDeleteFormButton>
                       )}
                     </div>
 
@@ -569,7 +572,7 @@ export default async function WebsitesSeoPage({
                     ) : (
                       <form
                         action={updateWebSeoTaskStatusAction}
-                        className="flex flex-col sm:flex-row sm:items-center gap-2.5 pt-1"
+                        className="flex flex-wrap items-center gap-2.5 pt-1"
                       >
                         <input type="hidden" name="taskId" value={task.id} />
                         <select

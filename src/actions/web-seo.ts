@@ -168,7 +168,7 @@ export async function createWebSeoTaskAction(formData: FormData) {
       summary: `[${priority} Priority] ${description.slice(0, 260)}${pageUrl ? ` • URL: ${pageUrl}` : ""}`,
       scheduleOrDue: dueDate ? `Due ${dueDate}` : null,
       assignedBy: actor.name,
-      directPath: isDesigner ? "/designer" : "/jobs?tab=websites-seo",
+      directPath: isDesigner ? "/designer" : "/websites-seo",
       ctaLabel: "Open Task in CRM",
       entityType: "WEB_SEO_TASK",
       entityId: taskId,
@@ -197,6 +197,7 @@ export async function createWebSeoTaskAction(formData: FormData) {
   }
 
   revalidatePath("/websites-seo");
+  revalidatePath("/designer");
   revalidatePath("/notifications");
 }
 
@@ -288,6 +289,7 @@ export async function updateWebSeoTaskStatusAction(formData: FormData) {
   }
 
   revalidatePath("/websites-seo");
+  revalidatePath("/designer");
   revalidatePath("/notifications");
 }
 
@@ -341,6 +343,7 @@ export async function addWebSeoCommentAction(formData: FormData) {
   });
 
   revalidatePath("/websites-seo");
+  revalidatePath("/designer");
   revalidatePath("/notifications");
 }
 
@@ -387,4 +390,5 @@ export async function deleteWebSeoTaskAction(formData: FormData) {
   });
 
   revalidatePath("/websites-seo");
+  revalidatePath("/designer");
 }
