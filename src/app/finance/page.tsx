@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { desc, eq } from "drizzle-orm";
+import { asc, desc, eq, inArray } from "drizzle-orm";
 import { getDb } from "@/db";
 import { ensureSeeded } from "@/db/seed";
 import {
@@ -19,6 +19,10 @@ import { PillPagination } from "@/components/PillPagination";
 import { StripeInvoicesPanel } from "@/components/StripeInvoicesPanel";
 import { SydneyClockPill } from "@/components/SydneyClockPill";
 import {
+  BillingRecordsPanel,
+  type BillingRecordRow,
+} from "@/components/BillingRecordsPanel";
+import {
   clearAllAuditLogsAction,
   deleteAuditLogAction,
   deletePaymentAction,
@@ -32,7 +36,7 @@ import {
   PAYMENT_STATUS_COLORS,
 } from "@/lib/format";
 import { getDateTimeFormatter } from "@/lib/timezone";
-import { AlertTriangle, CheckCircle2, FileSignature, Lock, ShieldCheck, Trash2, Wallet, X } from "lucide-react";
+import { AlertTriangle, CheckCircle2, FileSignature, FileSpreadsheet, Lock, ShieldCheck, Trash2, Wallet, X } from "lucide-react";
 
 export default async function FinancePage({
   searchParams,
@@ -45,10 +49,16 @@ export default async function FinancePage({
   const canReconcile = hasPermission(user, "finance:reconcile");
   const canAdjust = hasPermission(user, "finance:adjust");
   const canManagePayments = hasPermission(user, "records:delete");
+  const canViewRecords = hasPermission(user, "finance:records");
   const canViewAudit = hasPermission(user, "audit:read");
   const canManageContracts = hasPermission(user, "contracts:manage");
   const isDeveloper = user.groups.includes("DEVELOPER");
-  const activeTab = sp.tab === "audit" && canViewAudit ? "audit" : "finance";
+  const activeTab =
+    sp.tab === "records" && canViewRecords
+      ? "records"
+      : sp.tab === "audit" && canViewAudit
+        ? "audit"
+        : "finance";
 
   const db = await getDb();
   await ensureSeeded(db);
@@ -62,10 +72,11 @@ export default async function FinancePage({
     allUsers,
     devGroups,
     rawAudits,
+    leadQuoteAudits,
   ] = await Promise.all([
     db.select().from(payments).orderBy(desc(payments.recordedAt)),
     db.select().from(jobs).orderBy(desc(jobs.updatedAt)),
-    db.select().from(leads),
+    db.select().from(leads).orderBy(desc(leads.createdAt)),
     db.select().from(cleaners),
     db.select().from(users),
     db
@@ -73,7 +84,173 @@ export default async function FinancePage({
       .from(userGroups)
       .where(eq(userGroups.groupId, "DEVELOPER")),
     db.select().from(auditLogs).orderBy(desc(auditLogs.createdAt)).limit(75),
+    activeTab === "records"
+      ? db
+          .select({
+            entityId: auditLogs.entityId,
+            action: auditLogs.action,
+            details: auditLogs.details,
+            createdAt: auditLogs.createdAt,
+          })
+          .from(auditLogs)
+          .where(
+            inArray(auditLogs.action, [
+              "LEAD_CREATED",
+              "WEBSITE_LEAD_SYNCED",
+              "LEAD_QUOTE_SENT",
+              "LEAD_AUTO_QUOTE_SENT",
+            ])
+          )
+          .orderBy(asc(auditLogs.createdAt))
+      : Promise.resolve([]),
   ]);
+
+  // Build Lead & Job Payment Records when Records tab is active
+  const billingRecords: BillingRecordRow[] = [];
+  if (activeTab === "records") {
+    const firstQuotedByLead = new Map<string, number>();
+    for (const a of leadQuoteAudits) {
+      if (!a.entityId || firstQuotedByLead.has(a.entityId)) continue;
+      try {
+        const parsed = a.details ? (JSON.parse(a.details) as { quotedAmount?: number }) : null;
+        const amt = Number(parsed?.quotedAmount);
+        if (Number.isFinite(amt) && amt > 0) {
+          firstQuotedByLead.set(a.entityId, amt);
+        }
+      } catch {
+        // ignore malformed JSON
+      }
+    }
+
+    const jobByLeadId = new Map<string, (typeof allJobs)[number]>();
+    for (const j of allJobs) {
+      if (!jobByLeadId.has(j.leadId)) {
+        jobByLeadId.set(j.leadId, j);
+      }
+    }
+
+    const paymentsByLeadId = new Map<string, (typeof allPayments)>();
+    for (const p of allPayments) {
+      const targetLeadId =
+        p.leadId || (p.jobId ? allJobs.find((j) => j.id === p.jobId)?.leadId : null);
+      if (!targetLeadId) continue;
+      const arr = paymentsByLeadId.get(targetLeadId) || [];
+      arr.push(p);
+      paymentsByLeadId.set(targetLeadId, arr);
+    }
+
+    const isCashMethod = (m: string) => {
+      const u = (m || "").toUpperCase();
+      return (
+        u === "CASH_TO_CLEANER" ||
+        u === "CASH_TO_COMPANY" ||
+        u === "HAND_CASH" ||
+        u.includes("CASH")
+      );
+    };
+
+    for (const lead of allLeads) {
+      const job = jobByLeadId.get(lead.id) || null;
+      const leadPayments = paymentsByLeadId.get(lead.id) || [];
+
+      const firstQuotedPrice =
+        firstQuotedByLead.get(lead.id) ?? lead.quotedAmount ?? 0;
+      const finalQuotedPrice = job ? job.totalAmount : lead.quotedAmount ?? 0;
+
+      let advancePaid = 0;
+      let advanceQr = 0;
+      let advanceCash = 0;
+      let remainingQrOnline = 0;
+      let remainingHandCash = 0;
+      let earliestAdvanceIso: string | null = null;
+      let latestFinalPayIso: string | null = null;
+
+      for (const p of leadPayments) {
+        if (p.kind === "DEPOSIT") {
+          advancePaid += p.amount;
+          if (isCashMethod(p.method)) advanceCash += p.amount;
+          else advanceQr += p.amount;
+          if (!earliestAdvanceIso || p.recordedAt < earliestAdvanceIso) {
+            earliestAdvanceIso = p.recordedAt;
+          }
+        } else {
+          if (isCashMethod(p.method)) {
+            remainingHandCash += p.amount;
+          } else {
+            remainingQrOnline += p.amount;
+          }
+          if (!latestFinalPayIso || p.recordedAt > latestFinalPayIso) {
+            latestFinalPayIso = p.recordedAt;
+          }
+        }
+      }
+
+      if (
+        advancePaid === 0 &&
+        lead.depositStatus === "VERIFIED" &&
+        lead.depositAmount > 0
+      ) {
+        advancePaid = lead.depositAmount;
+        advanceQr = lead.depositAmount;
+        earliestAdvanceIso = lead.depositVerifiedAt || lead.updatedAt;
+      }
+
+      const advanceMethod =
+        advancePaid <= 0
+          ? "None"
+          : advanceCash > 0 && advanceQr > 0
+            ? "QR + Cash"
+            : advanceCash > 0
+              ? "Hand Cash"
+              : "QR / Online";
+
+      const totalPaid = Number(
+        (advancePaid + remainingQrOnline + remainingHandCash).toFixed(2)
+      );
+      const balanceDue = Math.max(
+        0,
+        Number((finalQuotedPrice - totalPaid).toFixed(2))
+      );
+
+      const activityDateIso =
+        latestFinalPayIso ||
+        earliestAdvanceIso ||
+        job?.createdAt ||
+        lead.createdAt;
+
+      billingRecords.push({
+        leadId: lead.id,
+        jobId: job?.id || null,
+        customerName: lead.customerName,
+        serviceType: lead.serviceType,
+        status: job ? job.status : lead.status,
+        firstQuotedPrice: Number(firstQuotedPrice.toFixed(2)),
+        finalQuotedPrice: Number(finalQuotedPrice.toFixed(2)),
+        advancePaid: Number(advancePaid.toFixed(2)),
+        advanceMethod,
+        remainingQrOnline: Number(remainingQrOnline.toFixed(2)),
+        remainingHandCash: Number(remainingHandCash.toFixed(2)),
+        totalPaid,
+        balanceDue,
+        leadDateIso: lead.createdAt,
+        leadDateLabel: formatDateTime(lead.createdAt),
+        advanceDateIso: earliestAdvanceIso,
+        advanceDateLabel: earliestAdvanceIso
+          ? formatDateTime(earliestAdvanceIso)
+          : null,
+        finalPaymentDateIso: latestFinalPayIso,
+        finalPaymentDateLabel: latestFinalPayIso
+          ? formatDateTime(latestFinalPayIso)
+          : null,
+        jobDateLabel: job?.scheduledDate || null,
+        activityDateIso,
+      });
+    }
+
+    billingRecords.sort((a, b) =>
+      b.activityDateIso.localeCompare(a.activityDateIso)
+    );
+  }
 
   const devUserIds = new Set(devGroups.map((g) => g.userId));
   const recentAudits = rawAudits
@@ -146,6 +323,19 @@ export default async function FinancePage({
               <Wallet className="w-4 h-4 shrink-0" />
               Finance
             </Link>
+            {canViewRecords && (
+              <Link
+                href="/finance?tab=records"
+                className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition ${
+                  activeTab === "records"
+                    ? "bg-[#0a6c7a] text-white shadow-xs"
+                    : "text-slate-600 hover:text-slate-900 hover:bg-slate-50"
+                }`}
+              >
+                <FileSpreadsheet className="w-4 h-4 shrink-0" />
+                Records
+              </Link>
+            )}
             {canManageContracts && (
               <Link
                 href="/contracts"
@@ -170,6 +360,13 @@ export default async function FinancePage({
             )}
           </div>
         </div>
+
+        {activeTab === "records" && (
+          <BillingRecordsPanel
+            records={billingRecords}
+            generatedAtIso={new Date().toISOString()}
+          />
+        )}
 
         {activeTab === "finance" && (
         <>

@@ -20,7 +20,7 @@ import {
   getContractTemplate,
   type ContractTemplateId,
 } from "@/lib/contract-template";
-import { FileSignature, Send, ShieldCheck, Wallet } from "lucide-react";
+import { FileSignature, FileSpreadsheet, Send, ShieldCheck, Wallet } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
@@ -47,6 +47,7 @@ export default async function ContractsPage() {
   const user = await requirePagePermission("contracts:manage");
   const canDelete = hasPermission(user, "records:delete");
   const canViewFinance = hasPermission(user, "finance:view");
+  const canViewRecords = hasPermission(user, "finance:records");
   const canViewAudit = hasPermission(user, "audit:read");
   const db = await getDb();
   await ensureSeeded(db);
@@ -153,6 +154,15 @@ export default async function ContractsPage() {
                 >
                   <Wallet className="w-4 h-4 shrink-0" />
                   Finance
+                </Link>
+              )}
+              {canViewFinance && canViewRecords && (
+                <Link
+                  href="/finance?tab=records"
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition"
+                >
+                  <FileSpreadsheet className="w-4 h-4 shrink-0" />
+                  Records
                 </Link>
               )}
               <Link

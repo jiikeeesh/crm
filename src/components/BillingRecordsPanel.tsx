@@ -1,0 +1,566 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import Link from "next/link";
+import {
+  Download,
+  Search,
+  FileSpreadsheet,
+  Calendar,
+  QrCode,
+  Banknote,
+  Wallet,
+  ChevronLeft,
+  ChevronRight,
+} from "lucide-react";
+
+export interface BillingRecordRow {
+  leadId: string;
+  jobId: string | null;
+  customerName: string;
+  serviceType: string;
+  status: string;
+  firstQuotedPrice: number;
+  finalQuotedPrice: number;
+  advancePaid: number;
+  advanceMethod: string;
+  remainingQrOnline: number;
+  remainingHandCash: number;
+  totalPaid: number;
+  balanceDue: number;
+  leadDateIso: string;
+  leadDateLabel: string;
+  advanceDateIso: string | null;
+  advanceDateLabel: string | null;
+  finalPaymentDateIso: string | null;
+  finalPaymentDateLabel: string | null;
+  jobDateLabel: string | null;
+  activityDateIso: string;
+}
+
+type RangeKey = "1d" | "7d" | "30d" | "90d" | "all";
+
+const RANGE_OPTIONS: { key: RangeKey; label: string; days: number | null }[] = [
+  { key: "1d", label: "1 Day", days: 1 },
+  { key: "7d", label: "7 Days", days: 7 },
+  { key: "30d", label: "1 Month (30 Days)", days: 30 },
+  { key: "90d", label: "3 Months", days: 90 },
+  { key: "all", label: "All Time", days: null },
+];
+
+function csvCell(val: string | number | null | undefined): string {
+  const s = String(val ?? "");
+  if (s.includes(",") || s.includes('"') || s.includes("\n")) {
+    return `"${s.replace(/"/g, '""')}"`;
+  }
+  return s;
+}
+
+function filterByRange(
+  rows: BillingRecordRow[],
+  range: RangeKey,
+  nowMs: number
+): BillingRecordRow[] {
+  const opt = RANGE_OPTIONS.find((r) => r.key === range);
+  if (!opt || opt.days === null) return rows;
+  const cutoffMs = nowMs - opt.days * 24 * 60 * 60 * 1000;
+  return rows.filter((r) => {
+    const ts = Date.parse(r.activityDateIso);
+    if (Number.isNaN(ts)) return false;
+    return ts >= cutoffMs;
+  });
+}
+
+function formatAud(amount: number): string {
+  return `A$${amount.toFixed(2)}`;
+}
+
+export function BillingRecordsPanel({
+  records,
+  generatedAtIso,
+}: {
+  records: BillingRecordRow[];
+  generatedAtIso: string;
+}) {
+  const [range, setRange] = useState<RangeKey>("30d");
+  const [query, setQuery] = useState("");
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 20;
+
+  const nowMs = useMemo(() => {
+    const parsed = Date.parse(generatedAtIso);
+    return Number.isNaN(parsed) ? 0 : parsed;
+  }, [generatedAtIso]);
+
+  const rangedRecords = useMemo(
+    () => filterByRange(records, range, nowMs),
+    [records, range, nowMs]
+  );
+
+  const filteredRecords = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return rangedRecords;
+    return rangedRecords.filter(
+      (r) =>
+        r.leadId.toLowerCase().includes(q) ||
+        (r.jobId || "").toLowerCase().includes(q) ||
+        r.customerName.toLowerCase().includes(q) ||
+        r.serviceType.toLowerCase().includes(q)
+    );
+  }, [rangedRecords, query]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredRecords.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const paginated = filteredRecords.slice(
+    (safePage - 1) * PAGE_SIZE,
+    safePage * PAGE_SIZE
+  );
+
+  const totals = useMemo(() => {
+    return filteredRecords.reduce(
+      (acc, r) => {
+        acc.firstQuoted += r.firstQuotedPrice;
+        acc.finalQuoted += r.finalQuotedPrice;
+        acc.advance += r.advancePaid;
+        acc.remQr += r.remainingQrOnline;
+        acc.remCash += r.remainingHandCash;
+        acc.paid += r.totalPaid;
+        acc.balance += r.balanceDue;
+        return acc;
+      },
+      {
+        firstQuoted: 0,
+        finalQuoted: 0,
+        advance: 0,
+        remQr: 0,
+        remCash: 0,
+        paid: 0,
+        balance: 0,
+      }
+    );
+  }, [filteredRecords]);
+
+  const downloadCsvForRange = (targetRange: RangeKey) => {
+    const exportRows = filterByRange(records, targetRange, nowMs);
+    const headers = [
+      "Lead Serial No",
+      "Job Serial No",
+      "Customer Name",
+      "Service",
+      "Status",
+      "First Quoted Price (AUD)",
+      "Final Quoted Price (AUD)",
+      "Advance Paid (AUD)",
+      "Advance Method",
+      "Remaining Paid - QR / Online (AUD)",
+      "Remaining Paid - Hand Cash (AUD)",
+      "Total Paid (AUD)",
+      "Balance Due (AUD)",
+      "Lead Created Date",
+      "Advance Paid Date",
+      "Final Payment Date",
+      "Job Scheduled Date",
+    ];
+
+    const lines = [
+      headers.map(csvCell).join(","),
+      ...exportRows.map((r) =>
+        [
+          r.leadId,
+          r.jobId || "-",
+          r.customerName,
+          r.serviceType,
+          r.status,
+          r.firstQuotedPrice.toFixed(2),
+          r.finalQuotedPrice.toFixed(2),
+          r.advancePaid.toFixed(2),
+          r.advanceMethod,
+          r.remainingQrOnline.toFixed(2),
+          r.remainingHandCash.toFixed(2),
+          r.totalPaid.toFixed(2),
+          r.balanceDue.toFixed(2),
+          r.leadDateLabel,
+          r.advanceDateLabel || "-",
+          r.finalPaymentDateLabel || "-",
+          r.jobDateLabel || "-",
+        ]
+          .map(csvCell)
+          .join(",")
+      ),
+    ];
+
+    // UTF-8 BOM so Microsoft Excel opens currency & symbols cleanly
+    const csvContent = "\uFEFF" + lines.join("\r\n");
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    const dateStamp = generatedAtIso.slice(0, 10);
+    a.href = url;
+    a.download = `squeaky-payment-records-${targetRange}-${dateStamp}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <div className="space-y-5">
+      {/* Range Filter + Quick Download Export Bar */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-xs space-y-4">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="flex items-start gap-2.5">
+            <span className="p-2 rounded-xl bg-[#e9f6f8] text-[#0a6c7a] shrink-0">
+              <FileSpreadsheet className="w-5 h-5" />
+            </span>
+            <div>
+              <h2 className="text-base font-bold text-slate-900">
+                Lead &amp; Job Payment Records
+              </h2>
+              <p className="text-xs text-slate-500">
+                Complete ledger of every Lead &amp; Job serial number, first vs.
+                final quoted price, advance deposit, remaining QR/Online vs.
+                Hand Cash payments, and exact dates.
+              </p>
+            </div>
+          </div>
+
+          {/* Quick 1-Click Downloads for 1d, 7d, 30d, 3m */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] font-bold uppercase tracking-wide text-slate-500 mr-1">
+              Download CSV:
+            </span>
+            {(
+              [
+                { key: "1d", label: "1 Day" },
+                { key: "7d", label: "7 Days" },
+                { key: "30d", label: "1 Month" },
+                { key: "90d", label: "3 Months" },
+              ] as { key: RangeKey; label: string }[]
+            ).map((dl) => (
+              <button
+                key={dl.key}
+                type="button"
+                onClick={() => downloadCsvForRange(dl.key)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0a6c7a] hover:bg-[#085864] text-white text-xs font-semibold shadow-xs transition cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5 text-[#f5b841]" />
+                {dl.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Filter Period Pills + Search */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-slate-100">
+          <div className="max-w-full overflow-x-auto no-scrollbar">
+            <div className="inline-flex flex-nowrap items-center gap-1 bg-slate-100 rounded-full p-1">
+              {RANGE_OPTIONS.map((opt) => (
+                <button
+                  key={opt.key}
+                  type="button"
+                  onClick={() => {
+                    setRange(opt.key);
+                    setPage(1);
+                  }}
+                  className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
+                    range === opt.key
+                      ? "bg-[#07222b] text-white shadow-xs"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="relative w-full sm:w-64">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setPage(1);
+              }}
+              placeholder="Search Lead ID, Job ID, client..."
+              className="w-full pl-9 pr-3 py-2 text-xs border border-slate-300 rounded-xl bg-white"
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Period Summary KPI Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+        <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs">
+          <div className="text-[11px] font-semibold uppercase text-slate-500">
+            Final Quoted ({filteredRecords.length})
+          </div>
+          <div className="text-xl font-bold text-slate-900 mt-1">
+            {formatAud(totals.finalQuoted)}
+          </div>
+          <div className="text-[11px] text-slate-400 mt-0.5">
+            First quoted: {formatAud(totals.firstQuoted)}
+          </div>
+        </div>
+
+        <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs">
+          <div className="text-[11px] font-semibold uppercase text-slate-500 flex items-center gap-1">
+            <Wallet className="w-3.5 h-3.5 text-[#0a6c7a]" />
+            Advance Paid
+          </div>
+          <div className="text-xl font-bold text-[#0a6c7a] mt-1">
+            {formatAud(totals.advance)}
+          </div>
+          <div className="text-[11px] text-slate-400 mt-0.5">
+            Deposits collected
+          </div>
+        </div>
+
+        <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs">
+          <div className="text-[11px] font-semibold uppercase text-slate-500 flex items-center gap-1">
+            <QrCode className="w-3.5 h-3.5 text-indigo-600" />
+            Remaining (QR / Online)
+          </div>
+          <div className="text-xl font-bold text-indigo-700 mt-1">
+            {formatAud(totals.remQr)}
+          </div>
+          <div className="text-[11px] text-slate-400 mt-0.5">
+            Square / Card / Bank
+          </div>
+        </div>
+
+        <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs">
+          <div className="text-[11px] font-semibold uppercase text-slate-500 flex items-center gap-1">
+            <Banknote className="w-3.5 h-3.5 text-amber-600" />
+            Remaining (Hand Cash)
+          </div>
+          <div className="text-xl font-bold text-amber-700 mt-1">
+            {formatAud(totals.remCash)}
+          </div>
+          <div className="text-[11px] text-slate-400 mt-0.5">
+            Cash to Cleaner / Co.
+          </div>
+        </div>
+
+        <div className="col-span-2 lg:col-span-1 bg-white border border-emerald-200 rounded-2xl p-4 shadow-xs">
+          <div className="text-[11px] font-semibold uppercase text-emerald-700">
+            Total Collected
+          </div>
+          <div className="text-xl font-bold text-emerald-700 mt-1">
+            {formatAud(totals.paid)}
+          </div>
+          <div className="text-[11px] text-rose-600 font-medium mt-0.5">
+            Due: {formatAud(totals.balance)}
+          </div>
+        </div>
+      </div>
+
+      {/* Records Table */}
+      <div className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                <th className="px-3.5 py-3">Lead / Job Serial</th>
+                <th className="px-3.5 py-3">Client &amp; Service</th>
+                <th className="px-3.5 py-3 text-right">1st Quote</th>
+                <th className="px-3.5 py-3 text-right">Final Quote</th>
+                <th className="px-3.5 py-3 text-right">Advance</th>
+                <th className="px-3.5 py-3 text-right">Rem. QR / Online</th>
+                <th className="px-3.5 py-3 text-right">Rem. Hand Cash</th>
+                <th className="px-3.5 py-3 text-right">Balance</th>
+                <th className="px-3.5 py-3">Dates Completed</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {paginated.length === 0 ? (
+                <tr>
+                  <td
+                    colSpan={9}
+                    className="px-4 py-10 text-center text-sm text-slate-400"
+                  >
+                    No payment records found for this time period.
+                  </td>
+                </tr>
+              ) : (
+                paginated.map((r) => {
+                  const quoteChanged =
+                    Math.abs(r.finalQuotedPrice - r.firstQuotedPrice) >= 0.01;
+                  return (
+                    <tr
+                      key={`${r.leadId}-${r.jobId || "lead"}`}
+                      className="hover:bg-slate-50/80 transition"
+                    >
+                      <td className="px-3.5 py-3 align-top whitespace-nowrap">
+                        <Link
+                          href={`/leads/${r.leadId}`}
+                          className="font-mono font-bold text-[#0a6c7a] hover:underline block"
+                        >
+                          {r.leadId}
+                        </Link>
+                        {r.jobId ? (
+                          <Link
+                            href={`/jobs/${r.jobId}`}
+                            className="font-mono text-[11px] font-semibold text-emerald-700 hover:underline block mt-0.5"
+                          >
+                            {r.jobId}
+                          </Link>
+                        ) : (
+                          <span className="text-[11px] text-slate-400">
+                            No Job Yet
+                          </span>
+                        )}
+                      </td>
+
+                      <td className="px-3.5 py-3 align-top">
+                        <div className="font-semibold text-slate-900">
+                          {r.customerName}
+                        </div>
+                        <div className="text-[11px] text-slate-500">
+                          {r.serviceType}
+                        </div>
+                      </td>
+
+                      <td className="px-3.5 py-3 align-top text-right font-mono text-slate-600 whitespace-nowrap">
+                        {formatAud(r.firstQuotedPrice)}
+                      </td>
+
+                      <td className="px-3.5 py-3 align-top text-right font-mono whitespace-nowrap">
+                        <span className="font-bold text-slate-900">
+                          {formatAud(r.finalQuotedPrice)}
+                        </span>
+                        {quoteChanged && (
+                          <span className="block text-[10px] font-sans text-amber-700">
+                            Updated
+                          </span>
+                        )}
+                      </td>
+
+                      <td className="px-3.5 py-3 align-top text-right font-mono whitespace-nowrap">
+                        <span
+                          className={
+                            r.advancePaid > 0
+                              ? "font-bold text-[#0a6c7a]"
+                              : "text-slate-400"
+                          }
+                        >
+                          {formatAud(r.advancePaid)}
+                        </span>
+                        {r.advancePaid > 0 && (
+                          <span className="block text-[10px] font-sans text-slate-500">
+                            {r.advanceMethod}
+                          </span>
+                        )}
+                      </td>
+
+                      <td className="px-3.5 py-3 align-top text-right font-mono whitespace-nowrap">
+                        <span
+                          className={
+                            r.remainingQrOnline > 0
+                              ? "font-bold text-indigo-700"
+                              : "text-slate-400"
+                          }
+                        >
+                          {formatAud(r.remainingQrOnline)}
+                        </span>
+                      </td>
+
+                      <td className="px-3.5 py-3 align-top text-right font-mono whitespace-nowrap">
+                        <span
+                          className={
+                            r.remainingHandCash > 0
+                              ? "font-bold text-amber-700"
+                              : "text-slate-400"
+                          }
+                        >
+                          {formatAud(r.remainingHandCash)}
+                        </span>
+                      </td>
+
+                      <td className="px-3.5 py-3 align-top text-right font-mono whitespace-nowrap">
+                        {r.balanceDue <= 0.01 && r.finalQuotedPrice > 0 ? (
+                          <span className="inline-flex px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-sans text-[10px] font-bold">
+                            Paid
+                          </span>
+                        ) : (
+                          <span className="font-bold text-rose-600">
+                            {formatAud(r.balanceDue)}
+                          </span>
+                        )}
+                      </td>
+
+                      <td className="px-3.5 py-3 align-top text-[11px] text-slate-600 space-y-0.5 whitespace-nowrap">
+                        <div className="flex items-center gap-1">
+                          <Calendar className="w-3 h-3 text-slate-400 shrink-0" />
+                          <span className="text-slate-400">Lead:</span>{" "}
+                          <span className="font-medium text-slate-700">
+                            {r.leadDateLabel}
+                          </span>
+                        </div>
+                        {r.advanceDateLabel && (
+                          <div>
+                            <span className="text-slate-400">Adv:</span>{" "}
+                            <span className="font-medium text-[#0a6c7a]">
+                              {r.advanceDateLabel}
+                            </span>
+                          </div>
+                        )}
+                        {r.finalPaymentDateLabel && (
+                          <div>
+                            <span className="text-slate-400">Final:</span>{" "}
+                            <span className="font-medium text-emerald-700">
+                              {r.finalPaymentDateLabel}
+                            </span>
+                          </div>
+                        )}
+                        {r.jobDateLabel && (
+                          <div>
+                            <span className="text-slate-400">Job:</span>{" "}
+                            <span className="font-medium text-slate-700">
+                              {r.jobDateLabel}
+                            </span>
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Pagination */}
+        {totalPages > 1 && (
+          <div className="px-4 py-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-600">
+            <span>
+              Page <strong>{safePage}</strong> of <strong>{totalPages}</strong>{" "}
+              ({filteredRecords.length} records)
+            </span>
+            <div className="inline-flex items-center gap-1.5">
+              <button
+                type="button"
+                disabled={safePage <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 font-semibold cursor-pointer"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+                Prev
+              </button>
+              <button
+                type="button"
+                disabled={safePage >= totalPages}
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 font-semibold cursor-pointer"
+              >
+                Next
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

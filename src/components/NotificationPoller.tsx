@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
 import { Bell, BellRing, X } from "lucide-react";
 import { triggerHaptic, updateAppBadge } from "@/lib/device-features";
 
@@ -31,12 +32,20 @@ function getTargetHref(n: PolledNotification): string {
 }
 
 export function NotificationPoller({ userId }: { userId: string }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const pathnameRef = useRef(pathname);
+  useEffect(() => {
+    pathnameRef.current = pathname;
+  }, [pathname]);
+
   const [toasts, setToasts] = useState<PolledNotification[]>([]);
   const [permState, setPermState] = useState<
     "unsupported" | "default" | "granted" | "denied"
   >("unsupported");
   const [bannerDismissed, setBannerDismissed] = useState(true);
   const shownIdsRef = useRef<Set<string>>(new Set());
+  const latestLeadIdRef = useRef<string | null | undefined>(undefined);
 
   const storageKey = `sk_notif_last_${userId}`;
   const dismissKey = `sk_notif_banner_dismissed_${userId}`;
@@ -113,14 +122,33 @@ export function NotificationPoller({ userId }: { userId: string }) {
         const data = (await res.json()) as {
           serverTime?: string;
           unreadCount?: number;
+          syncedLeadsCount?: number;
+          latestLeadId?: string | null;
           notifications?: PolledNotification[];
         };
         if (typeof data.unreadCount === "number") {
           updateAppBadge(data.unreadCount);
         }
+
+        // Detect new website/CRM leads synced in background (by this poll OR Cloudflare Cron)
+        let hasNewLeadOnServer = (data.syncedLeadsCount ?? 0) > 0;
+        if (latestLeadIdRef.current === undefined) {
+          latestLeadIdRef.current = data.latestLeadId ?? null;
+        } else if (
+          data.latestLeadId &&
+          data.latestLeadId !== latestLeadIdRef.current
+        ) {
+          latestLeadIdRef.current = data.latestLeadId;
+          hasNewLeadOnServer = true;
+        }
+
         const items = (data.notifications || []).filter(
           (n) => !shownIdsRef.current.has(n.id)
         );
+        const hasLeadOrJobNotif = items.some(
+          (n) => n.entityType === "LEAD" || n.entityType === "JOB"
+        );
+
         if (items.length > 0) {
           // Advance cursor to newest notification timestamp
           const newest = items[0].createdAt;
@@ -141,12 +169,31 @@ export function NotificationPoller({ userId }: { userId: string }) {
         } else if (data.serverTime && !localStorage.getItem(storageKey)) {
           localStorage.setItem(storageKey, data.serverTime);
         }
+
+        // Live-update /leads, /dashboard, /sales, /jobs automatically without manual browser refresh
+        // (skip only if the user is actively typing in an input/textarea/select)
+        if (hasNewLeadOnServer || hasLeadOrJobNotif) {
+          const curPath = pathnameRef.current || "";
+          const onLiveListPage =
+            curPath === "/leads" ||
+            curPath === "/dashboard" ||
+            curPath === "/sales" ||
+            curPath === "/jobs";
+          const activeTag = document.activeElement?.tagName?.toUpperCase();
+          const isTyping =
+            activeTag === "INPUT" ||
+            activeTag === "TEXTAREA" ||
+            activeTag === "SELECT";
+          if (onLiveListPage && !isTyping) {
+            router.refresh();
+          }
+        }
       } catch {
         // Offline or transient network error — will retry on next interval
       }
     };
 
-    const intervalId = window.setInterval(poll, 15_000);
+    const intervalId = window.setInterval(poll, 10_000);
     const onFocus = () => {
       void poll();
     };
@@ -169,7 +216,7 @@ export function NotificationPoller({ userId }: { userId: string }) {
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [userId, storageKey, dismissKey]);
+  }, [userId, storageKey, dismissKey, router]);
 
   const requestPermission = async () => {
     if (typeof window === "undefined" || !("Notification" in window)) return;

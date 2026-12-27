@@ -61,7 +61,7 @@ export async function maybeAutoSendLeadQuote(
 
   const now = new Date().toISOString();
   const token = generateQuoteApprovalToken();
-  const baseAppUrl = getAppBaseUrl();
+  const baseAppUrl = await getAppBaseUrl();
   const approvalUrl = `${baseAppUrl}/quote/approve/${token}`;
 
   const emailContent = buildLeadQuoteInvoiceEmail({

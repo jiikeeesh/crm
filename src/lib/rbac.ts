@@ -21,6 +21,7 @@ export const ALL_PERMISSIONS = [
   "cleaners:edit_rate",
   "cleaner:portal",
   "finance:view",
+  "finance:records",
   "finance:record",
   "finance:reconcile",
   "finance:adjust",
@@ -68,6 +69,7 @@ export const DEFAULT_GROUP_PERMISSIONS: Record<GroupId, Permission[]> = {
     "cleaners:read",
     "cleaners:manage",
     "finance:view",
+    "finance:records",
     "finance:record",
     "finance:reconcile",
     "finance:adjust",
@@ -219,9 +221,10 @@ export const PERMISSION_SECTIONS: {
     ],
   },
   {
-    title: "Billing & Legal (Finance, Contracts & Audit Log)",
+    title: "Billing & Legal (Finance, Records, Contracts & Audit Log)",
     items: [
       { key: "finance:view", label: "Finance & Reconciliation" },
+      { key: "finance:records", label: "Payment Records & CSV Export" },
       { key: "finance:record", label: "Record Payments" },
       { key: "finance:reconcile", label: "Verify Cash Handover" },
       { key: "finance:adjust", label: "Record Payment Adjustments" },

@@ -97,18 +97,19 @@ export async function maybeTriggerLeadFollowUps(db: Database): Promise<void> {
 }
 
 /**
- * Lightweight throttled check (at most once every 20 seconds per worker isolate)
+ * Lightweight throttled check (at most once every 8 seconds per worker isolate)
  * so new rows in `website_quote_leads` are imported automatically while any staff
  * member is using ANY page of the CRM — without needing `/leads` open.
  */
-export async function maybeSyncWebsiteLeads(db: Database): Promise<void> {
+export async function maybeSyncWebsiteLeads(db: Database): Promise<number> {
   const now = Date.now();
-  if (now - lastWebsiteLeadSyncMs < 20_000) return;
+  if (now - lastWebsiteLeadSyncMs < 8_000) return 0;
   lastWebsiteLeadSyncMs = now;
   try {
-    await syncWebsiteLeads(db);
+    const res = await syncWebsiteLeads(db);
+    return res.synced;
   } catch {
-    // Non-fatal
+    return 0;
   }
 }
 

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { and, desc, eq, gt, ne, sql } from "drizzle-orm";
 import { getDb } from "@/db";
-import { notifications } from "@/db/schema";
+import { leads, notifications } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
 import {
   maybeSyncWebsiteLeads,
@@ -18,8 +18,8 @@ export async function GET(request: Request) {
   const since = url.searchParams.get("since");
   const db = await getDb();
 
-  // Auto-sync any new website quote leads (throttled to every 20s) + 2-day follow-ups (every 30m)
-  await Promise.all([
+  // Auto-sync any new website quote leads (throttled to every 8s) + 2-day follow-ups (every 30m)
+  const [syncedLeadsCount] = await Promise.all([
     maybeSyncWebsiteLeads(db),
     maybeTriggerLeadFollowUps(db),
   ]);
@@ -33,7 +33,7 @@ export async function GET(request: Request) {
     conditions.push(gt(notifications.createdAt, since));
   }
 
-  const [rows, unreadCountRows] = await Promise.all([
+  const [rows, unreadCountRows, latestLeadRows] = await Promise.all([
     db
       .select({
         id: notifications.id,
@@ -58,11 +58,18 @@ export async function GET(request: Request) {
           ne(notifications.status, "READ")
         )
       ),
+    db
+      .select({ id: leads.id, createdAt: leads.createdAt })
+      .from(leads)
+      .orderBy(desc(leads.createdAt))
+      .limit(1),
   ]);
 
   return NextResponse.json({
     serverTime: new Date().toISOString(),
     unreadCount: Number(unreadCountRows[0]?.count ?? 0),
+    syncedLeadsCount,
+    latestLeadId: latestLeadRows[0]?.id ?? null,
     notifications: rows,
   });
 }
