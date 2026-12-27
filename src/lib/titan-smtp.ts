@@ -1755,7 +1755,7 @@ export function buildJobReviewRequestEmail(params: {
   const reviewUrl =
     (params.reviewUrl || "").trim() ||
     (process.env.GOOGLE_REVIEW_URL || "").trim() ||
-    "https://www.google.com/search?q=Squeaky+Kleaners+Sydney+reviews";
+    "https://www.google.com/search?q=Squeaky+Kleaners+Sydney+reviews#lrd=0x237be1c91b098c6d:0x133779431bba3247,3,,,,";
 
   const subject = `How Was Your ${serviceName}? Leave a Quick Review — Squeaky Kleaners`;
 

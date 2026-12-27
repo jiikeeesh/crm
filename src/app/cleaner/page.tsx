@@ -18,6 +18,7 @@ import { AppShell } from "@/components/AppShell";
 import { CleanerJobPhotos } from "@/components/CleanerJobPhotos";
 import { CleanerFinishJobPanel } from "@/components/CleanerFinishJobPanel";
 import { CleanerJobCardButton } from "@/components/CleanerJobCardModal";
+import { CleanerAcceptJobButton } from "@/components/CleanerAcceptJobButton";
 import { TimeGreeting } from "@/components/TimeGreeting";
 import { getPaymentLinkExpiresAt } from "@/lib/stripe-checkout";
 import {
@@ -401,17 +402,15 @@ export default async function CleanerPortalPage() {
                     </div>
 
                     <div className="flex flex-col sm:flex-row gap-2 pt-2 border-t border-slate-100">
-                      <form action={respondToJobOfferAction} className="flex-1">
-                        <input type="hidden" name="jobId" value={job.id} />
-                        <input type="hidden" name="decision" value="ACCEPT" />
-                        <button
-                          type="submit"
-                          className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-lg transition cursor-pointer"
-                        >
-                          <CheckCircle2 className="w-4 h-4" />
-                          Accept Job
-                        </button>
-                      </form>
+                      <CleanerAcceptJobButton
+                        jobId={job.id}
+                        serviceType={job.serviceType}
+                        customerName={lead?.customerName || "Customer"}
+                        scheduledDate={job.scheduledDate}
+                        scheduledTime={job.scheduledTime}
+                        serviceAddress={job.serviceAddress}
+                        payoutFormatted={formatCurrency(job.cleanerPayoutAmount)}
+                      />
 
                       <form
                         action={respondToJobOfferAction}

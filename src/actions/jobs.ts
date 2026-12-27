@@ -518,7 +518,8 @@ export async function respondToJobOfferAction(formData: FormData) {
     const nextStatus =
       job.status === "BOOKING_CONFIRMED" ? "CLEANER_ASSIGNED" : job.status;
 
-    await db
+    // Atomic conditional update prevents race conditions & double-accept bugs
+    const claimed = await db
       .update(jobs)
       .set({
         cleanerId: myCleaner.id,
@@ -528,7 +529,20 @@ export async function respondToJobOfferAction(formData: FormData) {
         cleanerDeclineReason: null,
         updatedAt: now,
       })
-      .where(eq(jobs.id, jobId));
+      .where(
+        and(
+          eq(jobs.id, jobId),
+          eq(jobs.offeredCleanerId, myCleaner.id),
+          eq(jobs.offerStatus, "PENDING_CLEANER")
+        )
+      )
+      .returning({ id: jobs.id });
+
+    if (claimed.length === 0) {
+      throw new Error(
+        "This job offer was already responded to or reassigned. Refreshing your jobs..."
+      );
+    }
 
     await logAudit(db, {
       actorId: actor.id,
@@ -576,7 +590,7 @@ export async function respondToJobOfferAction(formData: FormData) {
       // Non-fatal: job acceptance is already committed
     }
   } else {
-    await db
+    const declinedClaim = await db
       .update(jobs)
       .set({
         cleanerId: job.cleanerId === myCleaner.id ? null : job.cleanerId,
@@ -585,7 +599,18 @@ export async function respondToJobOfferAction(formData: FormData) {
         cleanerDeclineReason: declineReason || "Declined by cleaner",
         updatedAt: now,
       })
-      .where(eq(jobs.id, jobId));
+      .where(
+        and(
+          eq(jobs.id, jobId),
+          eq(jobs.offeredCleanerId, myCleaner.id),
+          eq(jobs.offerStatus, "PENDING_CLEANER")
+        )
+      )
+      .returning({ id: jobs.id });
+
+    if (declinedClaim.length === 0) {
+      throw new Error("This job offer was already responded to or reassigned.");
+    }
 
     await logAudit(db, {
       actorId: actor.id,
@@ -612,6 +637,23 @@ export async function respondToJobOfferAction(formData: FormData) {
   revalidatePath(`/jobs/${jobId}`);
   revalidatePath("/jobs");
   revalidatePath("/dashboard");
+}
+
+export async function respondToJobOfferSafeAction(
+  formData: FormData
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    await respondToJobOfferAction(formData);
+    return { ok: true };
+  } catch (err) {
+    return {
+      ok: false,
+      error:
+        err instanceof Error
+          ? err.message
+          : "Could not process job response. Please refresh and try again.",
+    };
+  }
 }
 
 // 5. Cleaner updates on-site progress (Cleaner arrives -> Cleaning in progress -> Job completed)
