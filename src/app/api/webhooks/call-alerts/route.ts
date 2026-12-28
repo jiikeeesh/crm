@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
-import { desc, inArray } from "drizzle-orm";
+import { desc, eq, inArray } from "drizzle-orm";
 import { getDb } from "@/db";
 import { ensureSeeded } from "@/db/seed";
 import {
+  groupPermissions,
   leadActivities,
   leads,
   notifications,
@@ -214,6 +215,18 @@ export async function POST(request: Request) {
           }) || null
         : null;
 
+    // Dynamically find all roles granted `ringotel:call_alerts` in Approvals & Roles
+    // (Defaults to DEVELOPER, OWNER, and SALES_REP)
+    const allowedGroupRows = await db
+      .select({ groupId: groupPermissions.groupId })
+      .from(groupPermissions)
+      .where(eq(groupPermissions.permission, "ringotel:call_alerts"));
+
+    const allowedGroupIds =
+      allowedGroupRows.length > 0
+        ? Array.from(new Set(allowedGroupRows.map((g) => g.groupId)))
+        : ["DEVELOPER", "OWNER", "SALES_REP"];
+
     // Pick a valid system/admin actor for lead_activities & audit_logs FK
     const [allStaff, staffGroups] = await Promise.all([
       db
@@ -229,14 +242,7 @@ export async function POST(request: Request) {
           groupId: userGroups.groupId,
         })
         .from(userGroups)
-        .where(
-          inArray(userGroups.groupId, [
-            "DEVELOPER",
-            "OWNER",
-            "MANAGER",
-            "SALES_REP",
-          ])
-        ),
+        .where(inArray(userGroups.groupId, allowedGroupIds)),
     ]);
 
     const activeStaffMap = new Map(
@@ -248,9 +254,6 @@ export async function POST(request: Request) {
       if (activeStaffMap.has(sg.userId)) {
         notifyUserIds.add(sg.userId);
       }
-    }
-    if (matchedLead?.leadOwnerId && activeStaffMap.has(matchedLead.leadOwnerId)) {
-      notifyUserIds.add(matchedLead.leadOwnerId);
     }
 
     const fallbackActorId =

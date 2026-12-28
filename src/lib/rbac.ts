@@ -47,6 +47,7 @@ export const ALL_PERMISSIONS = [
   "ringotel:access",
   "ringotel:call",
   "ringotel:sms",
+  "ringotel:call_alerts",
   "seo:hub",
   "seo:search_console",
 ] as const;
@@ -102,6 +103,7 @@ export const DEFAULT_GROUP_PERMISSIONS: Record<GroupId, Permission[]> = {
     "ringotel:access",
     "ringotel:call",
     "ringotel:sms",
+    "ringotel:call_alerts",
   ],
   CLEANER: ["cleaner:portal"],
   DESIGN: [
@@ -213,11 +215,12 @@ export const PERMISSION_SECTIONS: {
     ],
   },
   {
-    title: "Ringotel Phone & SMS (Sales, Admin & Developer)",
+    title: "Ringotel Phone, SMS & Call Alerts (Sales, Owner & Developer)",
     items: [
-      { key: "ringotel:access", label: "Ringotel Credentials & Web App Access" },
+      { key: "ringotel:access", label: "Ringotel Credentials & Techom Portal Access" },
       { key: "ringotel:call", label: "Ringotel Click-to-Call & Call Logging" },
       { key: "ringotel:sms", label: "Ringotel SMS Composer & SMS Logging" },
+      { key: "ringotel:call_alerts", label: "Receive Techom Call Alerts & AI Analysis" },
     ],
   },
   {
