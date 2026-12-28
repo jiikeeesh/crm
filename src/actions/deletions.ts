@@ -518,3 +518,57 @@ export async function reviewDeletionRequestAction(formData: FormData) {
   revalidatePath("/jobs");
   revalidatePath("/notifications");
 }
+
+/**
+ * Bulk-deletes multiple leads in one operation.
+ * Strictly gated by the `leads:bulk_delete` RBAC permission (Developer only by default,
+ * configurable in Settings → Approvals & Roles).
+ */
+export async function bulkDeleteLeadsSafeAction(
+  formData: FormData
+): Promise<{ ok: boolean; deletedCount?: number; error?: string }> {
+  try {
+    const actor = await requirePermission("leads:bulk_delete");
+    const db = await getDb();
+
+    const ids = Array.from(
+      new Set(
+        String(formData.get("leadIds") || "")
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean)
+      )
+    );
+
+    if (ids.length === 0) {
+      return { ok: false, error: "No leads selected for deletion." };
+    }
+
+    let deletedCount = 0;
+    for (const leadId of ids) {
+      try {
+        await executeEntityDelete(db, actor.id, "LEAD", leadId);
+        deletedCount++;
+      } catch {
+        // Skip already-deleted rows and continue deleting remaining selected leads
+      }
+    }
+
+    revalidatePath("/leads");
+    revalidatePath("/jobs");
+    revalidatePath("/dashboard");
+    revalidatePath("/sales");
+    revalidatePath("/finance");
+    revalidatePath("/admin");
+
+    return { ok: true, deletedCount };
+  } catch (err) {
+    return {
+      ok: false,
+      error:
+        err instanceof Error
+          ? err.message
+          : "Could not delete selected leads.",
+    };
+  }
+}

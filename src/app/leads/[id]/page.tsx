@@ -30,6 +30,7 @@ import {
   verifyDepositAndBookAction,
 } from "@/actions/leads";
 import { LeadQuoteInvoiceForm } from "@/components/LeadQuoteInvoiceForm";
+import { GstAmountInput } from "@/components/GstAmountInput";
 import {
   directDeleteRecordAction,
   requestDeletionAction,
@@ -312,19 +313,13 @@ export default async function LeadDetailPage({
                   )}
                 </div>
 
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1">
-                    Quoted Amount ($)
-                  </label>
-                  <input
-                    key={lead.quotedAmount}
-                    name="quotedAmount"
-                    type="number"
-                    step="0.01"
-                    defaultValue={lead.quotedAmount}
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
-                  />
-                </div>
+                <GstAmountInput
+                  key={lead.quotedAmount}
+                  name="quotedAmount"
+                  defaultInclGst={lead.quotedAmount || 0}
+                  label="Quoted Amount — Excl. GST ($)"
+                  compact
+                />
 
                 <div>
                   <label className="block text-xs font-medium text-slate-600 mb-1">
@@ -626,12 +621,15 @@ export default async function LeadDetailPage({
             )}
 
             <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <h2 className="text-sm font-bold text-slate-900">
                   Step 2: $100 Advance Deposit Gate
                 </h2>
-                <span className="text-xs font-semibold text-slate-500">
-                  Quote: {formatCurrency(lead.quotedAmount)}
+                <span className="text-xs font-semibold text-slate-600 text-right">
+                  {formatCurrency(lead.quotedAmount)} incl. GST{" "}
+                  <span className="text-slate-400 font-normal">
+                    ({formatCurrency(Number(((lead.quotedAmount || 0) / 1.1).toFixed(2)))} ex. GST)
+                  </span>
                 </span>
               </div>
 

@@ -33,6 +33,7 @@ export const ALL_PERMISSIONS = [
   "admin:manage",
   "audit:read",
   "records:delete",
+  "leads:bulk_delete",
   "delete:request_all",
   "delete:request_lead",
   "users:reset_password",
@@ -56,7 +57,7 @@ export type Permission = (typeof ALL_PERMISSIONS)[number];
 
 export const DEFAULT_GROUP_PERMISSIONS: Record<GroupId, Permission[]> = {
   DEVELOPER: [...ALL_PERMISSIONS],
-  OWNER: [...ALL_PERMISSIONS],
+  OWNER: ALL_PERMISSIONS.filter((p) => p !== "leads:bulk_delete"),
   MANAGER: [
     "leads:read",
     "leads:write",
@@ -268,6 +269,7 @@ export const PERMISSION_SECTIONS: {
       { key: "admin:manage", label: "Settings & Staff Management" },
       { key: "users:reset_password", label: "Reset Staff Passwords" },
       { key: "records:delete", label: "Direct Delete Records" },
+      { key: "leads:bulk_delete", label: "Bulk Select & Delete Leads (Developer)" },
       { key: "delete:request_all", label: "Request Deletion (All)" },
       { key: "delete:request_lead", label: "Request Deletion (Leads)" },
     ],

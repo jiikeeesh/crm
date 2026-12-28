@@ -5,6 +5,17 @@ import { useRouter } from "next/navigation";
 import { sendLeadQuoteInvoiceSafeAction } from "@/actions/leads";
 import { CheckCircle2, Mail } from "lucide-react";
 
+function round2(n: number): number {
+  return Math.round(n * 100) / 100;
+}
+
+function fmt(n: number): string {
+  return `A$${n.toLocaleString("en-AU", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+}
+
 export function LeadQuoteInvoiceForm({
   leadId,
   defaultAmount,
@@ -12,18 +23,25 @@ export function LeadQuoteInvoiceForm({
   alreadySent,
 }: {
   leadId: string;
+  /** Stored lead.quotedAmount (Incl. GST) */
   defaultAmount: number;
   hasEmail: boolean;
   alreadySent: boolean;
 }) {
   const router = useRouter();
   const [stripeQuoteId, setStripeQuoteId] = useState("");
-  const [quotedAmount, setQuotedAmount] = useState(
-    defaultAmount > 0 ? String(defaultAmount) : ""
+  // Input is Excl. GST (non-GST service price); converted from stored Incl. GST
+  const [exGstInput, setExGstInput] = useState(
+    defaultAmount > 0 ? String(round2(defaultAmount / 1.1)) : ""
   );
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sentNotice, setSentNotice] = useState<string | null>(null);
+
+  const parsedEx = Number(exGstInput);
+  const validEx = Number.isFinite(parsedEx) && parsedEx > 0 ? round2(parsedEx) : 0;
+  const gstAmount = round2(validEx * 0.1);
+  const inclGstTotal = round2(validEx + gstAmount);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -36,13 +54,15 @@ export function LeadQuoteInvoiceForm({
       if (stripeQuoteId.trim()) {
         fd.set("stripeQuoteId", stripeQuoteId.trim());
       }
-      fd.set("quotedAmount", quotedAmount);
+      if (validEx > 0) {
+        fd.set("quotedAmount", inclGstTotal.toFixed(2));
+      }
       const res = await sendLeadQuoteInvoiceSafeAction(fd);
       if (!res.ok) {
         setError(res.error || "Could not send quote.");
       } else {
         setSentNotice(
-          "Official Squeaky Kleaners Quote PDF emailed to customer with approval link!"
+          `Official Quote PDF emailed (${fmt(validEx)} ex. GST + ${fmt(gstAmount)} GST = ${fmt(inclGstTotal)} incl. GST)!`
         );
         setStripeQuoteId("");
         router.refresh();
@@ -86,18 +106,40 @@ export function LeadQuoteInvoiceForm({
       </div>
       <div>
         <label className="block text-[11px] font-medium text-slate-600 mb-1">
-          Total Quote Amount (AUD)
+          Quote Amount — Excl. GST (AUD)
         </label>
         <input
           type="number"
           step="0.01"
           min="1"
           required={!stripeQuoteId.trim()}
-          value={quotedAmount}
-          onChange={(e) => setQuotedAmount(e.target.value)}
-          placeholder="e.g. 450.00"
+          value={exGstInput}
+          onChange={(e) => setExGstInput(e.target.value)}
+          placeholder="e.g. 350.00 (before GST)"
           className="w-full px-3 py-1.5 text-sm font-semibold border border-slate-300 rounded-lg bg-white"
         />
+        <div className="mt-2 rounded-lg bg-[#f3f8f8] border border-[#cde0e3] px-3 py-2 grid grid-cols-3 gap-2 text-[11px]">
+          <div>
+            <div className="text-[10px] text-slate-500 font-medium">
+              Excl. GST
+            </div>
+            <div className="font-bold text-slate-800">{fmt(validEx)}</div>
+          </div>
+          <div>
+            <div className="text-[10px] text-slate-500 font-medium">
+              GST (10%)
+            </div>
+            <div className="font-bold text-slate-700">+ {fmt(gstAmount)}</div>
+          </div>
+          <div className="text-right">
+            <div className="text-[10px] text-[#0a6c7a] font-semibold">
+              Incl. GST
+            </div>
+            <div className="font-extrabold text-[#07222b]">
+              {fmt(inclGstTotal)}
+            </div>
+          </div>
+        </div>
       </div>
       <button
         type="submit"
