@@ -25,8 +25,10 @@ import { CreateStaffForm } from "@/components/CreateStaffForm";
 import { DeveloperRolesManager } from "@/components/DeveloperRolesManager";
 import { StaffDirectoryTable } from "@/components/StaffDirectoryTable";
 import { RingotelConnectCard } from "@/components/RingotelConnectCard";
+import { TechomCallingPanel } from "@/components/TechomCallingPanel";
 import { AdminServicesCatalog } from "@/components/AdminServicesCatalog";
 import { getRingotelConfig } from "@/lib/ringotel";
+import { checkTechomCallingHealth } from "@/lib/techom-calling";
 import { updateCommissionRulesAction } from "@/actions/admin";
 import { updateIntegrationsAction } from "@/actions/integrations";
 import { reviewDeletionRequestAction } from "@/actions/deletions";
@@ -198,8 +200,10 @@ export default async function AdminPage({
     groupPermMap.set(gp.groupId, arr);
   }
 
-  const stripeHealth =
-    activeTab === "integrations" ? await checkStripeHealth() : null;
+  const [stripeHealth, techomHealth] =
+    activeTab === "integrations"
+      ? await Promise.all([checkStripeHealth(), checkTechomCallingHealth()])
+      : [null, null];
   const stripeIntegrationDone = Boolean(
     stripeHealth?.ok &&
       integrationCfg.paymentProvider !== "NONE" &&
@@ -472,126 +476,29 @@ export default async function AdminPage({
           </form>
         )}
 
-        {/* TAB 4: INTEGRATIONS (RINGOTEL + SMS / WHATSAPP + PAYMENT PROVIDERS) */}
+        {/* TAB 4: INTEGRATIONS (TECHOM CLOUD PHONE / RINGOTEL + SQUARE PAYMENTS) */}
         {activeTab === "integrations" && (
           <div className="space-y-5">
             {hasPermission(user, "ringotel:access") && (
-              <RingotelConnectCard {...getRingotelConfig()} />
+              <>
+                <RingotelConnectCard {...getRingotelConfig()} />
+                {techomHealth && (
+                  <TechomCallingPanel initialHealth={techomHealth} />
+                )}
+              </>
             )}
 
-            <form
-              action={updateIntegrationsAction}
-              className="space-y-5"
-            >
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-              {/* SMS / WhatsApp Integration */}
-              <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs space-y-4">
-                <div>
-                  <h2 className="text-sm font-bold text-slate-900">
-                    SMS & WhatsApp Integration
-                  </h2>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    Automatically sends customer booking confirmations, payment
-                    links, and cleaner job offers when a provider is configured.
-                  </p>
-                </div>
+            <form action={updateIntegrationsAction} className="space-y-4">
+              <input type="hidden" name="messagingProvider" value="NONE" />
+              <input type="hidden" name="notifyCustomerBooking" value="on" />
+              <input type="hidden" name="notifyCleanerDispatch" value="on" />
 
-                <div className="space-y-3">
-                  <div>
-                    <label className="block text-xs font-medium text-slate-600 mb-1">
-                      Messaging Provider
-                    </label>
-                    <select
-                      name="messagingProvider"
-                      defaultValue={integrationCfg.messagingProvider}
-                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white"
-                    >
-                      <option value="NONE">None (In-App Alerts Only)</option>
-                      <option value="TWILIO">Twilio (SMS + WhatsApp)</option>
-                      <option value="WHATSAPP_CLOUD">
-                        Meta WhatsApp Cloud API
-                      </option>
-                      <option value="WEBHOOK">
-                        Automation Webhook (Zapier / Make / n8n)
-                      </option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-medium text-slate-600 mb-1">
-                      Sender Phone Number or Meta Phone Number ID
-                    </label>
-                    <input
-                      name="messagingFrom"
-                      defaultValue={integrationCfg.messagingFrom || ""}
-                      placeholder="+61400000000 or Meta Phone ID"
-                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-medium text-slate-600 mb-1">
-                      Webhook URL (if using Zapier / Make / n8n)
-                    </label>
-                    <input
-                      name="messagingWebhookUrl"
-                      type="url"
-                      defaultValue={integrationCfg.messagingWebhookUrl || ""}
-                      placeholder="https://hook.make.com/..."
-                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl"
-                    />
-                  </div>
-
-                  <div className="space-y-2 pt-1 text-xs font-medium text-slate-700">
-                    <label className="flex items-center gap-2">
-                      <input
-                        type="checkbox"
-                        name="notifyCustomerBooking"
-                        defaultChecked={integrationCfg.notifyCustomerBooking}
-                      />
-                      Notify customers automatically on booking confirmation
-                    </label>
-                    <label className="flex items-center gap-2">
-                      <input
-                        type="checkbox"
-                        name="notifyCleanerDispatch"
-                        defaultChecked={integrationCfg.notifyCleanerDispatch}
-                      />
-                      Notify cleaners automatically when offered a job
-                    </label>
-                  </div>
-
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-600 space-y-1">
-                    <div className="font-semibold text-slate-800">
-                      Cloudflare Secret Status
-                    </div>
-                    <div>
-                      Twilio Secrets:{" "}
-                      <strong>
-                        {process.env.TWILIO_ACCOUNT_SID &&
-                        process.env.TWILIO_AUTH_TOKEN
-                          ? "Connected"
-                          : "Not set (add TWILIO_ACCOUNT_SID & TWILIO_AUTH_TOKEN)"}
-                      </strong>
-                    </div>
-                    <div>
-                      WhatsApp Cloud Token:{" "}
-                      <strong>
-                        {process.env.WHATSAPP_ACCESS_TOKEN
-                          ? "Connected"
-                          : "Not set (add WHATSAPP_ACCESS_TOKEN)"}
-                      </strong>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Payment Provider Integration */}
+              {/* Payment Provider Integration (Square) */}
               <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs space-y-4">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
                     <h2 className="text-sm font-bold text-slate-900">
-                      Payment Provider &amp; Payment Links
+                      Square Payment Provider &amp; Payment Links
                     </h2>
                     <p className="text-xs text-slate-500 mt-0.5">
                       Enables generating 30-minute Square QR codes &amp; payment
@@ -618,48 +525,53 @@ export default async function AdminPage({
                   )}
                 </div>
 
-                <div className="space-y-3">
-                  <div>
-                    <label className="block text-xs font-medium text-slate-600 mb-1">
-                      Approved Payment Provider
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                  <div className="space-y-3">
+                    <div>
+                      <label className="block text-xs font-medium text-slate-600 mb-1">
+                        Approved Payment Provider
+                      </label>
+                      <select
+                        name="paymentProvider"
+                        defaultValue={
+                          integrationCfg.paymentProvider === "NONE"
+                            ? "NONE"
+                            : "SQUARE"
+                        }
+                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white"
+                      >
+                        <option value="SQUARE">
+                          Square (Official Payment Method)
+                        </option>
+                        <option value="NONE">Disabled</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-medium text-slate-600 mb-1">
+                        Square Payment Link Base URL (optional fallback)
+                      </label>
+                      <input
+                        name="paymentLinkBaseUrl"
+                        type="url"
+                        defaultValue={integrationCfg.paymentLinkBaseUrl || ""}
+                        placeholder="https://square.link/u/..."
+                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl"
+                      />
+                    </div>
+
+                    <label className="flex items-center gap-2 text-xs font-medium text-slate-700 pt-1">
+                      <input
+                        type="checkbox"
+                        name="paymentProviderApproved"
+                        defaultChecked={integrationCfg.paymentProviderApproved}
+                      />
+                      Square Approved (enable Square payment links on Leads &amp;
+                      Jobs)
                     </label>
-                    <select
-                      name="paymentProvider"
-                      defaultValue={
-                        integrationCfg.paymentProvider === "NONE"
-                          ? "NONE"
-                          : "SQUARE"
-                      }
-                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white"
-                    >
-                      <option value="SQUARE">Square (Official Payment Method)</option>
-                      <option value="NONE">Disabled</option>
-                    </select>
                   </div>
 
-                  <div>
-                    <label className="block text-xs font-medium text-slate-600 mb-1">
-                      Square Payment Link Base URL (optional fallback)
-                    </label>
-                    <input
-                      name="paymentLinkBaseUrl"
-                      type="url"
-                      defaultValue={integrationCfg.paymentLinkBaseUrl || ""}
-                      placeholder="https://square.link/u/..."
-                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl"
-                    />
-                  </div>
-
-                  <label className="flex items-center gap-2 text-xs font-medium text-slate-700 pt-1">
-                    <input
-                      type="checkbox"
-                      name="paymentProviderApproved"
-                      defaultChecked={integrationCfg.paymentProviderApproved}
-                    />
-                    Square Approved (enable Square payment links on Leads &amp; Jobs)
-                  </label>
-
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-600 space-y-1">
+                  <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-600 space-y-1.5">
                     <div className="font-semibold text-slate-800">
                       Square &amp; Webhook Status
                     </div>
@@ -691,7 +603,7 @@ export default async function AdminPage({
                       <strong>
                         {process.env.SQUARE_WEBHOOK_SIGNATURE_KEY
                           ? "Connected (HMAC-SHA256 verified)"
-                          : "Optional (live 5-sec Square polling active)"}
+                          : "Optional (live Square polling active)"}
                       </strong>
                     </div>
                     <div>
@@ -702,17 +614,16 @@ export default async function AdminPage({
                     </div>
                   </div>
                 </div>
-              </div>
-            </div>
 
-            <div className="flex justify-end">
-              <button
-                type="submit"
-                className="px-5 py-2.5 bg-[#0a6c7a] hover:bg-[#085864] text-white text-xs font-semibold rounded-xl shadow-xs cursor-pointer"
-              >
-                Save Integration Settings
-              </button>
-            </div>
+                <div className="flex justify-end pt-2 border-t border-slate-100">
+                  <button
+                    type="submit"
+                    className="px-5 py-2 bg-[#0a6c7a] hover:bg-[#085864] text-white text-xs font-semibold rounded-xl shadow-xs cursor-pointer"
+                  >
+                    Save Square Settings
+                  </button>
+                </div>
+              </div>
             </form>
           </div>
         )}
