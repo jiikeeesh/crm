@@ -516,6 +516,7 @@ export function buildCleanerAssignedEmail(params: {
   customerName: string;
   jobId: string;
   cleanerName: string;
+  cleanerPhone?: string | null;
   serviceType: string;
   scheduledDate: string;
   scheduledTime?: string | null;
@@ -533,6 +534,7 @@ export function buildCleanerAssignedEmail(params: {
     ``,
     `Booking Reference: ${params.jobId}`,
     `Assigned Cleaner: ${params.cleanerName}`,
+    ...(params.cleanerPhone ? [`Cleaner Contact: ${params.cleanerPhone}`] : []),
     `Service: ${params.serviceType}`,
     `Date & Time: ${when}`,
     `Address: ${params.serviceAddress}`,
@@ -548,11 +550,12 @@ export function buildCleanerAssignedEmail(params: {
       Hi <strong>${escapeHtml(params.customerName)}</strong>,
     </p>
     <p style="margin:0 0 18px;font-size:14px;line-height:1.6;color:#334155;">
-      Great news! Your cleaner has accepted and been assigned to your upcoming cleaning service.
+      Great news! Your cleaner has been assigned and confirmed for your upcoming cleaning service.
     </p>
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:12px;padding:16px;margin-bottom:18px;font-size:13px;">
       <tr><td style="padding:5px 0;color:#64748B;">Booking ID</td><td style="padding:5px 0;font-weight:700;text-align:right;color:#046BD2;">${escapeHtml(params.jobId)}</td></tr>
       <tr><td style="padding:5px 0;color:#64748B;">Assigned Cleaner</td><td style="padding:5px 0;font-weight:700;text-align:right;color:#0F1F38;">${escapeHtml(params.cleanerName)}</td></tr>
+      ${params.cleanerPhone ? `<tr><td style="padding:5px 0;color:#64748B;">Cleaner Contact</td><td style="padding:5px 0;font-weight:600;text-align:right;color:#0F1F38;">${escapeHtml(params.cleanerPhone)}</td></tr>` : ""}
       <tr><td style="padding:5px 0;color:#64748B;">Service</td><td style="padding:5px 0;font-weight:600;text-align:right;">${escapeHtml(params.serviceType)}</td></tr>
       <tr><td style="padding:5px 0;color:#64748B;">Scheduled</td><td style="padding:5px 0;font-weight:600;text-align:right;">${escapeHtml(when)}</td></tr>
       <tr><td style="padding:5px 0;color:#64748B;">Address</td><td style="padding:5px 0;font-weight:600;text-align:right;">${escapeHtml(params.serviceAddress)}</td></tr>

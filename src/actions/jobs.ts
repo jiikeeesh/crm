@@ -63,6 +63,7 @@ export async function assignCleanerAction(formData: FormData) {
   let assignedCleanerUserId: string | null = null;
   let assignedCleanerEmail: string | null = null;
   let assignedCleanerName: string | null = null;
+  let assignedCleanerPhone: string | null = null;
   if (cleanerId) {
     const cln = (
       await db
@@ -75,6 +76,7 @@ export async function assignCleanerAction(formData: FormData) {
     assignedCleanerUserId = cln.userId;
     assignedCleanerEmail = cln.email;
     assignedCleanerName = cln.name;
+    assignedCleanerPhone = cln.phone;
     if (cleanerPayoutOverride && String(cleanerPayoutOverride).trim() !== "") {
       payout = Number(cleanerPayoutOverride);
     } else if (cln.rateType === "PERCENTAGE") {
@@ -142,6 +144,41 @@ export async function assignCleanerAction(formData: FormData) {
       entityType: "JOB",
       entityId: jobId,
     });
+
+    // Email the customer with their assigned cleaner's details (non-fatal if SMTP fails)
+    try {
+      const lead = (
+        await db
+          .select()
+          .from(leads)
+          .where(eq(leads.id, existing.leadId))
+          .limit(1)
+      )[0];
+      if (lead?.email && assignedCleanerName) {
+        const emailContent = buildCleanerAssignedEmail({
+          customerName: lead.customerName,
+          jobId,
+          cleanerName: assignedCleanerName,
+          cleanerPhone: assignedCleanerPhone,
+          serviceType: existing.serviceType,
+          scheduledDate: existing.scheduledDate,
+          scheduledTime: existing.scheduledTime,
+          serviceAddress: existing.serviceAddress,
+        });
+        await sendNotification(db, {
+          channel: "EMAIL",
+          recipientContact: lead.email,
+          eventType: "CLEANER_ASSIGNED_EMAIL",
+          title: emailContent.subject,
+          message: emailContent.text,
+          html: emailContent.html,
+          entityType: "JOB",
+          entityId: jobId,
+        });
+      }
+    } catch {
+      // Non-fatal: cleaner assignment is already committed
+    }
   }
 
   revalidatePath(`/jobs/${jobId}`);
@@ -570,6 +607,7 @@ export async function respondToJobOfferAction(formData: FormData) {
           customerName: lead.customerName,
           jobId,
           cleanerName: myCleaner.name,
+          cleanerPhone: myCleaner.phone,
           serviceType: job.serviceType,
           scheduledDate: job.scheduledDate,
           scheduledTime: job.scheduledTime,

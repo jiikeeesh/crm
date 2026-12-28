@@ -22,10 +22,10 @@ import {
   BillingRecordsPanel,
   type BillingRecordRow,
 } from "@/components/BillingRecordsPanel";
+import { DeletePaymentButton } from "@/components/DeletePaymentButton";
 import {
   clearAllAuditLogsAction,
   deleteAuditLogAction,
-  deletePaymentAction,
   recordPaymentAction,
   recordPaymentAdjustmentAction,
   updatePaymentAction,
@@ -924,16 +924,13 @@ export default async function FinancePage({
                         </button>
                       </form>
                     </details>
-                    <form action={deletePaymentAction}>
-                      <input type="hidden" name="paymentId" value={p.id} />
-                      <button
-                        type="submit"
-                        className="inline-flex items-center gap-1 px-2.5 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold rounded cursor-pointer"
-                      >
-                        <Trash2 className="w-3 h-3" />
-                        Delete
-                      </button>
-                    </form>
+                    <DeletePaymentButton
+                      paymentId={p.id}
+                      amountFormatted={formatCurrency(p.amount)}
+                      kindLabel={p.kind}
+                      methodLabel={p.method.replaceAll("_", " ")}
+                      variant="mobile"
+                    />
                   </div>
                 )}
               </div>
@@ -1106,16 +1103,13 @@ export default async function FinancePage({
                             </button>
                           </form>
                         </details>
-                        <form action={deletePaymentAction}>
-                          <input type="hidden" name="paymentId" value={p.id} />
-                          <button
-                            type="submit"
-                            className="inline-flex items-center gap-1 text-xs font-semibold text-rose-600 hover:underline cursor-pointer"
-                          >
-                            <Trash2 className="w-3 h-3" />
-                            Delete
-                          </button>
-                        </form>
+                        <DeletePaymentButton
+                          paymentId={p.id}
+                          amountFormatted={formatCurrency(p.amount)}
+                          kindLabel={p.kind}
+                          methodLabel={p.method.replaceAll("_", " ")}
+                          variant="desktop"
+                        />
                       </div>
                     </td>
                   )}

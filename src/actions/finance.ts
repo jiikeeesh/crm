@@ -533,6 +533,23 @@ export async function deletePaymentAction(formData: FormData) {
   revalidatePath("/dashboard");
 }
 
+export async function deletePaymentSafeAction(
+  formData: FormData
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    await deletePaymentAction(formData);
+    return { ok: true };
+  } catch (err) {
+    return {
+      ok: false,
+      error:
+        err instanceof Error
+          ? err.message
+          : "Could not delete payment record.",
+    };
+  }
+}
+
 export async function deleteAuditLogAction(formData: FormData) {
   const actor = await requireUser();
   if (!actor.groups.includes("DEVELOPER")) {
