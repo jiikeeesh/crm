@@ -18,6 +18,7 @@ interface RingotelConnectCardProps {
   password: string | null;
   portalUrl: string;
   webAppUrl: string;
+  callAlertsWebhookUrl?: string;
 }
 
 export function RingotelConnectCard({
@@ -26,6 +27,7 @@ export function RingotelConnectCard({
   password,
   portalUrl,
   webAppUrl,
+  callAlertsWebhookUrl = "https://squeakycrm.com/api/webhooks/call-alerts",
 }: RingotelConnectCardProps) {
   const [showPassword, setShowPassword] = useState(false);
   const [copiedField, setCopiedField] = useState<string | null>(null);
@@ -169,6 +171,35 @@ export function RingotelConnectCard({
               : "Set RINGOTEL_PASSWORD in env"}
           </div>
         </div>
+      </div>
+
+      {/* Techom Call Alerts Webhook URL */}
+      <div className="p-3 rounded-xl bg-[#f3f8f8] border border-[#cde0e3] flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="min-w-0">
+          <div className="text-[10px] font-bold uppercase tracking-wide text-[#0a6c7a]">
+            Techom Call Alerts Webhook URL (POST JSON)
+          </div>
+          <div className="font-mono text-[11px] font-semibold text-slate-800 truncate mt-0.5 select-all">
+            {callAlertsWebhookUrl}
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => copyVal("webhook", callAlertsWebhookUrl)}
+          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-[#cde0e3] text-[#07222b] text-[11px] font-semibold cursor-pointer shrink-0"
+        >
+          {copiedField === "webhook" ? (
+            <>
+              <Check className="w-3.5 h-3.5 text-emerald-600" />
+              Copied
+            </>
+          ) : (
+            <>
+              <Copy className="w-3.5 h-3.5 text-[#0a6c7a]" />
+              Copy URL
+            </>
+          )}
+        </button>
       </div>
 
       {/* Click-to-Call Setup Tip */}

@@ -13,6 +13,7 @@ export interface RingotelConfig {
   password: string | null;
   portalUrl: string;
   webAppUrl: string;
+  callAlertsWebhookUrl: string;
   hasPassword: boolean;
 }
 
@@ -26,7 +27,8 @@ export function getRingotelConfig(): RingotelConfig {
     username,
     password,
     portalUrl: "https://ringotel.com/",
-    webAppUrl: `https://${domain}.ringotel.co/`,
+    webAppUrl: "https://calling.techomsystems.com.au/",
+    callAlertsWebhookUrl: "https://squeakycrm.com/api/webhooks/call-alerts",
     hasPassword: Boolean(password),
   };
 }

@@ -147,6 +147,7 @@ export async function POST(request: Request) {
             totalAmount: invoice.total > 0 ? invoice.total : invoice.amountDue,
             issuedAt: invoice.createdAt,
             approvalUrl: primaryUrl || "https://squeakykleaners.com.au",
+            documentKind: "TAX_INVOICE",
           });
           attachments.push({
             filename: `Squeaky-Kleaners-Invoice-${safeNum || "Square"}.pdf`,
