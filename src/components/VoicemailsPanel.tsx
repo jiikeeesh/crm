@@ -240,7 +240,9 @@ export function VoicemailsPanel({
                     <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-semibold">
                       {vm.source === "TECHOM_RECORDING"
                         ? "Archived Call"
-                        : "Voicemail"}
+                        : vm.source === "VOICEMAIL_EMAIL"
+                          ? "Auto Voicemail"
+                          : "Voicemail"}
                     </span>
                     {vm.leadId && (
                       <Link
