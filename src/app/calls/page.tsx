@@ -2,7 +2,7 @@ import Link from "next/link";
 import { desc, eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { ensureSeeded } from "@/db/seed";
-import { auditLogs, leads } from "@/db/schema";
+import { auditLogs, leads, notifications } from "@/db/schema";
 import { requirePagePermission } from "@/lib/auth";
 import { hasPermission } from "@/lib/rbac";
 import { AppShell } from "@/components/AppShell";
@@ -15,6 +15,7 @@ import {
   ExternalLink,
   Globe,
   Mail,
+  MessageSquare,
   Phone,
   PhoneCall,
   Plus,
@@ -45,7 +46,7 @@ export default async function OperationsCallsPage() {
   await ensureSeeded(db);
   const formatDateTime = await getDateTimeFormatter();
 
-  const [rawCallAudits, allLeads, techomHealth] = await Promise.all([
+  const [rawCallAudits, allLeads, techomHealth, recentSmsRows] = await Promise.all([
     db
       .select()
       .from(auditLogs)
@@ -61,6 +62,12 @@ export default async function OperationsCallsPage() {
       })
       .from(leads),
     checkTechomCallingHealth(),
+    db
+      .select()
+      .from(notifications)
+      .where(eq(notifications.channel, "SMS"))
+      .orderBy(desc(notifications.createdAt))
+      .limit(40),
   ]);
 
   const leadMap = new Map(allLeads.map((l) => [l.id, l]));
@@ -217,6 +224,105 @@ export default async function OperationsCallsPage() {
 
         {/* Live Techom Calling API Panel (Recent Calls, Transcripts & AI Analysis) */}
         <TechomCallingPanel initialHealth={techomHealth} />
+
+        {/* Automated Customer SMS System (4 Triggers — API-Ready Queue) */}
+        <div className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <MessageSquare className="w-4 h-4 text-[#0a6c7a]" />
+              <h2 className="text-sm font-bold text-slate-900">
+                Automated SMS Queue &amp; Rules ({recentSmsRows.length})
+              </h2>
+            </div>
+            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+              API-Ready • Auto-delivers once SMS API key is added
+            </span>
+          </div>
+
+          <div className="px-5 py-3 bg-slate-50/70 border-b border-slate-100 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-[11px]">
+            <div className="p-2.5 rounded-xl bg-white border border-slate-200">
+              <div className="font-bold text-[#07222b]">1. Lead Created</div>
+              <div className="text-slate-500 mt-0.5">
+                Auto Thank-You SMS with service &amp; phone
+              </div>
+            </div>
+            <div className="p-2.5 rounded-xl bg-white border border-slate-200">
+              <div className="font-bold text-[#07222b]">2. Quote Sent</div>
+              <div className="text-slate-500 mt-0.5">
+                SMS alert that official quote was sent to email
+              </div>
+            </div>
+            <div className="p-2.5 rounded-xl bg-white border border-slate-200">
+              <div className="font-bold text-[#07222b]">3. Lead Follow-Up</div>
+              <div className="text-slate-500 mt-0.5">
+                Auto 2-day follow-up SMS for open leads
+              </div>
+            </div>
+            <div className="p-2.5 rounded-xl bg-white border border-slate-200">
+              <div className="font-bold text-[#07222b]">4. Job Completed</div>
+              <div className="text-slate-500 mt-0.5">
+                Thank-you for service + Google Review SMS
+              </div>
+            </div>
+          </div>
+
+          {recentSmsRows.length === 0 ? (
+            <div className="p-6 text-center text-xs text-slate-500">
+              No automated SMS messages queued or sent yet. New leads, sent
+              quotes, follow-ups, and completed jobs will appear here
+              automatically.
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-100 max-h-96 overflow-y-auto">
+              {recentSmsRows.map((sms) => {
+                const dialable = normalizeDialablePhone(
+                  sms.recipientContact || ""
+                );
+                return (
+                  <div
+                    key={sms.id}
+                    className="p-4 flex flex-col sm:flex-row sm:items-start justify-between gap-3 text-xs hover:bg-slate-50/60"
+                  >
+                    <div className="space-y-1 min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="px-2 py-0.5 rounded-full bg-[#e9f6f8] text-[#07222b] font-bold text-[10px]">
+                          {sms.eventType.replaceAll("_", " ")}
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                            sms.status === "SENT"
+                              ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                              : "bg-amber-50 text-amber-800 border-amber-200"
+                          }`}
+                        >
+                          {sms.status}
+                        </span>
+                        <span className="font-mono font-semibold text-slate-700">
+                          {sms.recipientContact || "—"}
+                        </span>
+                        <span className="text-[11px] text-slate-400">
+                          {formatDateTime(sms.createdAt)}
+                        </span>
+                      </div>
+                      <p className="text-slate-700 leading-relaxed">
+                        {sms.message}
+                      </p>
+                    </div>
+                    {dialable && (
+                      <a
+                        href={`sms:${dialable}?body=${encodeURIComponent(sms.message)}`}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#0a6c7a] hover:bg-[#085864] text-white text-[11px] font-semibold shrink-0 self-start"
+                      >
+                        <MessageSquare className="w-3 h-3" />
+                        Send Now (Phone)
+                      </a>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
 
         {/* Incoming Call Alerts & AI Analysis Feed */}
         <div className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">

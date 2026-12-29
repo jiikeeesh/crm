@@ -3,6 +3,7 @@ import type { Database } from "@/db";
 import { jobs, leads, notifications } from "@/db/schema";
 import { sendNotification } from "@/lib/notifications";
 import { buildJobReviewRequestEmail } from "@/lib/titan-smtp";
+import { sendJobCompletedThankYouSms } from "@/lib/sms-automation";
 
 /**
  * Automatically emails the customer requesting a Google review as soon as their
@@ -45,13 +46,44 @@ export async function maybeSendJobReviewEmail(
   )[0];
 
   const email = (leadRow?.email || "").trim();
+  const serviceName =
+    jobRow.serviceType || leadRow?.serviceType || "Cleaning Service";
+  const customerName = leadRow?.customerName || "Valued Customer";
+
+  // Also queue/send the Job Completed Thank-You SMS (de-duplicated per jobId)
+  if (leadRow?.phone) {
+    try {
+      const smsAlready = await db
+        .select({ id: notifications.id })
+        .from(notifications)
+        .where(
+          and(
+            eq(notifications.eventType, "JOB_COMPLETED_THANK_YOU_SMS"),
+            eq(notifications.entityType, "JOB"),
+            eq(notifications.entityId, jobId)
+          )
+        )
+        .limit(1);
+      if (smsAlready.length === 0) {
+        await sendJobCompletedThankYouSms(db, {
+          jobId: jobRow.id,
+          customerName,
+          phone: leadRow.phone,
+          serviceType: serviceName,
+        });
+      }
+    } catch {
+      // Non-fatal
+    }
+  }
+
   if (!email || !email.includes("@")) return false;
 
   try {
     const reviewEmail = buildJobReviewRequestEmail({
-      customerName: leadRow?.customerName || "Valued Customer",
+      customerName,
       jobId: jobRow.id,
-      serviceType: jobRow.serviceType || leadRow?.serviceType || "Cleaning Service",
+      serviceType: serviceName,
       serviceAddress: jobRow.serviceAddress || leadRow?.address || null,
     });
 

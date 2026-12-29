@@ -4,6 +4,7 @@ import type { Database } from "@/db";
 import { jobs, leads, notifications, payments } from "@/db/schema";
 import { notifyManagersAndOwners, sendNotification } from "./notifications";
 import { buildLeadFollowUpEmail } from "./titan-smtp";
+import { sendLeadFollowUpSms } from "./sms-automation";
 import { syncWebsiteLeads } from "./website-leads-sync";
 import { expireStaleContracts } from "./contract-expiry";
 import { syncAllPendingPaymentLinks } from "./stripe-checkout";
@@ -75,6 +76,14 @@ export async function runLeadTwoDayFollowUps(
         entityId: l.id,
         senderProfile: "INFO",
       });
+      if (l.phone) {
+        await sendLeadFollowUpSms(db, {
+          leadId: l.id,
+          customerName: l.customerName,
+          phone: l.phone,
+          serviceType: l.serviceType,
+        });
+      }
       sentCount++;
     } catch {
       // Non-fatal: continue with other leads

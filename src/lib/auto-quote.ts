@@ -7,6 +7,7 @@ import { sendNotification } from "@/lib/notifications";
 import { buildLeadQuoteInvoiceEmail } from "@/lib/titan-smtp";
 import { generateLeadQuoteInvoicePdf } from "@/lib/quote-pdf";
 import { getAppBaseUrl } from "@/lib/app-url";
+import { sendQuoteSentSms } from "@/lib/sms-automation";
 
 /**
  * Returns true if the lead's service is End of Lease Cleaning, House Cleaning,
@@ -106,6 +107,16 @@ export async function maybeAutoSendLeadQuote(
         base64: pdfBase64,
       },
     ],
+  });
+
+  // Notify customer via SMS that their quote has been sent to their email
+  await sendQuoteSentSms(db, {
+    leadId: params.leadId,
+    customerName: params.customerName,
+    phone: params.phone,
+    email,
+    serviceType: params.serviceType,
+    totalInclGst: total,
   });
 
   await db

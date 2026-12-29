@@ -24,6 +24,7 @@ import {
   generateLeadQuoteInvoicePdf,
 } from "@/lib/quote-pdf";
 import { maybeAutoSendLeadQuote } from "@/lib/auto-quote";
+import { sendLeadThankYouSms, sendQuoteSentSms } from "@/lib/sms-automation";
 import { fetchStripeInvoiceById } from "@/lib/stripe-invoices";
 import {
   getAllowedShiftOptions,
@@ -214,6 +215,16 @@ export async function createLeadAction(formData: FormData) {
         // Non-fatal: lead creation still succeeds even if outbound SMTP transiently fails
       }
     }
+  }
+
+  // Queue / send Lead Created Thank-You SMS automatically
+  if (phone) {
+    await sendLeadThankYouSms(db, {
+      leadId,
+      customerName,
+      phone,
+      serviceType,
+    });
   }
 
   revalidatePath("/leads");
@@ -933,6 +944,18 @@ export async function sendLeadQuoteInvoiceAction(formData: FormData) {
       },
     ],
   });
+
+  // Notify customer via SMS that their official quote was sent to their email
+  if (existing.phone) {
+    await sendQuoteSentSms(db, {
+      leadId: existing.id,
+      customerName: existing.customerName,
+      phone: existing.phone,
+      email,
+      serviceType: existing.serviceType,
+      totalInclGst: parsedTotal,
+    });
+  }
 
   const actId = await nextRecordId(db, "ACTIVITY");
   await db.insert(leadActivities).values({

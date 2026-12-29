@@ -44,24 +44,24 @@ export function RingotelDialerActions({
 
   const templates = [
     {
-      id: "enquiry",
-      label: "Enquiry Callback",
-      body: `Hi ${firstName}, thanks for reaching out to Squeaky Kleaners about ${serviceType}! Let us know a good time to chat or reply here if you have any questions. — Squeaky Kleaners`,
+      id: "thank_you",
+      label: "Lead Thank You",
+      body: `Hi ${firstName}, thank you for contacting Squeaky Kleaners! We have received your enquiry for ${serviceType} and our Sydney team will be in touch shortly. Need us sooner? Call 02 9070 3139.`,
     },
     {
-      id: "quote",
-      label: "Quote Follow-Up",
-      body: `Hi ${firstName}, following up on ${quoteText} for ${serviceType} at ${address}. Ready to lock in your preferred date? Reply YES and we'll get you booked in! — Squeaky Kleaners`,
+      id: "quote_emailed",
+      label: "Quote Sent to Email",
+      body: `Hi ${firstName}, we have just sent your Squeaky Kleaners quote for ${serviceType} (${quoteText}) to your email. Please check your inbox or spam folder and click "Proceed Further" to lock in your booking! — Squeaky Kleaners`,
     },
     {
-      id: "deposit",
-      label: "Deposit Reminder",
-      body: `Hi ${firstName}, just a quick reminder that once your advance deposit is completed, your ${serviceType} booking with Squeaky Kleaners is confirmed. Let us know if you need the payment link resent!`,
+      id: "follow_up",
+      label: "Lead Follow-Up",
+      body: `Hi ${firstName}, just following up on your ${serviceType} enquiry at ${address} with Squeaky Kleaners! Did you have any questions about your quote or preferred date? Reply here or call 02 9070 3139.`,
     },
     {
-      id: "reminder",
-      label: "Booking Reminder",
-      body: `Hi ${firstName}, your Squeaky Kleaners team is scheduled for your ${serviceType} at ${address}. Please let us know if there are any entry or parking instructions!`,
+      id: "job_thanks",
+      label: "Job Completed Thank You",
+      body: `Hi ${firstName}, thank you for choosing Squeaky Kleaners for your ${serviceType}! We hope everything looks spotless. If you have 30 seconds, we'd love a quick Google review: https://www.google.com/search?q=Squeaky+Kleaners+Sydney+reviews#lrd=0x237be1c91b098c6d:0x133779431bba3247,3,,,, — Squeaky Kleaners`,
     },
   ];
 

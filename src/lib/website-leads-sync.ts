@@ -18,6 +18,7 @@ import {
 } from "@/lib/notifications";
 import { buildLeadInquiryThankYouEmail } from "@/lib/titan-smtp";
 import { maybeAutoSendLeadQuote } from "@/lib/auto-quote";
+import { sendLeadThankYouSms } from "@/lib/sms-automation";
 
 interface RawWebsiteQuoteLead {
   id: number | string;
@@ -498,6 +499,16 @@ export async function syncWebsiteLeads(db: Database): Promise<{
           // Non-fatal: lead is already saved in CRM
         }
       }
+    }
+
+    // Queue / send Lead Created Thank-You SMS automatically
+    if (phone) {
+      await sendLeadThankYouSms(db, {
+        leadId,
+        customerName,
+        phone,
+        serviceType: emailServiceLabel,
+      });
     }
 
     leadIds.push(leadId);
