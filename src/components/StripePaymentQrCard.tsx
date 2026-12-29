@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import QRCode from "qrcode";
 import {
+  Building2,
   Check,
   CheckCircle2,
   Clock,
@@ -15,6 +16,7 @@ import {
 } from "lucide-react";
 import { NativeShareButton } from "@/components/NativeShareButton";
 import { triggerHaptic, useScreenWakeLock } from "@/lib/device-features";
+import { sendBankTransferFinalInvoiceAction } from "@/actions/jobs";
 
 export interface ActivePaymentLinkInfo {
   id: string;
@@ -76,6 +78,9 @@ export function StripePaymentQrCard({
   const [sendEmail, setSendEmail] = useState<boolean>(Boolean(customerEmail));
   const [sendWhatsapp, setSendWhatsapp] = useState<boolean>(false);
   const [sendSms, setSendSms] = useState<boolean>(Boolean(customerPhone));
+  const [tickSquare, setTickSquare] = useState<boolean>(true);
+  const [tickBankInvoice, setTickBankInvoice] = useState<boolean>(false);
+  const [bankNotice, setBankNotice] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -187,42 +192,73 @@ export function StripePaymentQrCard({
     };
   }, [link, checkStatus]);
 
+  const supportsBankOption = purpose === "BALANCE" && Boolean(jobId);
+
   const handleGenerate = async () => {
     setError(null);
+    setBankNotice(null);
+    if (supportsBankOption && !tickSquare && !tickBankInvoice) {
+      setError(
+        "Please tick at least one final payment option (Square or Bank Transfer Invoice Email)."
+      );
+      return;
+    }
     setCreating(true);
     try {
-      const channels: string[] = [];
-      if (sendEmail && customerEmail) channels.push("EMAIL");
-      if (sendWhatsapp && customerPhone) channels.push("WHATSAPP");
-      if (sendSms && customerPhone) channels.push("SMS");
-
       const parsedAmount = Number(amountInput);
-      const res = await fetch("/api/payments/links/create", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          leadId: leadId || null,
-          jobId: jobId || null,
-          purpose,
-          amount: Number.isFinite(parsedAmount) ? parsedAmount : defaultAmount,
-          sendChannels: channels,
-        }),
-      });
-      const data = (await res.json()) as {
-        ok?: boolean;
-        error?: string;
-        link?: ActivePaymentLinkInfo;
-      };
-      if (!res.ok || !data.ok || !data.link) {
-        setError(data.error || "Could not create Square payment link.");
-        return;
+      const effectiveAmount = Number.isFinite(parsedAmount)
+        ? parsedAmount
+        : defaultAmount;
+
+      if (!supportsBankOption || tickSquare) {
+        const channels: string[] = [];
+        if (sendEmail && customerEmail) channels.push("EMAIL");
+        if (sendWhatsapp && customerPhone) channels.push("WHATSAPP");
+        if (sendSms && customerPhone) channels.push("SMS");
+
+        const res = await fetch("/api/payments/links/create", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            leadId: leadId || null,
+            jobId: jobId || null,
+            purpose,
+            amount: effectiveAmount,
+            sendChannels: channels,
+          }),
+        });
+        const data = (await res.json()) as {
+          ok?: boolean;
+          error?: string;
+          link?: ActivePaymentLinkInfo;
+        };
+        if (!res.ok || !data.ok || !data.link) {
+          setError(data.error || "Could not create Square payment link.");
+          return;
+        }
+        setLink(data.link);
+        setCountdown(formatCountdown(data.link.expiresAt));
       }
-      setLink(data.link);
-      setCountdown(formatCountdown(data.link.expiresAt));
+
+      if (supportsBankOption && tickBankInvoice && jobId) {
+        const bankRes = await sendBankTransferFinalInvoiceAction({
+          jobId,
+          amountDueOverride: effectiveAmount,
+        });
+        if (!bankRes.ok) {
+          setError(bankRes.error || "Could not email bank transfer invoice.");
+          return;
+        }
+        setBankNotice(
+          bankRes.message ||
+            `Bank transfer invoice emailed to ${bankRes.emailedTo || customerEmail}.`
+        );
+      }
+
       router.refresh();
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Failed to create Square link."
+        err instanceof Error ? err.message : "Failed to send payment request."
       );
     } finally {
       setCreating(false);
@@ -262,6 +298,13 @@ export function StripePaymentQrCard({
       {error && (
         <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
           {error}
+        </div>
+      )}
+
+      {bankNotice && (
+        <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-1.5">
+          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+          {bankNotice}
         </div>
       )}
 
@@ -379,6 +422,34 @@ export function StripePaymentQrCard({
       {/* Generate / Re-Generate Controls */}
       {!isPaid && (
         <div className="space-y-2.5 pt-1">
+          {supportsBankOption && (
+            <div className="bg-white border border-slate-200 rounded-lg p-2.5 space-y-1.5">
+              <div className="text-[11px] font-bold text-slate-700">
+                Final Payment Method(s) to Send:
+              </div>
+              <label className="flex items-center gap-2 text-xs font-semibold text-slate-800 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={tickSquare}
+                  onChange={(e) => setTickSquare(e.target.checked)}
+                />
+                <QrCode className="w-3.5 h-3.5 text-[#0a6c7a] shrink-0" />
+                Square Payment Link &amp; QR
+              </label>
+              <label className="flex items-center gap-2 text-xs font-semibold text-slate-800 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={tickBankInvoice}
+                  disabled={!customerEmail}
+                  onChange={(e) => setTickBankInvoice(e.target.checked)}
+                />
+                <Building2 className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                Email Invoice with Bank Transfer Details{" "}
+                {customerEmail ? "" : "(no email)"}
+              </label>
+            </div>
+          )}
+
           <div className="flex flex-wrap items-center gap-2">
             <label className="text-[11px] font-semibold text-slate-600">
               Amount (AUD):
@@ -398,49 +469,63 @@ export function StripePaymentQrCard({
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 text-xs text-slate-700">
-            <span className="font-semibold text-slate-600">Also send via:</span>
-            <label className="inline-flex items-center gap-1.5 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={sendEmail}
-                disabled={!customerEmail}
-                onChange={(e) => setSendEmail(e.target.checked)}
-              />
-              Email {customerEmail ? "" : "(no email)"}
-            </label>
-            <label className="inline-flex items-center gap-1.5 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={sendWhatsapp}
-                disabled={!customerPhone}
-                onChange={(e) => setSendWhatsapp(e.target.checked)}
-              />
-              WhatsApp
-            </label>
-            <label className="inline-flex items-center gap-1.5 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={sendSms}
-                disabled={!customerPhone}
-                onChange={(e) => setSendSms(e.target.checked)}
-              />
-              SMS
-            </label>
-          </div>
+          {(!supportsBankOption || tickSquare) && (
+            <div className="flex flex-wrap items-center gap-3 text-xs text-slate-700">
+              <span className="font-semibold text-slate-600">
+                Also send Square via:
+              </span>
+              <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={sendEmail}
+                  disabled={!customerEmail}
+                  onChange={(e) => setSendEmail(e.target.checked)}
+                />
+                Email {customerEmail ? "" : "(no email)"}
+              </label>
+              <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={sendWhatsapp}
+                  disabled={!customerPhone}
+                  onChange={(e) => setSendWhatsapp(e.target.checked)}
+                />
+                WhatsApp
+              </label>
+              <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={sendSms}
+                  disabled={!customerPhone}
+                  onChange={(e) => setSendSms(e.target.checked)}
+                />
+                SMS
+              </label>
+            </div>
+          )}
 
           <button
             type="button"
             onClick={handleGenerate}
-            disabled={creating}
+            disabled={
+              creating || (supportsBankOption && !tickSquare && !tickBankInvoice)
+            }
             className="w-full py-2.5 px-4 bg-[#0a6c7a] hover:bg-[#085864] disabled:opacity-60 text-white text-xs font-bold rounded-xl cursor-pointer transition flex items-center justify-center gap-1.5"
           >
-            <QrCode className="w-4 h-4" />
+            {supportsBankOption && !tickSquare ? (
+              <Building2 className="w-4 h-4" />
+            ) : (
+              <QrCode className="w-4 h-4" />
+            )}
             {creating
-              ? "Creating Square Link & QR..."
-              : link && !isExpired
-                ? "Generate New 30-Min Square Link & QR"
-                : `Generate Square Link & QR (A$${Number(amountInput || defaultAmount).toFixed(2)})`}
+              ? "Sending Final Payment Option(s)..."
+              : supportsBankOption && tickSquare && tickBankInvoice
+                ? `Send Square Link & Bank Invoice (A$${Number(amountInput || defaultAmount).toFixed(2)})`
+                : supportsBankOption && tickBankInvoice
+                  ? `Email Invoice with Bank Details (A$${Number(amountInput || defaultAmount).toFixed(2)})`
+                  : link && !isExpired
+                    ? "Generate New 30-Min Square Link & QR"
+                    : `Generate Square Link & QR (A$${Number(amountInput || defaultAmount).toFixed(2)})`}
           </button>
         </div>
       )}

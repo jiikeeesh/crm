@@ -249,13 +249,15 @@ export function CleanerAddServicePanel({
                   <strong>Website Price Found:</strong> A$
                   {matchedPriceExGst.toFixed(2)} ex. GST × {qtyNum} ={" "}
                   <strong>+A${previewInclGst?.toFixed(2)} incl. GST</strong>{" "}
-                  (will be added to the job total automatically).
+                  (added to job total now; customer quotation/invoice is sent
+                  only after the job finishes).
                 </span>
               ) : (
                 <span>
                   <strong>No website price found:</strong> Sales &amp; Admin
-                  will be notified in-app and emailed to provide the updated
-                  price.
+                  will be notified in-app and emailed to set the updated price
+                  (customer quotation/invoice is only sent after the job
+                  finishes).
                 </span>
               )}
             </div>

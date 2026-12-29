@@ -6,9 +6,11 @@ import QRCode from "qrcode";
 import {
   cleanerFinishJobSafeAction,
   cleanerUpdateJobProgressAction,
+  sendBankTransferFinalInvoiceAction,
 } from "@/actions/jobs";
 import {
   Banknote,
+  Building2,
   Check,
   CheckCircle2,
   Clock,
@@ -72,6 +74,9 @@ export function CleanerFinishJobPanel({
   const [checking, setChecking] = useState(false);
   const [finishing, setFinishing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [bankNotice, setBankNotice] = useState<string | null>(null);
+  const [tickSquare, setTickSquare] = useState<boolean>(true);
+  const [tickBankInvoice, setTickBankInvoice] = useState<boolean>(false);
   const [copied, setCopied] = useState(false);
   const [autoClose, setAutoClose] = useState(true);
   const [countdown, setCountdown] = useState(() =>
@@ -188,6 +193,66 @@ export function CleanerFinishJobPanel({
   }, [link, checkStatus]);
 
   useScreenWakeLock(Boolean(link && link.status === "PENDING" && !countdown.expired));
+
+  const sendSelectedFinalPaymentOptions = async (alsoEmailSquare: boolean) => {
+    setError(null);
+    setBankNotice(null);
+    if (!tickSquare && !tickBankInvoice) {
+      setError(
+        "Please tick at least one final payment option (Square or Bank Transfer Invoice Email)."
+      );
+      return;
+    }
+    setCreating(true);
+    try {
+      if (tickSquare) {
+        const res = await fetch("/api/payments/links/create", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            jobId,
+            purpose: "BALANCE",
+            amount: remainingBalance,
+            sendChannels: alsoEmailSquare && customerEmail ? ["EMAIL"] : [],
+          }),
+        });
+        const data = (await res.json()) as {
+          ok?: boolean;
+          error?: string;
+          link?: CleanerStripeLink;
+        };
+        if (!res.ok || !data.ok || !data.link) {
+          setError(data.error || "Failed to generate Square link.");
+          return;
+        }
+        setLink(data.link);
+        setCountdown(formatCountdown(data.link.expiresAt));
+      }
+
+      if (tickBankInvoice) {
+        const bankRes = await sendBankTransferFinalInvoiceAction({
+          jobId,
+          amountDueOverride: remainingBalance,
+        });
+        if (!bankRes.ok) {
+          setError(bankRes.error || "Failed to email bank transfer invoice.");
+          return;
+        }
+        setBankNotice(
+          bankRes.message ||
+            `Bank transfer invoice emailed to ${bankRes.emailedTo || customerEmail}.`
+        );
+      }
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Failed to send final payment option."
+      );
+    } finally {
+      setCreating(false);
+    }
+  };
 
   const createStripeLink = async (alsoEmail: boolean) => {
     setError(null);
@@ -311,7 +376,7 @@ export function CleanerFinishJobPanel({
               }`}
             >
               <CreditCard className="w-3.5 h-3.5" />
-              Square (QR / Email)
+              Square / Bank Invoice
             </button>
             <button
               type="button"
@@ -333,8 +398,44 @@ export function CleanerFinishJobPanel({
             </div>
           )}
 
+          {bankNotice && (
+            <div className="p-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-semibold flex items-center gap-1.5">
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+              {bankNotice}
+            </div>
+          )}
+
           {mode === "STRIPE" ? (
             <div className="space-y-2.5">
+              {/* Tickable Final Payment Options (Cleaner) */}
+              <div className="bg-white border border-slate-200 rounded-lg p-2.5 space-y-1.5">
+                <div className="text-[11px] font-bold text-slate-700">
+                  Select Final Payment Option(s) to Send:
+                </div>
+                <label className="flex items-center gap-2 text-[11px] font-semibold text-slate-800 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={tickSquare}
+                    onChange={(e) => setTickSquare(e.target.checked)}
+                    className="rounded border-slate-300 text-[#0a6c7a]"
+                  />
+                  <QrCode className="w-3.5 h-3.5 text-[#0a6c7a] shrink-0" />
+                  Square Payment Link &amp; QR
+                </label>
+                <label className="flex items-center gap-2 text-[11px] font-semibold text-slate-800 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={tickBankInvoice}
+                    disabled={!customerEmail}
+                    onChange={(e) => setTickBankInvoice(e.target.checked)}
+                    className="rounded border-slate-300 text-[#0a6c7a]"
+                  />
+                  <Building2 className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                  Email Invoice with Bank Transfer Details{" "}
+                  {customerEmail ? "" : "(no customer email)"}
+                </label>
+              </div>
+
               <label className="flex items-center gap-2 text-[11px] font-semibold text-slate-700 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 cursor-pointer">
                 <input
                   type="checkbox"
@@ -430,26 +531,44 @@ export function CleanerFinishJobPanel({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <button
                     type="button"
-                    disabled={creating}
-                    onClick={() => createStripeLink(false)}
-                    className="inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-[#0a6c7a] hover:bg-[#085864] disabled:opacity-60 text-white text-xs font-bold cursor-pointer"
+                    disabled={creating || (!tickSquare && !tickBankInvoice)}
+                    onClick={() => void sendSelectedFinalPaymentOptions(false)}
+                    className="inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-[#0a6c7a] hover:bg-[#085864] disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
                   >
-                    <QrCode className="w-4 h-4" />
-                    {creating ? "Generating..." : "Show Square QR"}
+                    {tickSquare ? (
+                      <QrCode className="w-4 h-4" />
+                    ) : (
+                      <Building2 className="w-4 h-4" />
+                    )}
+                    {creating
+                      ? "Sending..."
+                      : tickSquare && tickBankInvoice
+                        ? "Show Square QR + Email Bank Invoice"
+                        : tickBankInvoice
+                          ? "Email Bank Details Invoice"
+                          : "Show Square QR"}
                   </button>
                   <button
                     type="button"
-                    disabled={creating || !customerEmail}
-                    onClick={() => createStripeLink(true)}
+                    disabled={
+                      creating ||
+                      !customerEmail ||
+                      (!tickSquare && !tickBankInvoice)
+                    }
+                    onClick={() => void sendSelectedFinalPaymentOptions(true)}
                     title={
                       customerEmail
-                        ? `Email link & QR to ${customerEmail}`
+                        ? `Email selected payment option(s) to ${customerEmail}`
                         : "No customer email on file"
                     }
                     className="inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-[#07222b] hover:bg-[#0e3642] disabled:opacity-40 text-[#f5b841] text-xs font-bold cursor-pointer"
                   >
                     <Mail className="w-4 h-4" />
-                    Email Link &amp; QR
+                    {tickSquare && tickBankInvoice
+                      ? "Email Square + Bank Invoice"
+                      : tickBankInvoice
+                        ? "Email Bank Invoice"
+                        : "Email Square Link & QR"}
                   </button>
                 </div>
               )}

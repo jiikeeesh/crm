@@ -111,7 +111,8 @@ export function JobExtraServicesCard({
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
             Services added on-site by the cleaner. Website catalog items are
-            auto-priced; custom items need Sales or Admin pricing.
+            auto-priced; custom items need Sales or Admin pricing. Customer
+            add-on quotation/invoice is only sent after the job finishes.
           </p>
         </div>
         {pendingCount > 0 && (

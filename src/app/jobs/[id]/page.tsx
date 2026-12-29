@@ -466,25 +466,50 @@ export default async function JobDetailPage({
             {/* Editable Final Tax Invoice Composer (Adjust Work Done / Excluded Items) */}
             {(canManage || canFinance || hasPermission(user, "invoices:manage")) && (() => {
               const scope = parseQuoteScopeDetails(lead?.notes || job.notes || null);
-              const initialLineItems = buildItemizedQuoteRows({
-                serviceTitle: job.serviceType,
-                serviceAddress: job.serviceAddress,
-                totalInclGst: job.totalAmount,
-                scope,
-              }).map((li) => {
-                const qtyNum = Math.max(1, Number(li.qty) || 1);
-                return {
-                  description: li.title,
-                  subtitle: li.subtitle,
-                  qty: qtyNum,
-                  rateExGst: Number((li.unitExGst / qtyNum).toFixed(2)),
-                };
-              });
+              const pricedExtras = extraServicesForJob.filter(
+                (ex) =>
+                  ex.status !== "PENDING_PRICE" &&
+                  ex.unitPriceExGst !== null &&
+                  Number(ex.unitPriceExGst) > 0
+              );
+              const extrasTotalIncl = pricedExtras.reduce(
+                (sum, ex) => sum + Number(ex.totalInclGst || 0),
+                0
+              );
+              const baseTotalIncl = Math.max(
+                0,
+                Number((job.totalAmount - extrasTotalIncl).toFixed(2))
+              );
+              const baseLineItems =
+                baseTotalIncl > 0
+                  ? buildItemizedQuoteRows({
+                      serviceTitle: job.serviceType,
+                      serviceAddress: job.serviceAddress,
+                      totalInclGst: baseTotalIncl,
+                      scope,
+                    }).map((li) => {
+                      const qtyNum = Math.max(1, Number(li.qty) || 1);
+                      return {
+                        description: li.title,
+                        subtitle: li.subtitle,
+                        qty: qtyNum,
+                        rateExGst: Number((li.unitExGst / qtyNum).toFixed(2)),
+                      };
+                    })
+                  : [];
+              const extraLineItems = pricedExtras.map((ex) => ({
+                description: ex.serviceName,
+                subtitle: ex.notes
+                  ? `Add-On Service • ${ex.notes}`
+                  : "Add-On Service",
+                qty: Math.max(1, Number(ex.qty) || 1),
+                rateExGst: Number(ex.unitPriceExGst || 0),
+              }));
               return (
                 <FinalInvoiceComposerCard
                   jobId={job.id}
                   customerEmail={lead?.email}
-                  initialItems={initialLineItems}
+                  initialItems={[...baseLineItems, ...extraLineItems]}
                   totalPaid={totalCollected}
                 />
               );

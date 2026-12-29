@@ -1,12 +1,19 @@
 import { and, asc, eq, or } from "drizzle-orm";
 import type { Database } from "@/db";
-import { jobs, leads, notifications, payments } from "@/db/schema";
+import { jobExtraServices, jobs, leads, notifications, payments } from "@/db/schema";
 import { sendNotification } from "@/lib/notifications";
 import {
   buildFinalJobInvoiceEmail,
   buildJobReviewRequestEmail,
 } from "@/lib/titan-smtp";
-import { buildFinalJobInvoiceAttachment } from "@/lib/quote-pdf";
+import {
+  buildFinalJobInvoiceAttachment,
+  type FinalInvoiceCustomItem,
+} from "@/lib/quote-pdf";
+import {
+  buildItemizedQuoteRows,
+  parseQuoteScopeDetails,
+} from "@/lib/quote-scope";
 import { sendJobCompletedThankYouSms } from "@/lib/sms-automation";
 
 /**
@@ -148,6 +155,58 @@ export async function maybeSendJobReviewEmail(
       const nowIso = new Date().toISOString();
       const invoiceNumber = `FINAL-${jobRow.id}`;
 
+      // Include any priced on-site add-on services in the Final Invoice / Quotation sent after job completion
+      const pricedExtras = (
+        await db
+          .select()
+          .from(jobExtraServices)
+          .where(eq(jobExtraServices.jobId, jobRow.id))
+          .orderBy(asc(jobExtraServices.createdAt))
+          .catch(() => [])
+      ).filter(
+        (ex) =>
+          ex.status !== "PENDING_PRICE" &&
+          ex.unitPriceExGst !== null &&
+          Number(ex.unitPriceExGst) > 0
+      );
+
+      let customLineItems: FinalInvoiceCustomItem[] | undefined;
+      if (pricedExtras.length > 0) {
+        const extrasTotalIncl = pricedExtras.reduce(
+          (sum, ex) => sum + Number(ex.totalInclGst || 0),
+          0
+        );
+        const baseTotalIncl = Math.max(
+          0,
+          Number((jobRow.totalAmount - extrasTotalIncl).toFixed(2))
+        );
+        const scope = parseQuoteScopeDetails(leadRow?.notes || jobRow.notes || null);
+        const baseRows: FinalInvoiceCustomItem[] =
+          baseTotalIncl > 0
+            ? buildItemizedQuoteRows({
+                serviceTitle: serviceName,
+                serviceAddress,
+                totalInclGst: baseTotalIncl,
+                scope,
+              }).map((li) => {
+                const qtyNum = Math.max(1, Number(li.qty) || 1);
+                return {
+                  description: li.title,
+                  subtitle: li.subtitle,
+                  qty: qtyNum,
+                  rateExGst: Number((li.unitExGst / qtyNum).toFixed(2)),
+                };
+              })
+            : [];
+        const extraRows: FinalInvoiceCustomItem[] = pricedExtras.map((ex) => ({
+          description: ex.serviceName,
+          subtitle: ex.notes ? `Add-On Service • ${ex.notes}` : "Add-On Service",
+          qty: Math.max(1, Number(ex.qty) || 1),
+          rateExGst: Number(ex.unitPriceExGst || 0),
+        }));
+        customLineItems = [...baseRows, ...extraRows];
+      }
+
       const finalEmail = buildFinalJobInvoiceEmail({
         customerName,
         invoiceNumber,
@@ -157,6 +216,7 @@ export async function maybeSendJobReviewEmail(
         notes: leadRow?.notes || null,
         jobTotal: jobRow.totalAmount,
         payments: paymentLines,
+        customLineItems,
       });
 
       const attachments = await buildFinalJobInvoiceAttachment({
@@ -173,6 +233,7 @@ export async function maybeSendJobReviewEmail(
         jobTotal: jobRow.totalAmount,
         payments: paymentLines,
         issuedAt: nowIso,
+        customLineItems,
       });
 
       await sendNotification(db, {

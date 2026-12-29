@@ -6,7 +6,6 @@ import { getCurrentUser } from "@/lib/auth";
 import {
   maybeSyncPendingPayments,
   maybeSyncWebsiteLeads,
-  maybeTriggerLeadFollowUps,
 } from "@/lib/reminders";
 
 export async function GET(request: Request) {
@@ -19,11 +18,10 @@ export async function GET(request: Request) {
   const since = url.searchParams.get("since");
   const db = await getDb();
 
-  // Auto-sync any new website quote leads (every 8s), pending Square payments (every 8s), and 2-day follow-ups (every 30m)
+  // Auto-sync new website leads & pending Square payments (throttled; follow-ups run via /api/cron/reminders)
   const [syncedLeadsCount, syncedPaymentsCount] = await Promise.all([
     maybeSyncWebsiteLeads(db),
     maybeSyncPendingPayments(db),
-    maybeTriggerLeadFollowUps(db),
   ]);
 
   const conditions = [

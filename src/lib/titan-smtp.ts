@@ -1959,6 +1959,123 @@ export function buildFinalJobInvoiceEmail(params: {
   };
 }
 
+export function getBankTransferDetails(): {
+  accountName: string;
+  bsb: string;
+  accountNumber: string | null;
+} {
+  return {
+    accountName:
+      (process.env.BANK_ACCOUNT_NAME || "").trim() || "Ritesh Dev",
+    bsb: (process.env.BANK_BSB || "").trim() || "067-873",
+    accountNumber: (process.env.BANK_ACCOUNT_NUMBER || "").trim() || null,
+  };
+}
+
+export function buildBankTransferInvoiceEmail(params: {
+  customerName: string;
+  invoiceNumber: string;
+  jobId: string;
+  serviceType: string;
+  serviceAddress: string;
+  jobTotal: number;
+  amountDue: number;
+  payments: {
+    kind: string;
+    method: string;
+    amount: number;
+    reference?: string | null;
+  }[];
+}): { subject: string; text: string; html: string } {
+  const greeting = params.customerName.trim() || "Valued Customer";
+  const bank = getBankTransferDetails();
+  const overallTotal = Number(Math.max(0, params.jobTotal).toFixed(2));
+  const amountDue = Number(Math.max(0, params.amountDue).toFixed(2));
+  const totalPaid = Number(
+    params.payments
+      .reduce((sum, p) => sum + (Number(p.amount) || 0), 0)
+      .toFixed(2)
+  );
+  const subtotalExGst = Number((overallTotal / 1.1).toFixed(2));
+  const gstPortion = Number((overallTotal - subtotalExGst).toFixed(2));
+
+  const subject = `Final Tax Invoice & Bank Transfer Details (${params.jobId}) — A$${amountDue.toFixed(2)} Due | Squeaky Kleaners`;
+
+  const text = [
+    `Hi ${greeting},`,
+    ``,
+    `Thank you for choosing Squeaky Kleaners! Please find your official Tax Invoice PDF attached for job ${params.jobId}.`,
+    ``,
+    `Invoice #: ${params.invoiceNumber}`,
+    `Job Reference: ${params.jobId}`,
+    `Service: ${params.serviceType}`,
+    `Property Address: ${params.serviceAddress}`,
+    ``,
+    `PRICING & BALANCE SUMMARY (AUD):`,
+    `Subtotal (ex. GST): A$${subtotalExGst.toFixed(2)}`,
+    `GST (10%): + A$${gstPortion.toFixed(2)}`,
+    `Overall Job Total (incl. GST): A$${overallTotal.toFixed(2)} AUD`,
+    `Paid So Far: A$${totalPaid.toFixed(2)} AUD`,
+    `Final Balance Due: A$${amountDue.toFixed(2)} AUD`,
+    ``,
+    `BANK TRANSFER DETAILS:`,
+    `Kindly make the payment to the following bank account:`,
+    `Account Name: ${bank.accountName}`,
+    `BSB: ${bank.bsb}`,
+    ...(bank.accountNumber ? [`Account Number: ${bank.accountNumber}`] : []),
+    `Payment Reference: ${params.jobId}`,
+    ``,
+    `Once transferred, please reply to this email with your payment receipt or screenshot so our team can mark your invoice as Paid right away.`,
+    ``,
+    `Warm regards,`,
+    `Squeaky Kleaners Pty Ltd (ABN 69 671 705 552)`,
+    `02 9070 3139 • sales@squeakykleaners.com.au`,
+  ].join("\n");
+
+  const bodyHtml = `
+    <p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#334155;">
+      Hi <strong>${escapeHtml(greeting)}</strong>,
+    </p>
+    <p style="margin:0 0 18px;font-size:14px;line-height:1.6;color:#334155;">
+      Thank you for choosing <strong>Squeaky Kleaners</strong>! Please find your official <strong>Tax Invoice PDF attached</strong> for job <strong>${escapeHtml(params.jobId)}</strong> along with our bank transfer details below:
+    </p>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f3f8f8;border:1px solid #cde0e3;border-radius:12px;padding:14px 16px;margin-bottom:14px;font-size:13px;">
+      <tr><td style="padding:5px 0;color:#475569;">Invoice #</td><td style="padding:5px 0;font-family:monospace;font-weight:700;text-align:right;color:#07222b;">${escapeHtml(params.invoiceNumber)}</td></tr>
+      <tr><td style="padding:5px 0;color:#475569;border-top:1px solid #e2eef0;">Service</td><td style="padding:5px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(params.serviceType)}</td></tr>
+      <tr><td style="padding:5px 0;color:#475569;border-top:1px solid #e2eef0;">Address</td><td style="padding:5px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(params.serviceAddress)}</td></tr>
+      <tr><td style="padding:5px 0;color:#475569;border-top:1px solid #e2eef0;">Subtotal (ex. GST)</td><td style="padding:5px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">A$${subtotalExGst.toFixed(2)}</td></tr>
+      <tr><td style="padding:5px 0;color:#475569;border-top:1px solid #e2eef0;">GST (10%)</td><td style="padding:5px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">+ A$${gstPortion.toFixed(2)}</td></tr>
+      <tr><td style="padding:5px 0;color:#475569;border-top:1px solid #e2eef0;">Overall Job Total (incl. GST)</td><td style="padding:5px 0;font-weight:700;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">A$${overallTotal.toFixed(2)} AUD</td></tr>
+      <tr><td style="padding:5px 0;color:#475569;border-top:1px solid #e2eef0;">Paid So Far</td><td style="padding:5px 0;font-weight:600;text-align:right;color:#15803d;border-top:1px solid #e2eef0;">A$${totalPaid.toFixed(2)} AUD</td></tr>
+      <tr><td style="padding:8px 0 2px;color:#07222b;font-weight:800;border-top:1px solid #cde0e3;">Final Balance Due</td><td style="padding:8px 0 2px;font-size:16px;font-weight:800;text-align:right;color:#0a6c7a;border-top:1px solid #cde0e3;">A$${amountDue.toFixed(2)} AUD</td></tr>
+    </table>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#fffbeb;border:1px solid #fde68a;border-radius:12px;padding:14px 16px;margin-bottom:16px;font-size:13px;">
+      <tr><td colspan="2" style="padding:0 0 8px;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.04em;color:#92400e;">Bank Transfer Details</td></tr>
+      <tr><td style="padding:4px 0;color:#78350f;">Account Name</td><td style="padding:4px 0;font-weight:700;text-align:right;color:#0f172a;">${escapeHtml(bank.accountName)}</td></tr>
+      <tr><td style="padding:4px 0;color:#78350f;border-top:1px solid #fef3c7;">BSB</td><td style="padding:4px 0;font-family:monospace;font-weight:700;text-align:right;color:#0f172a;border-top:1px solid #fef3c7;">${escapeHtml(bank.bsb)}</td></tr>
+      ${
+        bank.accountNumber
+          ? `<tr><td style="padding:4px 0;color:#78350f;border-top:1px solid #fef3c7;">Account Number</td><td style="padding:4px 0;font-family:monospace;font-weight:700;text-align:right;color:#0f172a;border-top:1px solid #fef3c7;">${escapeHtml(bank.accountNumber)}</td></tr>`
+          : ""
+      }
+      <tr><td style="padding:4px 0;color:#78350f;border-top:1px solid #fef3c7;">Payment Reference</td><td style="padding:4px 0;font-family:monospace;font-weight:700;text-align:right;color:#0a6c7a;border-top:1px solid #fef3c7;">${escapeHtml(params.jobId)}</td></tr>
+    </table>
+    <p style="margin:0;font-size:13px;line-height:1.6;color:#475569;">
+      Please reply to this email with your bank transfer receipt once paid so our team can confirm your payment and update your invoice to <strong>Paid</strong>.
+    </p>
+  `;
+
+  return {
+    subject,
+    text,
+    html: wrapBrandedHtml(
+      "Final Tax Invoice — Bank Transfer",
+      `Job ${params.jobId} • Bank Payment Details`,
+      bodyHtml
+    ),
+  };
+}
+
 export function buildStaffBroadcastEmail(params: {
   recipientName: string;
   subject: string;

@@ -112,6 +112,12 @@ export function NotificationPoller({ userId }: { userId: string }) {
 
     const poll = async () => {
       if (cancelled) return;
+      if (
+        typeof document !== "undefined" &&
+        document.visibilityState !== "visible"
+      ) {
+        return;
+      }
       const since = localStorage.getItem(storageKey) || new Date().toISOString();
       try {
         const res = await fetch(
@@ -202,7 +208,7 @@ export function NotificationPoller({ userId }: { userId: string }) {
       }
     };
 
-    const intervalId = window.setInterval(poll, 10_000);
+    const intervalId = window.setInterval(poll, 60_000);
     const onFocus = () => {
       void poll();
     };

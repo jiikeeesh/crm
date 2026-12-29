@@ -31,45 +31,67 @@ export async function loginAction(
     return { error: "Email, username, or unique code and password are required." };
   }
 
-  const db = await getDb();
+  let user: typeof users.$inferSelect | undefined;
+  let groupIds: GroupId[] = [];
+  let token = "";
+  let mustChangePassword = false;
 
-  const userRows = await db
-    .select()
-    .from(users)
-    .where(
-      or(
-        sql`lower(${users.email}) = ${identifierLower}`,
-        sql`lower(${users.username}) = ${identifierLower}`,
-        sql`upper(${users.staffCode}) = ${identifierUpper}`,
-        sql`upper(${users.id}) = ${identifierUpper}`
+  try {
+    const db = await getDb();
+
+    const userRows = await db
+      .select()
+      .from(users)
+      .where(
+        or(
+          sql`lower(${users.email}) = ${identifierLower}`,
+          sql`lower(${users.username}) = ${identifierLower}`,
+          sql`upper(${users.staffCode}) = ${identifierUpper}`,
+          sql`upper(${users.id}) = ${identifierUpper}`
+        )
       )
-    )
-    .limit(1);
+      .limit(1);
 
-  const user = userRows[0];
-  if (!user || !user.isActive) {
-    return { error: "Invalid email / username / unique code or password." };
+    user = userRows[0];
+    if (!user || !user.isActive) {
+      return { error: "Invalid email / username / unique code or password." };
+    }
+
+    const valid = await verifyPassword(password, user.passwordHash);
+    if (!valid) {
+      return { error: "Invalid email / username / unique code or password." };
+    }
+
+    const ugRows = await db
+      .select({ groupId: userGroups.groupId })
+      .from(userGroups)
+      .where(eq(userGroups.userId, user.id));
+
+    groupIds = ugRows.map((r) => r.groupId as GroupId);
+    mustChangePassword = Boolean(user.mustChangePassword);
+    token = await createSessionToken({
+      userId: user.id,
+      email: user.email,
+      name: user.name,
+      groups: groupIds,
+      mustChangePassword,
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (
+      msg.includes("7500") ||
+      msg.toLowerCase().includes("daily row read limit") ||
+      msg.toLowerCase().includes("exceeded")
+    ) {
+      return {
+        error:
+          "Database daily free-tier read limit reached on Cloudflare D1. Upgrade to Workers Paid ($5/mo) in Cloudflare Dashboard or wait for the 00:00 UTC reset.",
+      };
+    }
+    return {
+      error: "Unable to sign in right now due to a database error. Please try again shortly.",
+    };
   }
-
-  const valid = await verifyPassword(password, user.passwordHash);
-  if (!valid) {
-    return { error: "Invalid email / username / unique code or password." };
-  }
-
-  const ugRows = await db
-    .select({ groupId: userGroups.groupId })
-    .from(userGroups)
-    .where(eq(userGroups.userId, user.id));
-
-  const groupIds = ugRows.map((r) => r.groupId as GroupId);
-  const mustChangePassword = Boolean(user.mustChangePassword);
-  const token = await createSessionToken({
-    userId: user.id,
-    email: user.email,
-    name: user.name,
-    groups: groupIds,
-    mustChangePassword,
-  });
 
   const cookieStore = await cookies();
   cookieStore.set(SESSION_COOKIE_NAME, token, {

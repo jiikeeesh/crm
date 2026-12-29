@@ -25,6 +25,7 @@ import {
   sendStaffTaskAssignedEmail,
 } from "@/lib/notifications";
 import {
+  buildBankTransferInvoiceEmail,
   buildCleanerAssignedEmail,
   buildFinalJobInvoiceEmail,
   buildPaymentReceivedEmail,
@@ -1722,6 +1723,181 @@ export async function removeJobExtraServiceAction(
       ok: false,
       error:
         err instanceof Error ? err.message : "Could not remove extra service.",
+    };
+  }
+}
+
+/**
+ * Emails the customer a Final Tax Invoice PDF with Squeaky Kleaners Bank Transfer details.
+ * Allowed for assigned Cleaners (via Cleaner Portal) as well as Sales, Manager, Owner, Finance, and Developer.
+ */
+export async function sendBankTransferFinalInvoiceAction(input: {
+  jobId: string;
+  amountDueOverride?: number;
+}): Promise<{ ok: boolean; emailedTo?: string; message?: string; error?: string }> {
+  try {
+    const actor = await requireUser();
+    const canStaffSend =
+      hasPermission(actor, "jobs:manage") ||
+      hasPermission(actor, "jobs:request_dispatch") ||
+      hasPermission(actor, "leads:write") ||
+      hasPermission(actor, "finance:view") ||
+      hasPermission(actor, "invoices:manage");
+    const isCleaner = hasPermission(actor, "cleaner:portal");
+
+    if (!canStaffSend && !isCleaner) {
+      return {
+        ok: false,
+        error: "Not authorized to send bank transfer invoice emails.",
+      };
+    }
+
+    const db = await getDb();
+    const jobId = String(input.jobId || "").trim();
+    if (!jobId) return { ok: false, error: "Job ID is required." };
+
+    const job = (
+      await db.select().from(jobs).where(eq(jobs.id, jobId)).limit(1)
+    )[0];
+    if (!job) return { ok: false, error: "Job not found." };
+
+    if (!canStaffSend) {
+      const cln = (
+        await db
+          .select()
+          .from(cleaners)
+          .where(eq(cleaners.userId, actor.id))
+          .limit(1)
+      )[0];
+      if (!cln || job.cleanerId !== cln.id) {
+        return {
+          ok: false,
+          error: "Only the assigned cleaner or staff can email this job's invoice.",
+        };
+      }
+    }
+
+    const lead = job.leadId
+      ? (
+          await db
+            .select()
+            .from(leads)
+            .where(eq(leads.id, job.leadId))
+            .limit(1)
+        )[0]
+      : null;
+
+    const customerEmail = (lead?.email || "").trim();
+    if (!customerEmail || !customerEmail.includes("@")) {
+      return {
+        ok: false,
+        error: "Customer has no valid email address on file.",
+      };
+    }
+
+    const jobPayments = await db
+      .select()
+      .from(payments)
+      .where(
+        job.leadId
+          ? or(eq(payments.jobId, job.id), eq(payments.leadId, job.leadId))
+          : eq(payments.jobId, job.id)
+      );
+
+    const paymentLines = jobPayments
+      .filter((p) => p.amount > 0 && p.kind !== "REFUND")
+      .map((p) => ({
+        kind: p.kind,
+        method: p.method,
+        amount: p.amount,
+        paidAt: p.recordedAt,
+        reference: p.reference,
+      }));
+
+    const totalPaid = Number(
+      paymentLines.reduce((sum, p) => sum + p.amount, 0).toFixed(2)
+    );
+    const computedRemaining = Math.max(
+      0,
+      Number((job.totalAmount - totalPaid).toFixed(2))
+    );
+    const amountDue =
+      input.amountDueOverride !== undefined &&
+      Number.isFinite(input.amountDueOverride) &&
+      input.amountDueOverride > 0
+        ? Number(input.amountDueOverride.toFixed(2))
+        : computedRemaining;
+
+    const now = new Date().toISOString();
+    const invoiceNumber = `INV-${job.id}`;
+
+    const emailContent = buildBankTransferInvoiceEmail({
+      customerName: lead?.customerName || "Valued Customer",
+      invoiceNumber,
+      jobId: job.id,
+      serviceType: job.serviceType,
+      serviceAddress: job.serviceAddress,
+      jobTotal: job.totalAmount,
+      amountDue,
+      payments: paymentLines,
+    });
+
+    const attachments = await buildFinalJobInvoiceAttachment({
+      invoiceNumber,
+      jobId: job.id,
+      leadId: job.leadId,
+      customerName: lead?.customerName || "Valued Customer",
+      customerEmail,
+      customerPhone: lead?.phone || null,
+      serviceType: job.serviceType,
+      serviceAddress: job.serviceAddress,
+      scheduledDate: job.scheduledDate,
+      notes: lead?.notes || job.notes || null,
+      jobTotal: job.totalAmount,
+      payments: paymentLines,
+      issuedAt: now,
+    });
+
+    await sendNotification(db, {
+      channel: "EMAIL",
+      recipientContact: customerEmail,
+      eventType: "JOB_BANK_TRANSFER_INVOICE_EMAIL",
+      title: emailContent.subject,
+      message: emailContent.text,
+      html: emailContent.html,
+      entityType: "JOB",
+      entityId: job.id,
+      senderProfile: "SALES",
+      attachments,
+    });
+
+    await logAudit(db, {
+      actorId: actor.id,
+      action: "BANK_TRANSFER_INVOICE_SENT",
+      entityType: "JOB",
+      entityId: job.id,
+      details: {
+        invoiceNumber,
+        customerEmail,
+        amountDue,
+      },
+    });
+
+    revalidatePath(`/jobs/${job.id}`);
+    revalidatePath("/cleaner");
+
+    return {
+      ok: true,
+      emailedTo: customerEmail,
+      message: `Bank transfer invoice (${invoiceNumber} • A$${amountDue.toFixed(2)} due) emailed to ${customerEmail}.`,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      error:
+        err instanceof Error
+          ? err.message
+          : "Could not send bank transfer invoice email.",
     };
   }
 }
