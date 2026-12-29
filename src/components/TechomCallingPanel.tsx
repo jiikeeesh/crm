@@ -40,6 +40,8 @@ export function TechomCallingPanel({
   const [loadingCalls, setLoadingCalls] = useState(false);
   const [callsError, setCallsError] = useState<string | null>(null);
   const [callsLoaded, setCallsLoaded] = useState(false);
+  const [savingRecUuid, setSavingRecUuid] = useState<string | null>(null);
+  const [savedRecUuids, setSavedRecUuids] = useState<string[]>([]);
   const [expandedUuid, setExpandedUuid] = useState<string | null>(null);
   const [insightLoading, setInsightLoading] = useState<string | null>(null);
   const [insightsMap, setInsightsMap] = useState<
@@ -249,6 +251,36 @@ export function TechomCallingPanel({
       }
     } catch {
       setExtError("Network error resetting softphone password.");
+    }
+  };
+
+  const handleSaveRecordingToCrm = async (c: TechomCallRecord) => {
+    if (!c.uuid) return;
+    setSavingRecUuid(c.uuid);
+    setCallsError(null);
+    try {
+      const res = await fetch("/api/voicemails", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "save_from_techom",
+          uuid: c.uuid,
+          callerName: c.callerName || (c.direction === "INBOUND" ? c.from : c.to) || "Techom Call",
+          callerPhone: c.direction === "INBOUND" ? c.from : c.to,
+          durationSeconds: Number(c.duration) || undefined,
+          notes: `Archived ${c.direction} call (${c.from} -> ${c.to}) from Techom Cloud Phone.`,
+        }),
+      });
+      const data = (await res.json()) as { ok?: boolean; error?: string };
+      if (!res.ok || !data.ok) {
+        setCallsError(data.error || "Could not save recording to CRM.");
+      } else {
+        setSavedRecUuids((prev) => (prev.includes(c.uuid) ? prev : [...prev, c.uuid]));
+      }
+    } catch {
+      setCallsError("Network error saving recording to CRM.");
+    } finally {
+      setSavingRecUuid(null);
     }
   };
 
@@ -492,14 +524,31 @@ export function TechomCallingPanel({
 
                       <div className="flex flex-wrap items-center gap-1.5">
                         {c.uuid && c.hasRecording && (
-                          <a
-                            href={`/api/techom/recording?uuid=${encodeURIComponent(c.uuid)}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold"
-                          >
-                            Recording
-                          </a>
+                          <>
+                            <a
+                              href={`/api/techom/recording?uuid=${encodeURIComponent(c.uuid)}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold"
+                            >
+                              Recording
+                            </a>
+                            <button
+                              type="button"
+                              disabled={
+                                savingRecUuid === c.uuid ||
+                                savedRecUuids.includes(c.uuid)
+                              }
+                              onClick={() => void handleSaveRecordingToCrm(c)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 disabled:opacity-60 text-emerald-800 border border-emerald-200 text-[11px] font-semibold cursor-pointer"
+                            >
+                              {savedRecUuids.includes(c.uuid)
+                                ? "Saved ✓"
+                                : savingRecUuid === c.uuid
+                                  ? "Saving..."
+                                  : "Save to CRM"}
+                            </button>
+                          </>
                         )}
                         {c.uuid && (
                           <button

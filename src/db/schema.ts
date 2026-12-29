@@ -425,3 +425,21 @@ export const contracts = sqliteTable("contracts", {
   importedUserId: text("imported_user_id").references(() => users.id),
   importedAt: text("imported_at"),
 });
+
+export const voicemails = sqliteTable("voicemails", {
+  id: text("id").primaryKey(), // VM-XXXXXXXX
+  leadId: text("lead_id").references(() => leads.id, { onDelete: "set null" }),
+  source: text("source").notNull().default("UPLOAD"), // UPLOAD | TECHOM_RECORDING
+  techomCallUuid: text("techom_call_uuid"),
+  callerName: text("caller_name").notNull(),
+  callerPhone: text("caller_phone").notNull(),
+  r2Key: text("r2_key").notNull(),
+  contentType: text("content_type").notNull().default("audio/mpeg"),
+  sizeBytes: integer("size_bytes").notNull().default(0),
+  durationSeconds: integer("duration_seconds"),
+  notes: text("notes"),
+  uploadedById: text("uploaded_by_id")
+    .notNull()
+    .references(() => users.id),
+  createdAt: text("created_at").notNull(),
+});

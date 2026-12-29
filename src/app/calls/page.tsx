@@ -2,11 +2,12 @@ import Link from "next/link";
 import { desc, eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { ensureSeeded } from "@/db/seed";
-import { auditLogs, leads, notifications } from "@/db/schema";
+import { auditLogs, leads, notifications, users, voicemails } from "@/db/schema";
 import { requirePagePermission } from "@/lib/auth";
 import { hasPermission } from "@/lib/rbac";
 import { AppShell } from "@/components/AppShell";
 import { TechomCallingPanel } from "@/components/TechomCallingPanel";
+import { VoicemailsPanel } from "@/components/VoicemailsPanel";
 import { checkTechomCallingHealth } from "@/lib/techom-calling";
 import { getRingotelConfig, normalizeDialablePhone } from "@/lib/ringotel";
 import { getDateTimeFormatter } from "@/lib/timezone";
@@ -41,12 +42,13 @@ export default async function OperationsCallsPage() {
   const canReadJobs = hasPermission(user, "jobs:read");
   const canManageWebSeo = hasPermission(user, "websites_seo:manage");
   const canUseStaffMail = hasPermission(user, "staff_mail:send");
+  const canDeleteVoicemails = hasPermission(user, "records:delete");
 
   const db = await getDb();
   await ensureSeeded(db);
   const formatDateTime = await getDateTimeFormatter();
 
-  const [rawCallAudits, allLeads, techomHealth, recentSmsRows] = await Promise.all([
+  const [rawCallAudits, allLeads, techomHealth, recentSmsRows, savedVoicemails, allUsers] = await Promise.all([
     db
       .select()
       .from(auditLogs)
@@ -68,7 +70,15 @@ export default async function OperationsCallsPage() {
       .where(eq(notifications.channel, "SMS"))
       .orderBy(desc(notifications.createdAt))
       .limit(40),
+    db
+      .select()
+      .from(voicemails)
+      .orderBy(desc(voicemails.createdAt))
+      .limit(100),
+    db.select({ id: users.id, name: users.name }).from(users),
   ]);
+
+  const userNameMap = new Map(allUsers.map((u) => [u.id, u.name]));
 
   const leadMap = new Map(allLeads.map((l) => [l.id, l]));
   const ringotelCfg = getRingotelConfig();
@@ -224,6 +234,24 @@ export default async function OperationsCallsPage() {
 
         {/* Live Techom Calling API Panel (Recent Calls, Transcripts & AI Analysis) */}
         <TechomCallingPanel initialHealth={techomHealth} />
+
+        {/* Saved Voicemails & Archived Call Recordings (D1 + Cloudflare R2) */}
+        <VoicemailsPanel
+          canDelete={canDeleteVoicemails}
+          initialVoicemails={savedVoicemails.map((v) => ({
+            id: v.id,
+            leadId: v.leadId,
+            source: v.source,
+            callerName: v.callerName,
+            callerPhone: v.callerPhone,
+            contentType: v.contentType,
+            sizeBytes: v.sizeBytes,
+            durationSeconds: v.durationSeconds,
+            notes: v.notes,
+            uploadedByName: userNameMap.get(v.uploadedById) || v.uploadedById,
+            formattedDate: formatDateTime(v.createdAt),
+          }))}
+        />
 
         {/* Automated Customer SMS System (4 Triggers — API-Ready Queue) */}
         <div className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">

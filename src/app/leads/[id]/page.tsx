@@ -31,6 +31,7 @@ import {
 } from "@/actions/leads";
 import { LeadQuoteInvoiceForm } from "@/components/LeadQuoteInvoiceForm";
 import { GstAmountInput } from "@/components/GstAmountInput";
+import { LeadCallRecordsCard } from "@/components/LeadCallRecordsCard";
 import {
   directDeleteRecordAction,
   requestDeletionAction,
@@ -432,6 +433,16 @@ export default async function LeadDetailPage({
                 </div>
               </div>
             </form>
+
+            {/* Live Techom Call Recordings, Transcripts & AI Analysis for this Lead */}
+            {(hasPermission(user, "ringotel:access") ||
+              hasPermission(user, "ringotel:call_alerts")) &&
+              lead.phone && (
+                <LeadCallRecordsCard
+                  customerPhone={lead.phone}
+                  customerName={lead.customerName}
+                />
+              )}
 
             {/* Shared Shift Activity & Follow-up Timeline */}
             <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">

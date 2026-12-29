@@ -6,7 +6,10 @@ import { getTechomApiConfig } from "@/lib/techom-calling";
 /**
  * Authenticated proxy to stream/download a Techom call recording
  * (`GET /api/v1/recording?uuid=...`) without exposing TECHOM_CALLING_API_KEY
- * to the browser. Strictly restricted to roles with Techom/Ringotel access.
+ * to the browser.
+ *
+ * Uses a 2-step redirect (`redirect: "manual"` -> clean fetch to signed S3 URL
+ * without the Bearer header) so AWS S3 never rejects the signed request.
  */
 export async function GET(request: Request) {
   const user = await getCurrentUser();
@@ -34,29 +37,52 @@ export async function GET(request: Request) {
   }
 
   try {
-    const upstream = await fetch(
+    // Step 1: Ask Techom API for the signed recording redirect URL
+    const step1 = await fetch(
       `${baseUrl}/recording?uuid=${encodeURIComponent(uuid)}`,
       {
         headers: { Authorization: `Bearer ${apiKey}` },
-        redirect: "follow",
+        redirect: "manual",
         cache: "no-store",
       }
     );
 
-    if (!upstream.ok) {
+    let mediaRes: Response;
+    const redirectLocation = step1.headers.get("location");
+    if (
+      step1.status >= 300 &&
+      step1.status < 400 &&
+      redirectLocation
+    ) {
+      // Step 2: Fetch signed S3 URL cleanly WITHOUT forwarding Bearer Authorization
+      mediaRes = await fetch(redirectLocation, { cache: "no-store" });
+    } else {
+      mediaRes = step1;
+    }
+
+    if (!mediaRes.ok) {
       return NextResponse.json(
-        { error: `Recording unavailable (HTTP ${upstream.status})` },
-        { status: upstream.status }
+        {
+          error:
+            mediaRes.status === 404
+              ? "Recording file is not available in Techom storage for this call (it may not have been recorded or is still processing)."
+              : `Recording unavailable (HTTP ${mediaRes.status})`,
+        },
+        { status: mediaRes.status }
       );
     }
 
-    const contentType = upstream.headers.get("content-type") || "audio/mpeg";
-    const buf = await upstream.arrayBuffer();
+    const contentType =
+      mediaRes.headers.get("content-type") ||
+      (redirectLocation?.includes(".wav") ? "audio/wav" : "audio/mpeg");
+    const ext = contentType.includes("wav") ? "wav" : "mp3";
+    const buf = await mediaRes.arrayBuffer();
+
     return new NextResponse(buf, {
       status: 200,
       headers: {
         "Content-Type": contentType,
-        "Content-Disposition": `inline; filename="call-${uuid}.mp3"`,
+        "Content-Disposition": `inline; filename="call-${uuid}.${ext}"`,
         "Cache-Control": "private, max-age=300",
       },
     });

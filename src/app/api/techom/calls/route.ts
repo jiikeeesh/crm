@@ -61,8 +61,24 @@ export async function GET(request: Request) {
   }
 
   const page = Number(url.searchParams.get("page") || "1") || 1;
-  const perPage = Number(url.searchParams.get("per_page") || "15") || 15;
+  const phoneFilter = (url.searchParams.get("phone") || "").trim();
+  const perPage = phoneFilter
+    ? 50
+    : Number(url.searchParams.get("per_page") || "15") || 15;
   const result = await listTechomCalls(page, perPage);
+
+  if (phoneFilter && result.ok) {
+    const targetDigits = phoneFilter.replace(/\D/g, "").slice(-9);
+    if (targetDigits.length >= 8) {
+      const filtered = result.calls.filter((c) => {
+        const fromDigits = c.from.replace(/\D/g, "").slice(-9);
+        const toDigits = c.to.replace(/\D/g, "").slice(-9);
+        return fromDigits === targetDigits || toDigits === targetDigits;
+      });
+      return NextResponse.json({ ...result, calls: filtered });
+    }
+  }
+
   return NextResponse.json(result);
 }
 
