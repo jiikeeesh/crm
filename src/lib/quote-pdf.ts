@@ -192,6 +192,7 @@ interface RenderStandardPdfOptions {
   paymentDeductions?: StandardPdfPaymentDeduction[];
   extraScopeLines?: string[];
   paymentInstructionsLines?: string[];
+  scopeSummaryRows?: [string, string][];
   includeTermsPage?: boolean;
 }
 
@@ -358,8 +359,57 @@ async function renderSqueakyStandardPdf(
     }
   }
 
+  // --- OPTIONAL STRUCTURED SERVICE & SCOPE SUMMARY BOX (matches Quote & Invoice Email 1:1) ---
+  let afterMetaY = Math.min(rightMetaY, custY) - 8;
+  const scopePairs = (opts.scopeSummaryRows || []).filter(
+    ([, v]) => Boolean(v && v.trim())
+  );
+  if (scopePairs.length > 0) {
+    const rowCount = Math.ceil(scopePairs.length / 2);
+    const boxPadY = 8;
+    const rowH = 14.5;
+    const boxH = boxPadY * 2 + rowCount * rowH;
+    const boxBottom = afterMetaY - boxH;
+    page.drawRectangle({
+      x: margin,
+      y: boxBottom,
+      width: contentWidth,
+      height: boxH,
+      color: rgb(247 / 255, 251 / 255, 252 / 255),
+      borderColor: rgb(217 / 255, 231 / 255, 233 / 255),
+      borderWidth: 0.7,
+    });
+    const halfW = (contentWidth - 20) / 2;
+    for (let i = 0; i < scopePairs.length; i++) {
+      const [k, v] = scopePairs[i];
+      const col = i % 2;
+      const row = Math.floor(i / 2);
+      const cellX = margin + 10 + col * (halfW + 10);
+      const cellY = afterMetaY - boxPadY - 9 - row * rowH;
+      const labelText = `${sanitizePdfText(k)}: `;
+      page.drawText(labelText, {
+        x: cellX,
+        y: cellY,
+        size: 7.8,
+        font: fontBold,
+        color: muted,
+      });
+      const labelW = fontBold.widthOfTextAtSize(labelText, 7.8);
+      const maxValW = Math.max(40, halfW - labelW - 4);
+      const valLine = wrapPdfText(v, fontRegular, 7.8, maxValW)[0] || "";
+      page.drawText(valLine, {
+        x: cellX + labelW,
+        y: cellY,
+        size: 7.8,
+        font: fontRegular,
+        color: ink,
+      });
+    }
+    afterMetaY = boxBottom - 10;
+  }
+
   // --- TABLE HEADER (#3c3c3c Charcoal Bar) ---
-  const tableTop = Math.min(rightMetaY, custY) - 10;
+  const tableTop = afterMetaY;
   const headerH = 24;
   page.drawRectangle({
     x: margin,
@@ -730,13 +780,18 @@ export async function generateLeadQuoteInvoicePdf(params: {
     params.customerAbn ? `ABN: ${params.customerAbn}` : "",
   ].filter(Boolean);
 
-  const extraScopeLines = [
-    scope.websiteRef ? `Website Ref: ${scope.websiteRef}` : "",
-    scope.floor ? `Floor / Access: ${scope.floor}` : "",
-    scope.parking ? `Parking: ${scope.parking}` : "",
-    scope.timing ? `Timing: ${scope.timing}` : "",
-    params.preferredDate ? `Preferred Date: ${params.preferredDate}` : "",
-  ].filter(Boolean);
+  const scopeSummaryRows: [string, string][] = [
+    ["Service", params.serviceType || "Cleaning Service"],
+    ...(scope.websiteRef ? [["Website Ref", scope.websiteRef] as [string, string]] : []),
+    ...(params.preferredDate ? [["Preferred Date", params.preferredDate] as [string, string]] : []),
+    ...(scope.items.length > 0
+      ? [["Items Included", scope.items.join(", ")] as [string, string]]
+      : []),
+    ...(scope.floor ? [["Floor / Access", scope.floor] as [string, string]] : []),
+    ...(scope.parking ? [["Parking", scope.parking] as [string, string]] : []),
+    ...(scope.timing ? [["Timing", scope.timing] as [string, string]] : []),
+    ...(scope.extra ? [["Notes", scope.extra] as [string, string]] : []),
+  ];
 
   return renderSqueakyStandardPdf({
     docTitle: isTaxInvoice ? "Tax Invoice" : "Quotation",
@@ -758,7 +813,7 @@ export async function generateLeadQuoteInvoicePdf(params: {
     subTotalExGst: subTotalEx,
     gstAmount: gstAmt,
     totalInclGst: totalIncl,
-    extraScopeLines,
+    scopeSummaryRows,
     paymentInstructionsLines: [
       "Advance Booking Deposit: $100.00 + 10% GST ($10.00) = $110.00 AUD required to confirm booking (deducted from final balance).",
       `Accept & Pay Online via Square: ${params.approvalUrl}`,
@@ -1018,12 +1073,19 @@ export async function generateFinalJobSummaryInvoicePdf(params: {
     [params.customerEmail, params.customerPhone].filter(Boolean).join(" | "),
   ].filter(Boolean);
 
-  const extraScopeLines = [
-    `Job Ref: ${params.jobId}`,
-    params.scheduledDate ? `Service Date: ${params.scheduledDate}` : "",
-    scope.websiteRef ? `Website Ref: ${scope.websiteRef}` : "",
-    scope.floor ? `Floor / Access: ${scope.floor}` : "",
-  ].filter(Boolean);
+  const scopeSummaryRows: [string, string][] = [
+    ["Service", params.serviceType || "Cleaning Service"],
+    ["Job Ref", params.jobId],
+    ...(params.scheduledDate ? [["Service Date", params.scheduledDate] as [string, string]] : []),
+    ...(scope.websiteRef ? [["Website Ref", scope.websiteRef] as [string, string]] : []),
+    ...(scope.items.length > 0
+      ? [["Items Included", scope.items.join(", ")] as [string, string]]
+      : []),
+    ...(scope.floor ? [["Floor / Access", scope.floor] as [string, string]] : []),
+    ...(scope.parking ? [["Parking", scope.parking] as [string, string]] : []),
+    ...(scope.timing ? [["Timing", scope.timing] as [string, string]] : []),
+    ...(scope.extra ? [["Notes", scope.extra] as [string, string]] : []),
+  ];
 
   const excludedClean = (params.excludedItems || [])
     .map((s) => s.trim())
@@ -1062,7 +1124,7 @@ export async function generateFinalJobSummaryInvoicePdf(params: {
     gstAmount: gstAmt,
     totalInclGst: overallTotal,
     paymentDeductions,
-    extraScopeLines,
+    scopeSummaryRows,
     paymentInstructionsLines: paymentNotes,
     includeTermsPage: true,
   });

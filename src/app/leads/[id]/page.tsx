@@ -472,8 +472,18 @@ export default async function LeadDetailPage({
               const matchedNotifs = recentSmsNotifs.filter((n) => {
                 if (n.entityId === lead.id) return true;
                 if (linkedJobId && n.entityId === linkedJobId) return true;
-                if (leadDigits.length >= 8 && n.recipientContact) {
-                  return n.recipientContact.replace(/\D/g, "").slice(-9) === leadDigits;
+                // Only match unlinked inbound replies sent AFTER this lead was created (never old leads)
+                if (
+                  !n.entityId &&
+                  n.eventType === "INBOUND_SMS_REPLY" &&
+                  n.createdAt >= lead.createdAt &&
+                  leadDigits.length >= 8 &&
+                  n.recipientContact
+                ) {
+                  return (
+                    n.recipientContact.replace(/\D/g, "").slice(-9) ===
+                    leadDigits
+                  );
                 }
                 return false;
               });
