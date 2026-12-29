@@ -1,6 +1,7 @@
 import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { groupPermissions, userGroups, users } from "@/db/schema";
@@ -14,13 +15,17 @@ import {
 export const SESSION_COOKIE_NAME = "crm_session";
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
 
-function getAuthSecret(): string {
-  const secret = (process.env.AUTH_SECRET || "").trim();
-  if (secret) return secret;
-  if (process.env.NODE_ENV === "production") {
-    throw new Error(
-      "AUTH_SECRET environment secret is not configured in production."
-    );
+async function getAuthSecret(): Promise<string> {
+  const fromProcess = (process.env.AUTH_SECRET || "").trim();
+  if (fromProcess) return fromProcess;
+  try {
+    const { env } = await getCloudflareContext({ async: true });
+    const cfEnv = env as unknown as Record<string, unknown>;
+    const fromCf =
+      typeof cfEnv?.AUTH_SECRET === "string" ? cfEnv.AUTH_SECRET.trim() : "";
+    if (fromCf) return fromCf;
+  } catch {
+    // Outside Cloudflare context (e.g. local next dev)
   }
   return "sk-crm-local-dev-secret-change-in-production-2026";
 }
@@ -116,9 +121,10 @@ export interface SessionPayload {
 }
 
 async function getHmacKey(): Promise<CryptoKey> {
+  const secret = await getAuthSecret();
   return crypto.subtle.importKey(
     "raw",
-    new TextEncoder().encode(getAuthSecret()),
+    new TextEncoder().encode(secret),
     { name: "HMAC", hash: "SHA-256" },
     false,
     ["sign", "verify"]
