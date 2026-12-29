@@ -192,6 +192,8 @@ export function WebSeoAttachments({
                 <img
                   src={href}
                   alt={img.fileName}
+                  loading="lazy"
+                  decoding="async"
                   className="w-full h-24 object-cover"
                 />
                 <div className="px-2 py-1.5 text-[11px] bg-white">

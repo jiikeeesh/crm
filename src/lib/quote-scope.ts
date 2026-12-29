@@ -1,3 +1,5 @@
+import { lookupWebsiteItemPriceExGst } from "./website-price-catalog";
+
 /**
  * Parses structured website quote / lead notes such as:
  * "Website Ref: WEB-20261229-162525 | Items: 1× Standard Bedrooms, 1× Two-Seater Sofa, ... | Floor: 1st floor, stairs only ($50 labour) | Parking: Free street parking nearby (Free) | Timing: This week"
@@ -122,14 +124,39 @@ export interface QuoteLineItem {
   totalInclGst: number;
 }
 
+export interface ParsedScopeItem {
+  qty: number;
+  label: string;
+  raw: string;
+  unitPriceExGst: number | null;
+}
+
+export function parseScopeItemEntry(rawItem: string): ParsedScopeItem {
+  const cleaned = rawItem.replace(/×/g, "x").trim();
+  const qtyMatch = cleaned.match(/^(\d+)\s*x\s+(.+)$/i);
+  const qty = qtyMatch ? Math.max(1, Number(qtyMatch[1]) || 1) : 1;
+  const label = (qtyMatch ? qtyMatch[2] : cleaned).trim();
+  const unitPriceExGst = lookupWebsiteItemPriceExGst(label);
+  return {
+    qty,
+    label,
+    raw: cleaned,
+    unitPriceExGst,
+  };
+}
+
 function r2(n: number): number {
   return Math.round(n * 100) / 100;
 }
 
 /**
- * Builds ATO-compliant line items from the overall total (incl. GST) and parsed scope details.
- * If explicit Floor/Parking labour fees are present and fit inside the subtotal (ex. GST),
- * they are broken out cleanly as separate line items so every dollar adds up to the exact total!
+ * Builds ATO-compliant itemized line items from the overall total (incl. GST) and parsed scope details.
+ *
+ * 1. Looks up each item in `scope.items` against the official Squeaky Kleaners website price catalog (Excl. GST).
+ * 2. Breaks out every matched item with its exact unit price, quantity, Excl. GST line amount, 10% GST, and Incl. GST total.
+ * 3. Breaks out explicit Floor/Access labour and Parking fees as their own line items.
+ * 4. If staff adjusted/discounted the total (or minimum call-out / condition multiplier applied), appends a clean
+ *    reconciliation line so the itemized table ALWAYS sums to the exact ATO GST total!
  */
 export function buildItemizedQuoteRows(params: {
   serviceTitle: string;
@@ -143,8 +170,103 @@ export function buildItemizedQuoteRows(params: {
 
   const floorEx = params.scope.floorFeeExGst;
   const parkingEx = params.scope.parkingFeeExGst;
-  const extraFeesEx = r2(floorEx + parkingEx);
+  const parsedItems = params.scope.items.map(parseScopeItemEntry);
+  const matchedItems = parsedItems.filter((it) => it.unitPriceExGst !== null);
+  const unmatchedItems = parsedItems.filter((it) => it.unitPriceExGst === null);
 
+  // Path A: We have priced website items from the official catalog!
+  if (matchedItems.length > 0 && totalIncl > 0) {
+    const rawRows: { title: string; subtitle?: string; qty: string; exGst: number }[] = [];
+
+    for (const it of matchedItems) {
+      const unitEx = it.unitPriceExGst as number;
+      const lineEx = r2(unitEx * it.qty);
+      rawRows.push({
+        title: it.label,
+        subtitle: it.qty > 1 ? `${it.qty} × A$${unitEx.toFixed(2)} ex. GST` : undefined,
+        qty: String(it.qty),
+        exGst: lineEx,
+      });
+    }
+
+    if (floorEx > 0) {
+      rawRows.push({
+        title: "Floor / Access Labour",
+        subtitle: params.scope.floor || undefined,
+        qty: "1",
+        exGst: r2(floorEx),
+      });
+    }
+
+    if (parkingEx > 0) {
+      rawRows.push({
+        title: "Parking Fee",
+        subtitle: params.scope.parking || undefined,
+        qty: "1",
+        exGst: r2(parkingEx),
+      });
+    }
+
+    const pricedSumEx = r2(rawRows.reduce((acc, r) => acc + r.exGst, 0));
+    const diffEx = r2(totalEx - pricedSumEx);
+
+    if (unmatchedItems.length > 0) {
+      // Combine any unmatched items into an Additional Scope row if remainder is positive
+      if (diffEx > 0.05) {
+        rawRows.push({
+          title:
+            unmatchedItems.length === 1
+              ? unmatchedItems[0].label
+              : "Additional Service Items",
+          subtitle:
+            unmatchedItems.length > 1
+              ? unmatchedItems.map((u) => u.raw).join(", ")
+              : undefined,
+          qty: unmatchedItems.length === 1 ? String(unmatchedItems[0].qty) : "1",
+          exGst: diffEx,
+        });
+      }
+    } else if (Math.abs(diffEx) > 0.05) {
+      // All items matched catalog, but final quote was discounted or adjusted (min callout / condition / custom)
+      rawRows.push({
+        title:
+          diffEx < 0
+            ? "Package Discount / Price Adjustment"
+            : "Condition / Minimum Call-Out / Scope Adjustment",
+        qty: "1",
+        exGst: diffEx,
+      });
+    }
+
+    // Convert rawRows into exact ATO QuoteLineItem[] ensuring the sum matches totalEx / totalGst / totalIncl to the cent
+    const finalRows: QuoteLineItem[] = [];
+    let runningEx = 0;
+    let runningIncl = 0;
+
+    for (let i = 0; i < rawRows.length; i++) {
+      const r = rawRows[i];
+      const isLast = i === rawRows.length - 1;
+      const lineEx = isLast ? r2(totalEx - runningEx) : r2(r.exGst);
+      const lineIncl = isLast ? r2(totalIncl - runningIncl) : r2(lineEx * 1.1);
+      const lineGst = r2(lineIncl - lineEx);
+      runningEx = r2(runningEx + lineEx);
+      runningIncl = r2(runningIncl + lineIncl);
+
+      finalRows.push({
+        title: r.title,
+        subtitle: r.subtitle,
+        qty: r.qty,
+        unitExGst: lineEx,
+        gst: lineGst,
+        totalInclGst: lineIncl,
+      });
+    }
+
+    return finalRows;
+  }
+
+  // Path B: Fallback when no catalog items matched (manual lead or custom service)
+  const extraFeesEx = r2(floorEx + parkingEx);
   const canSplitExtras = extraFeesEx > 0 && extraFeesEx < totalEx;
 
   const itemsText =

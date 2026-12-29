@@ -50,6 +50,12 @@ const TYPE_META: Record<
     dot: "bg-purple-600",
     badge: "bg-purple-50 text-purple-900 border-purple-200",
   },
+  SUBSCRIPTION: {
+    label: "Subscriptions",
+    chip: "bg-rose-50 text-rose-900 border-rose-200",
+    dot: "bg-rose-600",
+    badge: "bg-rose-50 text-rose-900 border-rose-200",
+  },
 };
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];

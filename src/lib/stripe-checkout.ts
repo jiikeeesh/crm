@@ -19,6 +19,7 @@ import {
 } from "@/lib/titan-smtp";
 import { buildPaymentInvoiceAttachment } from "@/lib/quote-pdf";
 import { maybeSendJobReviewEmail } from "@/lib/job-review";
+import { isSquareSandboxMode } from "@/lib/square-mode";
 
 export const PAYMENT_LINK_TTL_MS = 30 * 60 * 1000; // 30 minutes
 export const DEPOSIT_BASE_AUD = 100;
@@ -30,8 +31,7 @@ export function getSquareConfig() {
   const accessToken = (process.env.SQUARE_ACCESS_TOKEN || "").trim();
   const locationId = (process.env.SQUARE_LOCATION_ID || "").trim();
   const applicationId = (process.env.SQUARE_APPLICATION_ID || "").trim();
-  const isSandbox =
-    (process.env.SQUARE_ENVIRONMENT || "").trim().toLowerCase() === "sandbox";
+  const isSandbox = isSquareSandboxMode();
   const baseUrl = isSandbox
     ? "https://connect.squareupsandbox.com"
     : "https://connect.squareup.com";

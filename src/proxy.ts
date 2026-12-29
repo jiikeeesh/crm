@@ -23,6 +23,7 @@ export async function proxy(request: NextRequest) {
     pathname.startsWith("/api/contract/") ||
     pathname.startsWith("/quote/") ||
     pathname.startsWith("/api/quote/") ||
+    pathname.startsWith("/api/subscriptions/notice/") ||
     pathname.startsWith("/payment/") ||
     pathname.startsWith("/api/health") ||
     pathname.startsWith("/api/cron/") ||

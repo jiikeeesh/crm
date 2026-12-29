@@ -89,7 +89,7 @@ export default async function JobDetailPage({
     photosForJob,
   ] = await Promise.all([
     db.select().from(leads).where(eq(leads.id, job.leadId)).limit(1),
-    db.select().from(cleaners).where(eq(cleaners.isActive, true)),
+    db.select().from(cleaners),
     db
       .select()
       .from(payments)
@@ -121,8 +121,19 @@ export default async function JobDetailPage({
   );
 
   const lead = leadRows[0];
+  const userById = new Map(allUsers.map((u) => [u.id, u]));
   const userMap = new Map(allUsers.map((u) => [u.id, u.name]));
   const cleanerMap = new Map(allCleaners.map((c) => [c.id, c]));
+  const activeCleaners = allCleaners.filter((c) => {
+    if (!c.isActive) return false;
+    if (c.userId) {
+      const linkedUser = userById.get(c.userId);
+      if (!linkedUser || !linkedUser.isActive || linkedUser.mustChangePassword) {
+        return false;
+      }
+    }
+    return true;
+  });
   const totalCollected = jobPayments.reduce((sum, p) => sum + p.amount, 0);
   const balanceRemaining = Math.max(0, job.totalAmount - totalCollected);
   const offeredCleaner = job.offeredCleanerId
@@ -279,7 +290,7 @@ export default async function JobDetailPage({
                       className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
                     >
                       <option value="">Choose cleaner...</option>
-                      {allCleaners.map((c) => (
+                      {activeCleaners.map((c) => (
                         <option key={c.id} value={c.id}>
                           {c.name} ({c.serviceAreas})
                         </option>
@@ -337,7 +348,7 @@ export default async function JobDetailPage({
                       className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
                     >
                       <option value="">Any available cleaner</option>
-                      {allCleaners.map((c) => (
+                      {activeCleaners.map((c) => (
                         <option key={c.id} value={c.id}>
                           {c.name} ({c.serviceAreas})
                         </option>
@@ -414,7 +425,7 @@ export default async function JobDetailPage({
                       className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
                     >
                       <option value="">— Unassigned —</option>
-                      {allCleaners.map((c) => (
+                      {activeCleaners.map((c) => (
                         <option key={c.id} value={c.id}>
                           {c.name} ({c.serviceAreas})
                         </option>

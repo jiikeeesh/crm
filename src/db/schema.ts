@@ -443,3 +443,27 @@ export const voicemails = sqliteTable("voicemails", {
     .references(() => users.id),
   createdAt: text("created_at").notNull(),
 });
+
+export const subscriptions = sqliteTable("subscriptions", {
+  id: text("id").primaryKey(), // SUB-YYMM-XXXXXX
+  name: text("name").notNull(), // e.g. Cloudflare Workers, Techom Phone, Titan Email
+  provider: text("provider"), // Vendor / platform
+  category: text("category").notNull().default("SOFTWARE"), // DOMAIN | HOSTING | EMAIL | PHONE_SMS | SOFTWARE | INSURANCE | OTHER
+  billingCycle: text("billing_cycle").notNull().default("MONTHLY"), // MONTHLY | QUARTERLY | YEARLY | ONE_TIME
+  costAmount: real("cost_amount").notNull().default(0),
+  startDate: text("start_date"), // YYYY-MM-DD
+  endDate: text("end_date").notNull(), // YYYY-MM-DD (shown on Calendar + triggers 1-month alert)
+  autoRenew: integer("auto_renew", { mode: "boolean" }).notNull().default(false),
+  status: text("status").notNull().default("ACTIVE"), // ACTIVE | RENEWED | CANCELLED
+  notes: text("notes"),
+  noticeToken: text("notice_token").notNull().unique(), // One-click "Noticed" button token
+  adminRemindedAt: text("admin_reminded_at"), // ISO timestamp when 1-month Admin email was sent
+  adminNoticedAt: text("admin_noticed_at"), // ISO timestamp when Admin clicked "Noticed"
+  adminNoticedBy: text("admin_noticed_by"), // User name or "Email Link"
+  developerEscalatedAt: text("developer_escalated_at"), // ISO timestamp when 5-day Developer escalation email was sent
+  createdById: text("created_by_id")
+    .notNull()
+    .references(() => users.id),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});

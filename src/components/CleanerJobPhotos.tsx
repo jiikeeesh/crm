@@ -459,6 +459,8 @@ export function CleanerJobPhotos({
                     <img
                       src={`/api/photos/${p.id}`}
                       alt={`Before ${jobId}`}
+                      loading="lazy"
+                      decoding="async"
                       className="w-full h-full object-cover"
                     />
                   </a>
@@ -573,6 +575,8 @@ export function CleanerJobPhotos({
                     <img
                       src={`/api/photos/${p.id}`}
                       alt={`After ${jobId}`}
+                      loading="lazy"
+                      decoding="async"
                       className="w-full h-full object-cover"
                     />
                   </a>

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { ensureSeeded } from "@/db/seed";
 import { runReminderSweep } from "@/lib/reminders";
+import { runSubscriptionReminderSweep } from "@/lib/subscription-reminders";
 
 async function handleCron(request: Request) {
   const cronSecret = process.env.CRON_SECRET;
@@ -24,8 +25,15 @@ async function handleCron(request: Request) {
 
   const db = await getDb();
   await ensureSeeded(db);
-  const result = await runReminderSweep(db);
-  return NextResponse.json({ ok: true, ...result });
+  const [result, subscriptionsResult] = await Promise.all([
+    runReminderSweep(db),
+    runSubscriptionReminderSweep(db),
+  ]);
+  return NextResponse.json({
+    ok: true,
+    ...result,
+    subscriptions: subscriptionsResult,
+  });
 }
 
 export async function GET(request: Request) {

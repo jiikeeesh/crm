@@ -25,6 +25,7 @@ import { getDateTimeFormatter } from "@/lib/timezone";
 import {
   Briefcase,
   Globe,
+  FileSpreadsheet,
   Mail,
   PhoneCall,
   Users,
@@ -85,6 +86,7 @@ export default async function WebsitesSeoPage({
   const canReadJobs = hasPermission(user, "jobs:read");
   const canViewCalls = hasPermission(user, "ringotel:call_alerts");
   const canUseStaffMail = hasPermission(user, "staff_mail:send");
+  const canManageSubscriptions = hasPermission(user, "subscriptions:manage");
   const sp = await searchParams;
   const statusFilter = sp.status || "ALL";
   const categoryFilter = sp.category || "ALL";
@@ -224,6 +226,16 @@ export default async function WebsitesSeoPage({
                 >
                   <Mail className="w-4 h-4" />
                   Mail
+                </Link>
+              )}
+              {canManageSubscriptions && (
+                <Link
+                  href="/records"
+                  prefetch={true}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-slate-600 hover:text-slate-900 hover:bg-slate-50 text-xs sm:text-sm font-semibold transition whitespace-nowrap"
+                >
+                  <FileSpreadsheet className="w-4 h-4" />
+                  Records
                 </Link>
               )}
               </div>

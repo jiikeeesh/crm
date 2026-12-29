@@ -15,6 +15,7 @@ import {
   Briefcase,
   ExternalLink,
   Globe,
+  FileSpreadsheet,
   Mail,
   MessageSquare,
   Phone,
@@ -42,6 +43,7 @@ export default async function OperationsCallsPage() {
   const canReadJobs = hasPermission(user, "jobs:read");
   const canManageWebSeo = hasPermission(user, "websites_seo:manage");
   const canUseStaffMail = hasPermission(user, "staff_mail:send");
+  const canManageSubscriptions = hasPermission(user, "subscriptions:manage");
   const canDeleteVoicemails = hasPermission(user, "records:delete");
   const canSeeMatchedLeads =
     hasPermission(user, "calls:lead_match") && canReadLeads;
@@ -188,6 +190,16 @@ export default async function OperationsCallsPage() {
                 >
                   <Mail className="w-4 h-4" />
                   Mail
+                </Link>
+              )}
+              {canManageSubscriptions && (
+                <Link
+                  href="/records"
+                  prefetch={true}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-slate-600 hover:text-slate-900 hover:bg-slate-50 text-xs sm:text-sm font-semibold transition whitespace-nowrap"
+                >
+                  <FileSpreadsheet className="w-4 h-4" />
+                  Records
                 </Link>
               )}
             </div>

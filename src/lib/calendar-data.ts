@@ -1,10 +1,10 @@
-import { eq } from "drizzle-orm";
+import { inArray, eq } from "drizzle-orm";
 import type { Database } from "@/db";
-import { cleaners, jobs, leads, users, webSeoTasks } from "@/db/schema";
+import { cleaners, jobs, leads, subscriptions, users, webSeoTasks } from "@/db/schema";
 import { hasPermission, type AuthUser } from "@/lib/rbac";
 import { getSydneyTodayIso, normalizeJobStatus } from "@/lib/format";
 
-export type CalendarEventType = "JOB" | "LEAD" | "FOLLOW_UP" | "DESIGN";
+export type CalendarEventType = "JOB" | "LEAD" | "FOLLOW_UP" | "DESIGN" | "SUBSCRIPTION";
 
 export interface CalendarEventItem {
   id: string;
@@ -93,23 +93,28 @@ export async function loadRoleScopedCalendarData(
   const isSales = !isManagement && user.groups.includes("SALES_REP");
   const isDesign = !isManagement && user.groups.includes("DESIGN");
   const isCleaner = !isManagement && user.groups.includes("CLEANER");
+  const canManageSubscriptions = hasPermission(user, "subscriptions:manage");
 
   const todayIso = getSydneyTodayIso();
   const next7Iso = addDaysIso(todayIso, 7);
 
-  const [allLeads, allJobs, allTasks, allUsers, allCleaners] = await Promise.all([
-    isManagement || isSales ? db.select().from(leads) : Promise.resolve([]),
-    isManagement || isSales || isCleaner
-      ? db.select().from(jobs)
-      : Promise.resolve([]),
-    isManagement || isDesign
-      ? db.select().from(webSeoTasks)
-      : Promise.resolve([]),
-    db.select({ id: users.id, name: users.name }).from(users),
-    isManagement || isCleaner
-      ? db.select().from(cleaners)
-      : Promise.resolve([]),
-  ]);
+  const [allLeads, allJobs, allTasks, allUsers, allCleaners, activeSubscriptions] =
+    await Promise.all([
+      isManagement || isSales ? db.select().from(leads) : Promise.resolve([]),
+      isManagement || isSales || isCleaner
+        ? db.select().from(jobs)
+        : Promise.resolve([]),
+      isManagement || isDesign
+        ? db.select().from(webSeoTasks)
+        : Promise.resolve([]),
+      db.select({ id: users.id, name: users.name }).from(users),
+      isManagement || isCleaner
+        ? db.select().from(cleaners)
+        : Promise.resolve([]),
+      canManageSubscriptions
+        ? db.select().from(subscriptions).where(eq(subscriptions.status, "ACTIVE"))
+        : Promise.resolve([]),
+    ]);
 
   const userMap = new Map(allUsers.map((u) => [u.id, u.name]));
   const cleanerMap = new Map(allCleaners.map((c) => [c.id, c.name]));
@@ -123,22 +128,27 @@ export async function loadRoleScopedCalendarData(
       ) || null
     : null;
 
-  // If a cleaner needs customer names for their assigned jobs, fetch only linked leads
+  // Batch-fetch customer names for a cleaner's assigned/offered jobs in a single query (no N+1)
   const cleanerLeadNameMap = new Map<string, string>();
   if (isCleaner && myCleaner) {
-    const myJobsForLeads = allJobs.filter(
-      (j) => j.cleanerId === myCleaner.id || j.offeredCleanerId === myCleaner.id
+    const cleanerLeadIds = Array.from(
+      new Set(
+        allJobs
+          .filter(
+            (j) =>
+              j.cleanerId === myCleaner.id || j.offeredCleanerId === myCleaner.id
+          )
+          .map((j) => j.leadId)
+          .filter(Boolean)
+      )
     );
-    for (const j of myJobsForLeads) {
-      if (!cleanerLeadNameMap.has(j.leadId)) {
-        const lRow = (
-          await db
-            .select({ id: leads.id, customerName: leads.customerName })
-            .from(leads)
-            .where(eq(leads.id, j.leadId))
-            .limit(1)
-        )[0];
-        if (lRow) cleanerLeadNameMap.set(lRow.id, lRow.customerName);
+    if (cleanerLeadIds.length > 0) {
+      const lRows = await db
+        .select({ id: leads.id, customerName: leads.customerName })
+        .from(leads)
+        .where(inArray(leads.id, cleanerLeadIds));
+      for (const lRow of lRows) {
+        cleanerLeadNameMap.set(lRow.id, lRow.customerName);
       }
     }
   }
@@ -284,6 +294,34 @@ export async function loadRoleScopedCalendarData(
     });
   }
 
+  // 4. SUBSCRIPTION END / RENEWAL DATES (Admin / Owner & Developer only)
+  if (canManageSubscriptions) {
+    allowedTypesSet.add("SUBSCRIPTION");
+    for (const sub of activeSubscriptions) {
+      const endDate = toIsoDate(sub.endDate);
+      if (!endDate) continue;
+      events.push({
+        id: `sub-${sub.id}`,
+        type: "SUBSCRIPTION",
+        date: endDate,
+        title: `Renewal: ${sub.name}`,
+        subtitle: `${sub.id}${sub.provider ? ` • ${sub.provider}` : ""} • ${sub.billingCycle}`,
+        status: sub.adminNoticedAt
+          ? "NOTICED"
+          : sub.developerEscalatedAt
+            ? "ESCALATED"
+            : sub.adminRemindedAt
+              ? "ADMIN_ALERTED"
+              : "ACTIVE",
+        href: "/records",
+        assigneeName: sub.autoRenew ? "Auto-Renew" : "Manual Renewal",
+        amount: sub.costAmount > 0 ? sub.costAmount : null,
+        amountLabel: "Subscription Cost (AUD)",
+        isOverdue: endDate < todayIso && !sub.adminNoticedAt,
+      });
+    }
+  }
+
   // Sort chronologically
   events.sort((a, b) => {
     const dc = a.date.localeCompare(b.date);
@@ -297,6 +335,7 @@ export async function loadRoleScopedCalendarData(
     LEAD: 0,
     FOLLOW_UP: 0,
     DESIGN: 0,
+    SUBSCRIPTION: 0,
   };
   let todayCount = 0;
   let next7DaysCount = 0;

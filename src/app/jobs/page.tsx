@@ -32,6 +32,7 @@ import {
   CheckCircle2,
   XCircle,
   Briefcase,
+  FileSpreadsheet,
   Globe,
   Mail,
   PhoneCall,
@@ -52,6 +53,7 @@ export default async function JobsPage({
   const canManageWebSeo = hasPermission(user, "websites_seo:manage");
   const isDeveloper = user.groups.includes("DEVELOPER");
   const canUseStaffMail = hasPermission(user, "staff_mail:send");
+  const canManageSubscriptions = hasPermission(user, "subscriptions:manage");
   const isStaffMailTab = canUseStaffMail && sp.tab === "staff-mail";
   const db = await getDb();
   await ensureSeeded(db);
@@ -119,7 +121,17 @@ export default async function JobsPage({
 
   const leadMap = new Map(allLeads.map((l) => [l.id, l]));
   const cleanerMap = new Map(allCleaners.map((c) => [c.id, c]));
-  const activeCleaners = allCleaners.filter((c) => c.isActive);
+  const userById = new Map(allUsers.map((u) => [u.id, u]));
+  const activeCleaners = allCleaners.filter((c) => {
+    if (!c.isActive) return false;
+    if (c.userId) {
+      const linkedUser = userById.get(c.userId);
+      if (!linkedUser || !linkedUser.isActive || linkedUser.mustChangePassword) {
+        return false;
+      }
+    }
+    return true;
+  });
   const userMap = new Map(allUsers.map((u) => [u.id, u.name]));
   const jobMap = new Map(allJobs.map((j) => [j.id, j]));
 
@@ -204,6 +216,16 @@ export default async function JobsPage({
                 >
                   <Mail className="w-4 h-4" />
                   Mail
+                </Link>
+              )}
+              {canManageSubscriptions && (
+                <Link
+                  href="/records"
+                  prefetch={true}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-slate-600 hover:text-slate-900 hover:bg-slate-50 text-xs sm:text-sm font-semibold transition whitespace-nowrap"
+                >
+                  <FileSpreadsheet className="w-4 h-4" />
+                  Records
                 </Link>
               )}
               </div>

@@ -11,6 +11,7 @@ import {
   jobs,
   leads,
   payments,
+  users,
 } from "@/db/schema";
 import { requirePermission, requireUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/rbac";
@@ -73,6 +74,26 @@ export async function assignCleanerAction(formData: FormData) {
         .limit(1)
     )[0];
     if (!cln) throw new Error("Selected cleaner not found.");
+    if (!cln.isActive) {
+      throw new Error("Only active cleaners can be assigned to a job.");
+    }
+    if (cln.userId) {
+      const linkedUser = (
+        await db
+          .select({
+            isActive: users.isActive,
+            mustChangePassword: users.mustChangePassword,
+          })
+          .from(users)
+          .where(eq(users.id, cln.userId))
+          .limit(1)
+      )[0];
+      if (!linkedUser || !linkedUser.isActive || linkedUser.mustChangePassword) {
+        throw new Error(
+          "Selected cleaner is not active yet (inactive or pending initial password change)."
+        );
+      }
+    }
     assignedCleanerUserId = cln.userId;
     assignedCleanerEmail = cln.email;
     assignedCleanerName = cln.name;
@@ -369,6 +390,26 @@ export async function sendJobOfferToCleanerAction(formData: FormData) {
       .limit(1)
   )[0];
   if (!cln) throw new Error("Cleaner not found.");
+  if (!cln.isActive) {
+    throw new Error("Only active cleaners can receive job offers.");
+  }
+  if (cln.userId) {
+    const linkedUser = (
+      await db
+        .select({
+          isActive: users.isActive,
+          mustChangePassword: users.mustChangePassword,
+        })
+        .from(users)
+        .where(eq(users.id, cln.userId))
+        .limit(1)
+    )[0];
+    if (!linkedUser || !linkedUser.isActive || linkedUser.mustChangePassword) {
+      throw new Error(
+        "Selected cleaner is not active yet (inactive or pending initial password change)."
+      );
+    }
+  }
 
   let payout = job.cleanerPayoutAmount;
   if (cleanerPayoutOverride && String(cleanerPayoutOverride).trim() !== "") {

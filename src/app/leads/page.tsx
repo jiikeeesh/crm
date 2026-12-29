@@ -12,7 +12,7 @@ import {
 } from "@/db/schema";
 import { requirePagePermission } from "@/lib/auth";
 import { hasPermission } from "@/lib/rbac";
-import { syncWebsiteLeads } from "@/lib/website-leads-sync";
+import { maybeSyncWebsiteLeads } from "@/lib/reminders";
 import { AppShell } from "@/components/AppShell";
 import { PillPagination } from "@/components/PillPagination";
 import { ModernDatePicker } from "@/components/ModernDatePicker";
@@ -31,6 +31,7 @@ import {
   Users,
   Briefcase,
   Globe,
+  FileSpreadsheet,
   Mail,
   PhoneCall,
 } from "lucide-react";
@@ -83,7 +84,7 @@ export default async function LeadsPage({
   const prefillNotes = sharedCombined;
   const db = await getDb();
   await ensureSeeded(db);
-  await syncWebsiteLeads(db);
+  await maybeSyncWebsiteLeads(db);
   const formatDateTime = await getDateTimeFormatter();
 
   const canViewAllLeads = isManagerOrOwner(user) || isDeveloperUser(user);
@@ -293,6 +294,7 @@ export default async function LeadsPage({
   const canViewCalls = hasPermission(user, "ringotel:call_alerts");
   const canManageWebSeo = hasPermission(user, "websites_seo:manage");
   const canUseStaffMail = hasPermission(user, "staff_mail:send");
+  const canManageSubscriptions = hasPermission(user, "subscriptions:manage");
 
   return (
     <AppShell user={user} activePath={canReadJobs ? "/jobs" : "/leads"}>
@@ -354,6 +356,16 @@ export default async function LeadsPage({
                 >
                   <Mail className="w-4 h-4" />
                   Mail
+                </Link>
+              )}
+              {canManageSubscriptions && (
+                <Link
+                  href="/records"
+                  prefetch={true}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-slate-600 hover:text-slate-900 hover:bg-slate-50 text-xs sm:text-sm font-semibold transition whitespace-nowrap"
+                >
+                  <FileSpreadsheet className="w-4 h-4" />
+                  Records
                 </Link>
               )}
               </div>

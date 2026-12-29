@@ -493,14 +493,15 @@ export async function updateUserAction(formData: FormData) {
     await db.insert(userGroups).values({ userId, groupId: g });
   }
 
-  // If CLEANER role added and no linked cleaner profile exists, auto-create one
+  // Sync linked cleaner profile status & details with user active state / CLEANER role
+  const linkedCleaner = await db
+    .select({ id: cleaners.id })
+    .from(cleaners)
+    .where(eq(cleaners.userId, userId))
+    .limit(1);
+
   if (selectedGroups.includes("CLEANER")) {
-    const linked = await db
-      .select({ id: cleaners.id })
-      .from(cleaners)
-      .where(eq(cleaners.userId, userId))
-      .limit(1);
-    if (linked.length === 0) {
+    if (linkedCleaner.length === 0) {
       const cleanerId = await nextRecordId(db, "CLEANER");
       await db.insert(cleaners).values({
         id: cleanerId,
@@ -512,16 +513,26 @@ export async function updateUserAction(formData: FormData) {
         availability: "Mon-Sat",
         agreedRate: 35,
         rateType: "PERCENTAGE",
-        isActive: true,
+        isActive,
         notes: "Auto-created when CLEANER role was assigned",
         createdAt: new Date().toISOString(),
       });
-    } else if (phone) {
+    } else {
       await db
         .update(cleaners)
-        .set({ phone })
+        .set({
+          name,
+          email,
+          ...(phone ? { phone } : {}),
+          isActive,
+        })
         .where(eq(cleaners.userId, userId));
     }
+  } else if (linkedCleaner.length > 0) {
+    await db
+      .update(cleaners)
+      .set({ isActive: false })
+      .where(eq(cleaners.userId, userId));
   }
 
   await logAudit(db, {

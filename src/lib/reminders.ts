@@ -1,4 +1,4 @@
-import { and, eq, gte, inArray } from "drizzle-orm";
+import { and, gte, inArray } from "drizzle-orm";
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 import type { Database } from "@/db";
 import { jobs, leads, notifications, payments } from "@/db/schema";
@@ -141,26 +141,6 @@ export async function maybeSyncPendingPayments(db: Database): Promise<number> {
   }
 }
 
-async function wasRecentlyReminded(
-  db: Database,
-  eventType: string,
-  entityId: string
-): Promise<boolean> {
-  const cutoff = new Date(Date.now() - 12 * 3600_000).toISOString();
-  const existing = await db
-    .select({ id: notifications.id })
-    .from(notifications)
-    .where(
-      and(
-        eq(notifications.eventType, eventType),
-        eq(notifications.entityId, entityId),
-        gte(notifications.createdAt, cutoff)
-      )
-    )
-    .limit(1);
-  return existing.length > 0;
-}
-
 export async function runReminderSweep(db: Database): Promise<{
   createdCount: number;
   overdueFollowUps: number;
@@ -195,11 +175,35 @@ export async function runReminderSweep(db: Database): Promise<{
   }
 
   const now = Date.now();
-  const [allLeads, allJobs, allPayments] = await Promise.all([
+  const twelveHoursAgoIso = new Date(now - 12 * 3600_000).toISOString();
+  const [allLeads, allJobs, allPayments, recentReminders] = await Promise.all([
     db.select().from(leads),
     db.select().from(jobs),
     db.select().from(payments),
+    db
+      .select({
+        eventType: notifications.eventType,
+        entityId: notifications.entityId,
+      })
+      .from(notifications)
+      .where(
+        and(
+          inArray(notifications.eventType, [
+            "FOLLOW_UP_REMINDER",
+            "DEPOSIT_REMINDER",
+            "UNASSIGNED_JOB_REMINDER",
+            "CASH_HANDOVER_REMINDER",
+          ]),
+          gte(notifications.createdAt, twelveHoursAgoIso)
+        )
+      ),
   ]);
+
+  const recentReminderKeys = new Set(
+    recentReminders.map((r) => `${r.eventType}:${r.entityId || ""}`)
+  );
+  const wasReminded = (eventType: string, entityId: string) =>
+    recentReminderKeys.has(`${eventType}:${entityId}`);
 
   let createdCount = 0;
 
@@ -212,7 +216,7 @@ export async function runReminderSweep(db: Database): Promise<{
       new Date(l.nextFollowUpAt).getTime() < now
   );
   for (const l of overdueLeads) {
-    if (!(await wasRecentlyReminded(db, "FOLLOW_UP_REMINDER", l.id))) {
+    if (!wasReminded("FOLLOW_UP_REMINDER", l.id)) {
       await sendNotification(db, {
         channel: "IN_APP",
         recipientUserId: l.leadOwnerId,
@@ -222,6 +226,7 @@ export async function runReminderSweep(db: Database): Promise<{
         entityType: "LEAD",
         entityId: l.id,
       });
+      recentReminderKeys.add(`FOLLOW_UP_REMINDER:${l.id}`);
       createdCount++;
     }
   }
@@ -231,7 +236,7 @@ export async function runReminderSweep(db: Database): Promise<{
     (l) => l.status === "DEPOSIT_PENDING" || l.depositStatus === "SUBMITTED"
   );
   for (const l of pendingDeposits) {
-    if (!(await wasRecentlyReminded(db, "DEPOSIT_REMINDER", l.id))) {
+    if (!wasReminded("DEPOSIT_REMINDER", l.id)) {
       await notifyManagersAndOwners(db, {
         eventType: "DEPOSIT_REMINDER",
         title: `Verify $100 Deposit: ${l.id} (${l.customerName})`,
@@ -239,6 +244,7 @@ export async function runReminderSweep(db: Database): Promise<{
         entityType: "LEAD",
         entityId: l.id,
       });
+      recentReminderKeys.add(`DEPOSIT_REMINDER:${l.id}`);
       createdCount++;
     }
   }
@@ -248,7 +254,7 @@ export async function runReminderSweep(db: Database): Promise<{
     (j) => !j.cleanerId && j.status !== "JOB_CLOSED"
   );
   for (const j of unassignedJobs) {
-    if (!(await wasRecentlyReminded(db, "UNASSIGNED_JOB_REMINDER", j.id))) {
+    if (!wasReminded("UNASSIGNED_JOB_REMINDER", j.id)) {
       await notifyManagersAndOwners(db, {
         eventType: "UNASSIGNED_JOB_REMINDER",
         title: `Unassigned Job: ${j.id} (${j.scheduledDate})`,
@@ -256,6 +262,7 @@ export async function runReminderSweep(db: Database): Promise<{
         entityType: "JOB",
         entityId: j.id,
       });
+      recentReminderKeys.add(`UNASSIGNED_JOB_REMINDER:${j.id}`);
       createdCount++;
     }
   }
@@ -266,7 +273,7 @@ export async function runReminderSweep(db: Database): Promise<{
       p.status === "CASH_HELD_BY_CLEANER" || p.status === "REMITTANCE_PENDING"
   );
   for (const p of cashHeld) {
-    if (!(await wasRecentlyReminded(db, "CASH_HANDOVER_REMINDER", p.id))) {
+    if (!wasReminded("CASH_HANDOVER_REMINDER", p.id)) {
       await notifyManagersAndOwners(db, {
         eventType: "CASH_HANDOVER_REMINDER",
         title: `Cash Handover Pending: ${p.id} ($${p.amount.toFixed(2)})`,

@@ -271,6 +271,8 @@ export function AdminR2PhotosManager({
                       <img
                         src={imgUrl}
                         alt={photo.r2Key}
+                        loading="lazy"
+                        decoding="async"
                         className="w-full h-full object-cover"
                       />
                     </a>

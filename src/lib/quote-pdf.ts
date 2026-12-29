@@ -10,7 +10,12 @@ import { BRAND_LOGO_PNG_BASE64 } from "@/lib/brand-logo-b64";
 import {
   buildItemizedQuoteRows,
   parseQuoteScopeDetails,
+  parseScopeItemEntry,
 } from "@/lib/quote-scope";
+import {
+  isSquareSandboxMode,
+  SQUARE_SANDBOX_PDF_NOTICE,
+} from "@/lib/square-mode";
 
 const SUPPLIER = {
   legalName: "SQUEAKY KLEANERS PTY LTD",
@@ -147,6 +152,147 @@ const CUSTOMER_TERMS_SECTIONS: { heading: string; body: string }[] = [
     body: "Personal information and before/after service photos are handled in accordance with the Privacy Act 1988 (Cth) and Australian Privacy Principles strictly for service delivery, quality assurance, and statutory record-keeping. These Terms & Conditions are governed by the laws of New South Wales, Australia.",
   },
 ];
+
+function drawSandboxPdfBannerIfNeeded(
+  page: PDFPage,
+  margin: number,
+  yBottom: number,
+  contentWidth: number,
+  fontBold: PDFFont
+) {
+  if (!isSquareSandboxMode()) return;
+  page.drawRectangle({
+    x: margin,
+    y: yBottom,
+    width: contentWidth,
+    height: 15,
+    color: rgb(254 / 255, 242 / 255, 242 / 255),
+    borderColor: rgb(220 / 255, 38 / 255, 38 / 255),
+    borderWidth: 0.9,
+  });
+  page.drawText(sanitizePdfText(SQUARE_SANDBOX_PDF_NOTICE), {
+    x: margin + 8,
+    y: yBottom + 4.5,
+    size: 7.3,
+    font: fontBold,
+    color: rgb(153 / 255, 27 / 255, 27 / 255),
+  });
+}
+
+function drawScopeBreakdownCard(
+  page: PDFPage,
+  scope: ReturnType<typeof parseQuoteScopeDetails>,
+  margin: number,
+  topY: number,
+  contentWidth: number,
+  fontRegular: PDFFont,
+  fontBold: PDFFont,
+  options?: { omitItems?: boolean }
+): number {
+  if (!scope.hasDetails) return topY;
+
+  const brandTeal = rgb(10 / 255, 108 / 255, 122 / 255);
+  const ink = rgb(15 / 255, 23 / 255, 42 / 255);
+  const muted = rgb(71 / 255, 85 / 255, 105 / 255);
+  const softBg = rgb(243 / 255, 248 / 255, 248 / 255);
+  const borderCol = rgb(205 / 255, 224 / 255, 227 / 255);
+
+  const showItems = !options?.omitItems && scope.items.length > 0;
+  const itemRowsCount = showItems
+    ? Math.ceil(Math.min(scope.items.length, 10) / 2)
+    : 0;
+
+  const metaLines: string[] = [];
+  if (scope.websiteRef) metaLines.push(`Website Ref: ${scope.websiteRef}`);
+  if (scope.floor) metaLines.push(`Floor / Access: ${scope.floor}`);
+  if (scope.parking) metaLines.push(`Parking: ${scope.parking}`);
+  if (scope.timing) metaLines.push(`Timing: ${scope.timing}`);
+  if (scope.extra) metaLines.push(`Extra Notes: ${scope.extra}`);
+  if (scope.plainNote) metaLines.push(`Service Details: ${scope.plainNote}`);
+
+  if (!showItems && metaLines.length === 0) return topY;
+
+  const wrappedMeta =
+    metaLines.length > 0
+      ? wrapPdfText(metaLines.join("   |   "), fontRegular, 7.9, contentWidth - 20).slice(0, 3)
+      : [];
+
+  const cardH =
+    20 +
+    (itemRowsCount > 0 ? itemRowsCount * 11 + 4 : 0) +
+    (wrappedMeta.length > 0 ? wrappedMeta.length * 10.5 + 4 : 0);
+
+  const cardBottom = topY - 8 - cardH;
+  page.drawRectangle({
+    x: margin,
+    y: cardBottom,
+    width: contentWidth,
+    height: cardH,
+    color: softBg,
+    borderColor: borderCol,
+    borderWidth: 0.9,
+  });
+
+  let y = cardBottom + cardH - 13;
+  page.drawText(
+    showItems
+      ? "INCLUDED ITEMS & ACCESS DETAILS BREAKDOWN"
+      : "BOOKING ACCESS, PARKING & TIMING DETAILS",
+    {
+      x: margin + 10,
+      y,
+      size: 7.8,
+      font: fontBold,
+      color: brandTeal,
+    }
+  );
+  y -= 12;
+
+  if (showItems) {
+    const colW = (contentWidth - 24) / 2;
+    const shown = scope.items.slice(0, 10).map((raw) => {
+      const parsed = parseScopeItemEntry(raw);
+      const priceSuffix =
+        parsed.unitPriceExGst !== null
+          ? ` (A$${(parsed.unitPriceExGst * parsed.qty).toFixed(0)} ex GST)`
+          : "";
+      return `- ${sanitizePdfText(raw)}${priceSuffix}`.slice(0, 44);
+    });
+    for (let i = 0; i < shown.length; i += 2) {
+      page.drawText(shown[i], {
+        x: margin + 10,
+        y,
+        size: 7.8,
+        font: fontBold,
+        color: ink,
+      });
+      if (shown[i + 1]) {
+        page.drawText(shown[i + 1], {
+          x: margin + 14 + colW,
+          y,
+          size: 7.8,
+          font: fontBold,
+          color: ink,
+        });
+      }
+      y -= 11;
+    }
+    y -= 2;
+  }
+
+  for (const ml of wrappedMeta) {
+    page.drawText(ml, {
+      x: margin + 10,
+      y,
+      size: 7.9,
+      font: fontRegular,
+      color: muted,
+    });
+    y -= 10.5;
+  }
+
+  return cardBottom;
+}
 
 function appendTermsAndConditionsPage(
   pdfDoc: PDFDocument,
@@ -384,6 +530,9 @@ export async function generateLeadQuoteInvoicePdf(params: {
     rgb(186 / 255, 218 / 255, 224 / 255)
   );
 
+  // Sandbox Test Mode notice (automatically removed when SQUARE_ENVIRONMENT=production)
+  drawSandboxPdfBannerIfNeeded(page, margin, height - 137, contentWidth, fontBold);
+
   // Two-column Customer & Service Details Cards
   const boxTop = height - 140;
   const boxH = 96;
@@ -539,11 +688,18 @@ export async function generateLeadQuoteInvoicePdf(params: {
   drawRightAlignedText(page, "TOTAL (AUD)", colTotalRight, tableTop - 15, 8.1, fontBold, white);
 
   let cursorY = tableTop - 24;
-  for (const item of lineItems) {
+  const isCompactTable = lineItems.length >= 4;
+  const visibleItems = lineItems.slice(0, 10);
+  for (const item of visibleItems) {
     const subLines = item.subtitle
-      ? wrapPdfText(item.subtitle, fontRegular, 8, descMaxWidth).slice(0, 3)
+      ? wrapPdfText(item.subtitle, fontRegular, isCompactTable ? 7.4 : 8, descMaxWidth).slice(
+          0,
+          isCompactTable ? 1 : 3
+        )
       : [];
-    const rowH = Math.max(38, 24 + subLines.length * 10.5);
+    const rowH = isCompactTable
+      ? Math.max(21, subLines.length > 0 ? 29 : 21)
+      : Math.max(38, 24 + subLines.length * 10.5);
     const rowBottom = cursorY - rowH;
 
     page.drawRectangle({
@@ -556,70 +712,44 @@ export async function generateLeadQuoteInvoicePdf(params: {
       borderWidth: 1,
     });
 
-    page.drawText(sanitizePdfText(item.title).slice(0, 48), {
+    page.drawText(sanitizePdfText(item.title).slice(0, 50), {
       x: margin + 12,
-      y: cursorY - 15,
-      size: 9.8,
+      y: subLines.length > 0 ? cursorY - (isCompactTable ? 11.5 : 15) : rowBottom + rowH / 2 - 3,
+      size: isCompactTable ? 8.8 : 9.8,
       font: fontBold,
       color: ink,
     });
     subLines.forEach((sl, idx) => {
       page.drawText(sl, {
         x: margin + 12,
-        y: cursorY - 27 - idx * 10.5,
-        size: 8,
+        y: cursorY - (isCompactTable ? 21 : 27) - idx * 10.5,
+        size: isCompactTable ? 7.4 : 8,
         font: fontRegular,
         color: muted,
       });
     });
 
     const midY = rowBottom + rowH / 2 - 3;
-    drawRightAlignedText(page, item.qty, colQtyRight, midY, 9, fontRegular, ink);
-    drawRightAlignedText(page, formatAuCurrency(item.unitExGst), colUnitRight, midY, 9, fontRegular, ink);
-    drawRightAlignedText(page, formatAuCurrency(item.gst), colGstRight, midY, 9, fontRegular, ink);
-    drawRightAlignedText(page, formatAuCurrency(item.totalInclGst), colTotalRight, midY, 9.5, fontBold, ink);
+    const numSize = isCompactTable ? 8.4 : 9;
+    drawRightAlignedText(page, item.qty, colQtyRight, midY, numSize, fontRegular, ink);
+    drawRightAlignedText(page, formatAuCurrency(item.unitExGst), colUnitRight, midY, numSize, fontRegular, ink);
+    drawRightAlignedText(page, formatAuCurrency(item.gst), colGstRight, midY, numSize, fontRegular, ink);
+    drawRightAlignedText(page, formatAuCurrency(item.totalInclGst), colTotalRight, midY, isCompactTable ? 8.8 : 9.5, fontBold, ink);
 
     cursorY = rowBottom;
   }
 
-  // Extra Booking Details Strip (Parking / Timing / Website Ref / Floor / Extra)
-  const metaPills: string[] = [];
-  if (scope.websiteRef) metaPills.push(`Website Ref: ${scope.websiteRef}`);
-  if (scope.floor && scope.floorFeeExGst <= 0) metaPills.push(`Floor/Access: ${scope.floor}`);
-  if (scope.parking) metaPills.push(`Parking: ${scope.parking}`);
-  if (scope.timing) metaPills.push(`Timing: ${scope.timing}`);
-  if (scope.extra) metaPills.push(`Notes: ${scope.extra}`);
-  if (scope.plainNote) metaPills.push(`Details: ${scope.plainNote}`);
-
-  if (metaPills.length > 0) {
-    const infoLines = wrapPdfText(
-      metaPills.join("  |  "),
-      fontRegular,
-      8,
-      contentWidth - 20
-    ).slice(0, 3);
-    const infoH = 14 + infoLines.length * 10.5;
-    const infoBottom = cursorY - infoH - 8;
-    page.drawRectangle({
-      x: margin,
-      y: infoBottom,
-      width: contentWidth,
-      height: infoH,
-      color: softBg,
-      borderColor: borderCol,
-      borderWidth: 0.8,
-    });
-    infoLines.forEach((ln, idx) => {
-      page.drawText(ln, {
-        x: margin + 10,
-        y: infoBottom + infoH - 12 - idx * 10.5,
-        size: 8,
-        font: fontRegular,
-        color: ink,
-      });
-    });
-    cursorY = infoBottom;
-  }
+  // Full Structured Scope & Access Breakdown Card (omit duplicate item bullets when already itemized above)
+  cursorY = drawScopeBreakdownCard(
+    page,
+    scope,
+    margin,
+    cursorY,
+    contentWidth,
+    fontRegular,
+    fontBold,
+    { omitItems: scope.items.length > 0 && lineItems.length >= scope.items.length }
+  );
 
   // Totals Summary Box
   const totalsTop = cursorY - 14;
@@ -912,6 +1042,9 @@ export async function generatePaymentInvoicePdf(params: {
         ? "Cash (Paid to Company)"
         : "Square Online Payment";
 
+  // Sandbox Test Mode notice (automatically removed when SQUARE_ENVIRONMENT=production)
+  drawSandboxPdfBannerIfNeeded(page, margin, height - 137, contentWidth, fontBold);
+
   // Metadata + Buyer two-column cards
   const boxTop = height - 140;
   const boxH = 100;
@@ -1092,8 +1225,19 @@ export async function generatePaymentInvoicePdf(params: {
   drawRightAlignedText(page, formatAuCurrency(gstPortion), colGstRight, midY, 9, fontRegular, ink);
   drawRightAlignedText(page, formatAuCurrency(params.amountPaid), colTotalRight, midY, 9.8, fontBold, ink);
 
+  // Full Structured Scope & Itemized Breakdown Card on Tax Invoice PDF
+  const afterScopeY = drawScopeBreakdownCard(
+    page,
+    scope,
+    margin,
+    rowY,
+    contentWidth,
+    fontRegular,
+    fontBold
+  );
+
   // Totals Summary Box
-  const totalsTop = rowY - 16;
+  const totalsTop = afterScopeY - 14;
   const totalsWidth = 248;
   const totalsX = width - margin - totalsWidth;
 
@@ -1340,6 +1484,9 @@ export async function generateFinalJobSummaryInvoicePdf(params: {
     rgb(186 / 255, 230 / 255, 253 / 255)
   );
 
+  // Sandbox Test Mode notice (automatically removed when SQUARE_ENVIRONMENT=production)
+  drawSandboxPdfBannerIfNeeded(page, margin, height - 135, contentWidth, fontBold);
+
   // Two-column Buyer & Job Metadata Cards
   const boxTop = height - 138;
   const boxH = 92;
@@ -1422,24 +1569,56 @@ export async function generateFinalJobSummaryInvoicePdf(params: {
   drawRightAlignedText(page, "TOTAL (AUD)", colTotalRight, tableTop - 14, 8, fontBold, white);
 
   let cursorY = tableTop - 22;
-  for (const item of lineItems) {
+  const isCompactFinalTable = lineItems.length >= 4;
+  const visibleFinalItems = lineItems.slice(0, 9);
+  for (const item of visibleFinalItems) {
     const subLines = item.subtitle
-      ? wrapPdfText(item.subtitle, fontRegular, 7.8, descMaxWidth).slice(0, 2)
+      ? wrapPdfText(item.subtitle, fontRegular, isCompactFinalTable ? 7.2 : 7.8, descMaxWidth).slice(
+          0,
+          isCompactFinalTable ? 1 : 2
+        )
       : [];
-    const rowH = Math.max(32, 22 + subLines.length * 10);
+    const rowH = isCompactFinalTable
+      ? Math.max(19, subLines.length > 0 ? 27 : 19)
+      : Math.max(32, 22 + subLines.length * 10);
     const rowBottom = cursorY - rowH;
     page.drawRectangle({ x: margin, y: rowBottom, width: contentWidth, height: rowH, color: white, borderColor: borderCol, borderWidth: 1 });
-    page.drawText(sanitizePdfText(item.title).slice(0, 48), { x: margin + 12, y: cursorY - 13, size: 9.2, font: fontBold, color: ink });
+    page.drawText(sanitizePdfText(item.title).slice(0, 50), {
+      x: margin + 12,
+      y: subLines.length > 0 ? cursorY - (isCompactFinalTable ? 10.5 : 13) : rowBottom + rowH / 2 - 3,
+      size: isCompactFinalTable ? 8.4 : 9.2,
+      font: fontBold,
+      color: ink,
+    });
     subLines.forEach((sl, idx) => {
-      page.drawText(sl, { x: margin + 12, y: cursorY - 24 - idx * 10, size: 7.8, font: fontRegular, color: muted });
+      page.drawText(sl, {
+        x: margin + 12,
+        y: cursorY - (isCompactFinalTable ? 20 : 24) - idx * 10,
+        size: isCompactFinalTable ? 7.2 : 7.8,
+        font: fontRegular,
+        color: muted,
+      });
     });
     const midY = rowBottom + rowH / 2 - 3;
-    drawRightAlignedText(page, item.qty, colQtyRight, midY, 8.8, fontRegular, ink);
-    drawRightAlignedText(page, formatAuCurrency(item.unitExGst), colUnitRight, midY, 8.8, fontRegular, ink);
-    drawRightAlignedText(page, formatAuCurrency(item.gst), colGstRight, midY, 8.8, fontRegular, ink);
-    drawRightAlignedText(page, formatAuCurrency(item.totalInclGst), colTotalRight, midY, 9.2, fontBold, ink);
+    const numSize = isCompactFinalTable ? 8.2 : 8.8;
+    drawRightAlignedText(page, item.qty, colQtyRight, midY, numSize, fontRegular, ink);
+    drawRightAlignedText(page, formatAuCurrency(item.unitExGst), colUnitRight, midY, numSize, fontRegular, ink);
+    drawRightAlignedText(page, formatAuCurrency(item.gst), colGstRight, midY, numSize, fontRegular, ink);
+    drawRightAlignedText(page, formatAuCurrency(item.totalInclGst), colTotalRight, midY, isCompactFinalTable ? 8.6 : 9.2, fontBold, ink);
     cursorY = rowBottom;
   }
+
+  // Full Structured Scope & Access Breakdown Card on Final Job Tax Invoice PDF
+  cursorY = drawScopeBreakdownCard(
+    page,
+    scope,
+    margin,
+    cursorY,
+    contentWidth,
+    fontRegular,
+    fontBold,
+    { omitItems: scope.items.length > 0 && lineItems.length >= scope.items.length }
+  );
 
   // Section 2: Payment Breakdown (Advance Deposit + Balance Payments)
   const payHeaderTop = cursorY - 14;

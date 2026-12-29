@@ -80,6 +80,8 @@ export function BeforeAfterSlider({
         <img
           src={`/api/photos/${afterPhoto.id}`}
           alt="After cleaning"
+          loading="lazy"
+          decoding="async"
           draggable={false}
           className="absolute inset-0 w-full h-full object-cover"
         />
@@ -93,6 +95,8 @@ export function BeforeAfterSlider({
           <img
             src={`/api/photos/${beforePhoto.id}`}
             alt="Before cleaning"
+            loading="lazy"
+            decoding="async"
             draggable={false}
             className="w-full h-full object-cover"
           />

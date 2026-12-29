@@ -3,6 +3,11 @@ import {
   buildItemizedQuoteRows,
   parseQuoteScopeDetails,
 } from "@/lib/quote-scope";
+import {
+  isSquareSandboxMode,
+  SQUARE_SANDBOX_EMAIL_BANNER_HTML,
+  SQUARE_SANDBOX_TEXT_NOTICE,
+} from "@/lib/square-mode";
 
 export type TitanSenderProfile = "SALES" | "INFO" | "NOREPLY";
 
@@ -606,9 +611,11 @@ export function buildPaymentReceivedEmail(params: {
         ? "Hand Cash (Paid to Company)"
         : "Online Payment";
 
-  const subject = isHandCash
+  const sandboxMode = isSquareSandboxMode();
+  const baseSubject = isHandCash
     ? `Hand Cash Payment Confirmation (${amountFormatted} incl. GST) — ${refCode} | Squeaky Kleaners`
     : `Payment Received (${amountFormatted} incl. GST) — ${refCode} | Squeaky Kleaners`;
+  const subject = sandboxMode ? `[SANDBOX TEST] ${baseSubject}` : baseSubject;
 
   const disputeSubject = encodeURIComponent(
     `Hand Cash Payment Issue — ${refCode} (${amountFormatted})`
@@ -689,6 +696,7 @@ export function buildPaymentReceivedEmail(params: {
     : "";
 
   const bodyHtml = `
+    ${sandboxMode ? SQUARE_SANDBOX_EMAIL_BANNER_HTML : ""}
     <p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#334155;">
       Hi <strong>${escapeHtml(params.customerName)}</strong>,
     </p>
@@ -975,11 +983,14 @@ export function buildPaymentRequestEmail(params: {
     params.paymentUrlOrDetails.startsWith("http://") ||
     params.paymentUrlOrDetails.startsWith("https://");
 
-  const subject = isDeposit
+  const sandboxMode = isSquareSandboxMode();
+  const baseSubject = isDeposit
     ? `Action Required: ${amountFormatted} Advance Deposit to Confirm Your Booking (${params.refTag}) — Squeaky Kleaners`
     : `Payment Request (${amountFormatted}) for Your Cleaning Service (${params.refTag}) — Squeaky Kleaners`;
+  const subject = sandboxMode ? `[SANDBOX TEST] ${baseSubject}` : baseSubject;
 
   const text = [
+    ...(sandboxMode ? [SQUARE_SANDBOX_TEXT_NOTICE, ``] : []),
     `Hi ${params.customerName},`,
     ``,
     isDeposit
@@ -1115,6 +1126,7 @@ export function buildPaymentRequestEmail(params: {
   }
 
   const bodyHtml = `
+    ${sandboxMode ? SQUARE_SANDBOX_EMAIL_BANNER_HTML : ""}
     <p style="margin:0 0 10px;font-size:15px;line-height:1.5;color:#07222b;">
       Hi <strong>${escapeHtml(params.customerName)}</strong>,
     </p>
@@ -1429,8 +1441,10 @@ export function buildLeadQuoteInvoiceEmail(params: {
   const greeting = params.customerName.trim() || "Valued Customer";
   const subtotalExGst = Number((params.totalAmount / 1.1).toFixed(2));
   const gstPortion = Number((params.totalAmount - subtotalExGst).toFixed(2));
+  const sandboxMode = isSquareSandboxMode();
   const formattedTotal = `A$${params.totalAmount.toFixed(2)} AUD`;
-  const subject = `Squeaky Kleaners Cleaning Quote (${params.leadId}) — ${formattedTotal} (incl. GST)`;
+  const baseSubject = `Squeaky Kleaners Cleaning Quote (${params.leadId}) — ${formattedTotal} (incl. GST)`;
+  const subject = sandboxMode ? `[SANDBOX TEST] ${baseSubject}` : baseSubject;
 
   const scope = parseQuoteScopeDetails(params.notes);
   const lineItems = buildItemizedQuoteRows({
@@ -1441,6 +1455,7 @@ export function buildLeadQuoteInvoiceEmail(params: {
   });
 
   const text = [
+    ...(sandboxMode ? [SQUARE_SANDBOX_TEXT_NOTICE, ``] : []),
     `Hi ${greeting},`,
     ``,
     `Thank you for enquiring with Squeaky Kleaners! Please find your official cleaning quote below (PDF attached):`,
@@ -1477,6 +1492,7 @@ export function buildLeadQuoteInvoiceEmail(params: {
   ].join("\n");
 
   const bodyHtml = `
+    ${sandboxMode ? SQUARE_SANDBOX_EMAIL_BANNER_HTML : ""}
     <p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#334155;">
       Hi <strong>${escapeHtml(greeting)}</strong>,
     </p>
@@ -1500,7 +1516,7 @@ export function buildLeadQuoteInvoiceEmail(params: {
           ? lineItems
               .map(
                 (li) =>
-                  `<tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;">${escapeHtml(li.title)} (ex. GST)</td><td style="padding:6px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">A$${li.unitExGst.toFixed(2)}</td></tr>`
+                  `<tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;">${li.qty !== "1" ? `${escapeHtml(li.qty)}&times; ` : ""}${escapeHtml(li.title)} (ex. GST)</td><td style="padding:6px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">A$${li.unitExGst.toFixed(2)}</td></tr>`
               )
               .join("")
           : ""
@@ -1572,8 +1588,10 @@ export function buildFinalJobInvoiceEmail(params: {
   const subtotalExGst = Number((overallTotal / 1.1).toFixed(2));
   const gstPortion = Number((overallTotal - subtotalExGst).toFixed(2));
 
+  const sandboxMode = isSquareSandboxMode();
   const scope = parseQuoteScopeDetails(params.notes);
-  const subject = `Final Tax Invoice & Payment Summary (${params.jobId}) — A$${overallTotal.toFixed(2)} AUD | Squeaky Kleaners`;
+  const baseSubject = `Final Tax Invoice & Payment Summary (${params.jobId}) — A$${overallTotal.toFixed(2)} AUD | Squeaky Kleaners`;
+  const subject = sandboxMode ? `[SANDBOX TEST] ${baseSubject}` : baseSubject;
 
   const formatPaymentLabel = (p: { kind: string; method: string }) => {
     const k =
@@ -1594,6 +1612,7 @@ export function buildFinalJobInvoiceEmail(params: {
   };
 
   const text = [
+    ...(sandboxMode ? [SQUARE_SANDBOX_TEXT_NOTICE, ``] : []),
     `Hi ${greeting},`,
     ``,
     `Thank you for choosing Squeaky Kleaners! Your cleaning service (${params.jobId}) is now complete. Please find your official Final Tax Invoice PDF attached with the complete breakdown of your advance deposit and final balance payments:`,
@@ -1648,6 +1667,7 @@ export function buildFinalJobInvoiceEmail(params: {
       : `<tr><td colspan="2" style="padding:6px 0;color:#64748b;">No payments recorded yet.</td></tr>`;
 
   const bodyHtml = `
+    ${sandboxMode ? SQUARE_SANDBOX_EMAIL_BANNER_HTML : ""}
     <p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#334155;">
       Hi <strong>${escapeHtml(greeting)}</strong>,
     </p>
@@ -2037,6 +2057,196 @@ export function buildJobReviewRequestEmail(params: {
     html: wrapBrandedHtml(
       "Thank You for Choosing Us!",
       "Job Completed • Review Request",
+      bodyHtml
+    ),
+  };
+}
+
+/**
+ * Branded 1-month advance renewal reminder sent FIRST to Admin (Owner)
+ * with a one-click "Noticed" button. If not clicked within 5 days, an escalation
+ * email is automatically sent to the Developer.
+ */
+export function buildSubscriptionAdminReminderEmail(params: {
+  subscriptionId: string;
+  name: string;
+  provider?: string | null;
+  category: string;
+  billingCycle: string;
+  costAmount: number;
+  endDate: string;
+  daysLeft: number;
+  autoRenew: boolean;
+  notes?: string | null;
+  noticeUrl: string;
+  recordsUrl: string;
+}): { subject: string; text: string; html: string } {
+  const daysText =
+    params.daysLeft < 0
+      ? `Expired ${Math.abs(params.daysLeft)} day(s) ago`
+      : params.daysLeft === 0
+        ? "Ends today"
+        : `${params.daysLeft} day(s) remaining`;
+
+  const costText =
+    params.costAmount > 0 ? `A$${params.costAmount.toFixed(2)} AUD` : "Not set";
+
+  const subject = `Subscription Renewal Alert: ${params.name} ends ${params.endDate} (${daysText}) — Squeaky CRM`;
+
+  const text = [
+    `Hi Admin,`,
+    ``,
+    `Your subscription "${params.name}"${params.provider ? ` (${params.provider})` : ""} is approaching its end/renewal date within 1 month.`,
+    ``,
+    `Record ID: ${params.subscriptionId}`,
+    `Subscription: ${params.name}`,
+    ...(params.provider ? [`Provider: ${params.provider}`] : []),
+    `Category: ${params.category}`,
+    `Billing Cycle: ${params.billingCycle}`,
+    `Cost: ${costText}`,
+    `End / Renewal Date: ${params.endDate} (${daysText})`,
+    `Auto-Renew: ${params.autoRenew ? "Enabled" : "Disabled / Manual"}`,
+    ...(params.notes ? [`Notes: ${params.notes}`] : []),
+    ``,
+    `ACTION REQUIRED — Click "Noticed" within 5 days:`,
+    params.noticeUrl,
+    ``,
+    `If you do not click "Noticed" within 5 days, the CRM will automatically escalate and email the Developer team.`,
+    ``,
+    `View in CRM: ${params.recordsUrl}`,
+  ].join("\n");
+
+  const bodyHtml = `
+    <p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#334155;">
+      Hi <strong>Admin</strong>,
+    </p>
+    <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#334155;">
+      The following subscription in <strong>Operations &rarr; Records</strong> is due to end within 1 month. Please review and click <strong>Noticed</strong> below to acknowledge:
+    </p>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f3f8f8;border:1px solid #cde0e3;border-radius:12px;padding:14px 16px;margin-bottom:16px;font-size:13px;">
+      <tr><td style="padding:5px 0;color:#475569;">Record ID</td><td style="padding:5px 0;font-family:monospace;font-weight:700;text-align:right;color:#07222b;">${escapeHtml(params.subscriptionId)}</td></tr>
+      <tr><td style="padding:5px 0;color:#475569;border-top:1px solid #e2eef0;">Subscription</td><td style="padding:5px 0;font-weight:700;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(params.name)}</td></tr>
+      ${params.provider ? `<tr><td style="padding:5px 0;color:#475569;border-top:1px solid #e2eef0;">Provider</td><td style="padding:5px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(params.provider)}</td></tr>` : ""}
+      <tr><td style="padding:5px 0;color:#475569;border-top:1px solid #e2eef0;">Category / Cycle</td><td style="padding:5px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(params.category)} &bull; ${escapeHtml(params.billingCycle)}</td></tr>
+      <tr><td style="padding:5px 0;color:#475569;border-top:1px solid #e2eef0;">Cost</td><td style="padding:5px 0;font-weight:700;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(costText)}</td></tr>
+      <tr><td style="padding:5px 0;color:#475569;border-top:1px solid #e2eef0;">End / Renewal Date</td><td style="padding:5px 0;font-weight:800;text-align:right;color:#b91c1c;border-top:1px solid #e2eef0;">${escapeHtml(params.endDate)} (${escapeHtml(daysText)})</td></tr>
+      <tr><td style="padding:5px 0;color:#475569;border-top:1px solid #e2eef0;">Auto-Renew</td><td style="padding:5px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${params.autoRenew ? "Enabled" : "Manual Renewal"}</td></tr>
+      ${params.notes ? `<tr><td style="padding:5px 0;color:#475569;border-top:1px solid #e2eef0;">Notes</td><td style="padding:5px 0;font-weight:500;text-align:right;color:#334155;border-top:1px solid #e2eef0;">${escapeHtml(params.notes)}</td></tr>` : ""}
+    </table>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-bottom:16px;">
+      <tr><td align="center">
+        <table role="presentation" cellspacing="0" cellpadding="0" border="0"><tr>
+          <td align="center" bgcolor="#059669" style="border-radius:10px;background-color:#059669;">
+            <a href="${escapeHtml(params.noticeUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:14px 30px;font-size:15px;font-weight:800;color:#ffffff;text-decoration:none;border-radius:10px;">&#10003; Noticed</a>
+          </td>
+        </tr></table>
+      </td></tr>
+    </table>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-bottom:14px;">
+      <tr>
+        <td style="background:#fffbeb;border:1px solid #fde68a;border-left:4px solid #f59e0b;border-radius:10px;padding:11px 14px;font-size:12.5px;line-height:1.5;color:#78350f;">
+          <strong>5-Day Escalation Rule:</strong> If <strong>Noticed</strong> is not clicked within <strong>5 days</strong>, an escalation alert will automatically be emailed to the Developer team.
+        </td>
+      </tr>
+    </table>
+    <p style="margin:0;font-size:12px;color:#64748b;text-align:center;">
+      <a href="${escapeHtml(params.recordsUrl)}" style="color:#0a6c7a;font-weight:700;text-decoration:none;">Open Operations &rarr; Records in CRM</a>
+    </p>
+  `;
+
+  return {
+    subject,
+    text,
+    html: wrapBrandedHtml(
+      "Subscription Ending Soon",
+      "1-Month Renewal Reminder • Admin Notice",
+      bodyHtml
+    ),
+  };
+}
+
+/**
+ * Escalation email sent to Developers if Admin has NOT clicked "Noticed"
+ * within 5 days of receiving the 1-month subscription expiry reminder.
+ */
+export function buildSubscriptionDeveloperEscalationEmail(params: {
+  subscriptionId: string;
+  name: string;
+  provider?: string | null;
+  category: string;
+  billingCycle: string;
+  costAmount: number;
+  endDate: string;
+  daysLeft: number;
+  adminRemindedAt: string;
+  noticeUrl: string;
+  recordsUrl: string;
+}): { subject: string; text: string; html: string } {
+  const daysText =
+    params.daysLeft < 0
+      ? `Expired ${Math.abs(params.daysLeft)} day(s) ago`
+      : params.daysLeft === 0
+        ? "Ends today"
+        : `${params.daysLeft} day(s) remaining`;
+
+  const costText =
+    params.costAmount > 0 ? `A$${params.costAmount.toFixed(2)} AUD` : "Not set";
+
+  const subject = `[ESCALATION] Subscription Renewal Unnoticed (5+ Days): ${params.name} ends ${params.endDate}`;
+
+  const text = [
+    `Hi Developer Team,`,
+    ``,
+    `ESCALATION ALERT: Admin was emailed 5+ days ago (${params.adminRemindedAt}) about the subscription "${params.name}" expiring on ${params.endDate} (${daysText}), and has NOT clicked "Noticed" yet.`,
+    ``,
+    `Record ID: ${params.subscriptionId}`,
+    `Subscription: ${params.name}`,
+    ...(params.provider ? [`Provider: ${params.provider}`] : []),
+    `Category: ${params.category} (${params.billingCycle})`,
+    `Cost: ${costText}`,
+    `End / Renewal Date: ${params.endDate} (${daysText})`,
+    ``,
+    `Mark as Noticed: ${params.noticeUrl}`,
+    `Manage in CRM: ${params.recordsUrl}`,
+  ].join("\n");
+
+  const bodyHtml = `
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 16px;">
+      <tr>
+        <td style="background:#fef2f2;border:1.5px solid #fca5a5;border-left:5px solid #dc2626;border-radius:10px;padding:12px 14px;font-size:13px;line-height:1.55;color:#7f1d1d;">
+          <strong style="color:#991b1b;">5-Day Unnoticed Escalation:</strong> Admin was emailed on <strong>${escapeHtml(params.adminRemindedAt.slice(0, 10))}</strong> about this expiring subscription and has <strong>not clicked Noticed</strong> within 5 days.
+        </td>
+      </tr>
+    </table>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:12px;padding:14px 16px;margin-bottom:16px;font-size:13px;">
+      <tr><td style="padding:5px 0;color:#475569;">Record ID</td><td style="padding:5px 0;font-family:monospace;font-weight:700;text-align:right;color:#07222b;">${escapeHtml(params.subscriptionId)}</td></tr>
+      <tr><td style="padding:5px 0;color:#475569;border-top:1px solid #e2e8f0;">Subscription</td><td style="padding:5px 0;font-weight:700;text-align:right;color:#0f172a;border-top:1px solid #e2e8f0;">${escapeHtml(params.name)}</td></tr>
+      ${params.provider ? `<tr><td style="padding:5px 0;color:#475569;border-top:1px solid #e2e8f0;">Provider</td><td style="padding:5px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2e8f0;">${escapeHtml(params.provider)}</td></tr>` : ""}
+      <tr><td style="padding:5px 0;color:#475569;border-top:1px solid #e2e8f0;">Category / Cycle</td><td style="padding:5px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2e8f0;">${escapeHtml(params.category)} &bull; ${escapeHtml(params.billingCycle)}</td></tr>
+      <tr><td style="padding:5px 0;color:#475569;border-top:1px solid #e2e8f0;">Cost</td><td style="padding:5px 0;font-weight:700;text-align:right;color:#0f172a;border-top:1px solid #e2e8f0;">${escapeHtml(costText)}</td></tr>
+      <tr><td style="padding:5px 0;color:#475569;border-top:1px solid #e2e8f0;">End / Renewal Date</td><td style="padding:5px 0;font-weight:800;text-align:right;color:#dc2626;border-top:1px solid #e2e8f0;">${escapeHtml(params.endDate)} (${escapeHtml(daysText)})</td></tr>
+    </table>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-bottom:14px;">
+      <tr><td align="center">
+        <table role="presentation" cellspacing="0" cellpadding="0" border="0"><tr>
+          <td align="center" bgcolor="#0a6c7a" style="border-radius:10px;background-color:#0a6c7a;">
+            <a href="${escapeHtml(params.recordsUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:13px 24px;font-size:14px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:10px;">Open Operations &rarr; Records</a>
+          </td>
+          <td width="10"></td>
+          <td align="center" bgcolor="#059669" style="border-radius:10px;background-color:#059669;">
+            <a href="${escapeHtml(params.noticeUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:13px 22px;font-size:14px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:10px;">&#10003; Mark Noticed</a>
+          </td>
+        </tr></table>
+      </td></tr>
+    </table>
+  `;
+
+  return {
+    subject,
+    text,
+    html: wrapBrandedHtml(
+      "Developer Escalation Alert",
+      "Subscription Renewal Unnoticed (5+ Days)",
       bodyHtml
     ),
   };
