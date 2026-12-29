@@ -75,7 +75,7 @@ export function StripePaymentQrCard({
   );
   const [sendEmail, setSendEmail] = useState<boolean>(Boolean(customerEmail));
   const [sendWhatsapp, setSendWhatsapp] = useState<boolean>(false);
-  const [sendSms, setSendSms] = useState<boolean>(false);
+  const [sendSms, setSendSms] = useState<boolean>(Boolean(customerPhone));
   const [creating, setCreating] = useState(false);
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState<string | null>(null);

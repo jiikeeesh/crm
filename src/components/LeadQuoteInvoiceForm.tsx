@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { sendLeadQuoteInvoiceSafeAction } from "@/actions/leads";
-import { CheckCircle2, Mail } from "lucide-react";
+import { CheckCircle2, Mail, MessageSquare } from "lucide-react";
 
 function round2(n: number): number {
   return Math.round(n * 100) / 100;
@@ -20,12 +20,14 @@ export function LeadQuoteInvoiceForm({
   leadId,
   defaultAmount,
   hasEmail,
+  hasPhone = false,
   alreadySent,
 }: {
   leadId: string;
   /** Stored lead.quotedAmount (Incl. GST) */
   defaultAmount: number;
   hasEmail: boolean;
+  hasPhone?: boolean;
   alreadySent: boolean;
 }) {
   const router = useRouter();
@@ -34,6 +36,8 @@ export function LeadQuoteInvoiceForm({
   const [exGstInput, setExGstInput] = useState(
     defaultAmount > 0 ? String(round2(defaultAmount / 1.1)) : ""
   );
+  const [sendEmail, setSendEmail] = useState(hasEmail);
+  const [sendSms, setSendSms] = useState(hasPhone);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sentNotice, setSentNotice] = useState<string | null>(null);
@@ -43,14 +47,30 @@ export function LeadQuoteInvoiceForm({
   const gstAmount = round2(validEx * 0.1);
   const inclGstTotal = round2(validEx + gstAmount);
 
+  const activeEmail = sendEmail && hasEmail;
+  const activeSms = sendSms && hasPhone;
+  const canSubmit = (activeEmail || activeSms) && !sending;
+
+  const channelLabel =
+    activeEmail && activeSms
+      ? "Email + SMS"
+      : activeEmail
+        ? "Email (PDF)"
+        : activeSms
+          ? "SMS"
+          : "Select Channel";
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!canSubmit) return;
     setSending(true);
     setError(null);
     setSentNotice(null);
     try {
       const fd = new FormData();
       fd.set("leadId", leadId);
+      fd.set("sendEmail", activeEmail ? "true" : "false");
+      fd.set("sendSms", activeSms ? "true" : "false");
       if (stripeQuoteId.trim()) {
         fd.set("stripeQuoteId", stripeQuoteId.trim());
       }
@@ -62,7 +82,7 @@ export function LeadQuoteInvoiceForm({
         setError(res.error || "Could not send quote.");
       } else {
         setSentNotice(
-          `Official Quote PDF emailed (${fmt(validEx)} ex. GST + ${fmt(gstAmount)} GST = ${fmt(inclGstTotal)} incl. GST)!`
+          `Quote sent via ${channelLabel} (${fmt(validEx)} ex. GST + ${fmt(gstAmount)} GST = ${fmt(inclGstTotal)} incl. GST)!`
         );
         setStripeQuoteId("");
         router.refresh();
@@ -141,21 +161,64 @@ export function LeadQuoteInvoiceForm({
           </div>
         </div>
       </div>
+      {/* Delivery Channel Selection (Manual: Email, SMS, or Both) */}
+      <div className="grid grid-cols-2 gap-2 pt-0.5">
+        <label
+          className={`flex items-center gap-2 px-2.5 py-2 rounded-lg border text-xs font-semibold cursor-pointer transition ${
+            activeEmail
+              ? "bg-teal-50 border-[#0a6c7a] text-[#07222b]"
+              : "bg-white border-slate-200 text-slate-600"
+          } ${!hasEmail ? "opacity-50 cursor-not-allowed" : ""}`}
+        >
+          <input
+            type="checkbox"
+            checked={activeEmail}
+            disabled={!hasEmail}
+            onChange={(e) => setSendEmail(e.target.checked)}
+            className="w-3.5 h-3.5 accent-[#0a6c7a]"
+          />
+          <Mail className="w-3.5 h-3.5 text-[#0a6c7a] shrink-0" />
+          <span>Email (PDF)</span>
+        </label>
+
+        <label
+          className={`flex items-center gap-2 px-2.5 py-2 rounded-lg border text-xs font-semibold cursor-pointer transition ${
+            activeSms
+              ? "bg-teal-50 border-[#0a6c7a] text-[#07222b]"
+              : "bg-white border-slate-200 text-slate-600"
+          } ${!hasPhone ? "opacity-50 cursor-not-allowed" : ""}`}
+        >
+          <input
+            type="checkbox"
+            checked={activeSms}
+            disabled={!hasPhone}
+            onChange={(e) => setSendSms(e.target.checked)}
+            className="w-3.5 h-3.5 accent-[#0a6c7a]"
+          />
+          <MessageSquare className="w-3.5 h-3.5 text-[#0a6c7a] shrink-0" />
+          <span>SMS (Details)</span>
+        </label>
+      </div>
+
       <button
         type="submit"
-        disabled={!hasEmail || sending}
+        disabled={!canSubmit}
         className="w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 bg-[#0a6c7a] hover:bg-[#085864] disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-bold rounded-lg cursor-pointer"
       >
-        <Mail className="w-3.5 h-3.5" />
+        {activeEmail ? (
+          <Mail className="w-3.5 h-3.5" />
+        ) : (
+          <MessageSquare className="w-3.5 h-3.5" />
+        )}
         {sending
-          ? "Creating & Sending Quote PDF..."
+          ? `Sending via ${channelLabel}...`
           : alreadySent
-            ? "Resend Quote PDF"
-            : "Send Quote PDF"}
+            ? `Resend Quote (${channelLabel})`
+            : `Send Quote (${channelLabel})`}
       </button>
-      {!hasEmail && (
+      {!hasEmail && !hasPhone && (
         <div className="text-[11px] text-rose-600">
-          Add a customer email address to this lead first to send the quote.
+          Add a customer email or phone number to this lead first to send the quote.
         </div>
       )}
     </form>

@@ -109,12 +109,15 @@ export async function approveQuoteAndGetCheckoutLink(
 
   if (!depositLink && authorId && !alreadyPaid) {
     try {
+      const autoChannels: ("EMAIL" | "SMS")[] = [];
+      if (lead.email) autoChannels.push("EMAIL");
+      if (lead.phone) autoChannels.push("SMS");
       const created = await createStripeCheckoutLink(db, {
         actorId: authorId,
         leadId: lead.id,
         purpose: "DEPOSIT",
         amount: DEPOSIT_TOTAL_AUD,
-        sendChannels: lead.email ? ["EMAIL"] : [],
+        sendChannels: autoChannels,
       });
       depositLink = {
         id: created.id,

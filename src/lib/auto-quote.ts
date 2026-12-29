@@ -112,14 +112,18 @@ export async function maybeAutoSendLeadQuote(
     ],
   });
 
-  // Notify customer via SMS that their quote has been sent to their email
+  // Automatically send BOTH Email AND full Quote SMS with exact itemized breakdown + Proceed link
   await sendQuoteSentSms(db, {
     leadId: params.leadId,
     customerName: params.customerName,
     phone: params.phone,
     email,
     serviceType: params.serviceType,
+    serviceAddress: params.serviceAddress,
+    preferredDate: params.preferredDate,
+    notes: params.notes || null,
     totalInclGst: total,
+    approvalUrl,
   });
 
   await db

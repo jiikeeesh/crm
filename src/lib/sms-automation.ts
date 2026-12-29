@@ -1,6 +1,11 @@
 import type { Database } from "@/db";
 import { sendNotification } from "@/lib/notifications";
 import { normalizeDialablePhone } from "@/lib/ringotel";
+import {
+  buildItemizedQuoteRows,
+  parseQuoteScopeDetails,
+} from "@/lib/quote-scope";
+import { isSquareSandboxMode } from "@/lib/square-mode";
 
 export const GOOGLE_REVIEW_LINK =
   "https://www.google.com/search?q=Squeaky+Kleaners+Sydney+reviews#lrd=0x237be1c91b098c6d:0x133779431bba3247,3,,,,";
@@ -29,20 +34,76 @@ export function buildLeadThankYouSms(params: {
 }
 
 /**
- * 2. Quote Emailed — "We Sent Your Quote to Your Email" SMS
+ * 2. Quote Sent — Full Quote Details + Direct "Proceed Further" Link SMS
+ * Mirrors all key details sent in the official Quote Email (items, GST breakdown,
+ * advance deposit clause, and 1-click Proceed Further link).
  */
 export function buildQuoteSentSms(params: {
+  leadId?: string;
   customerName: string;
   serviceType: string;
+  serviceAddress?: string | null;
+  preferredDate?: string | null;
+  notes?: string | null;
   totalInclGst: number;
   email?: string | null;
+  approvalUrl?: string | null;
 }): string {
-  const emailHint = params.email ? ` (${params.email})` : "";
-  const totalPart =
-    params.totalInclGst > 0
-      ? ` for ${fmtAud(params.totalInclGst)} incl. GST`
-      : "";
-  return `Hi ${firstName(params.customerName)}, we have just sent your Squeaky Kleaners quote for ${params.serviceType || "your cleaning service"}${totalPart} to your email${emailHint}. Please check your inbox or spam folder and click "Proceed Further" to lock in your booking! — Squeaky Kleaners (02 9070 3139)`;
+  const totalIncl = Number((params.totalInclGst || 0).toFixed(2));
+  const exGst = Number((totalIncl / 1.1).toFixed(2));
+  const gst = Number((totalIncl - exGst).toFixed(2));
+  const scope = parseQuoteScopeDetails(params.notes);
+  const rows =
+    totalIncl > 0
+      ? buildItemizedQuoteRows({
+          serviceTitle: params.serviceType || "Cleaning Service",
+          serviceAddress: params.serviceAddress,
+          totalInclGst: totalIncl,
+          scope,
+        })
+      : [];
+
+  const sandboxPrefix = isSquareSandboxMode() ? "[SANDBOX TEST] " : "";
+  const lines: string[] = [
+    `${sandboxPrefix}Hi ${firstName(params.customerName)}, here is your Squeaky Kleaners quote${params.leadId ? ` (${params.leadId})` : ""}:`,
+    `Service: ${params.serviceType || "Cleaning Service"}`,
+  ];
+
+  if (params.serviceAddress) {
+    lines.push(`Address: ${params.serviceAddress}`);
+  }
+  if (params.preferredDate) {
+    lines.push(`Preferred Date: ${params.preferredDate}`);
+  }
+  if (rows.length > 1) {
+    lines.push(
+      `Breakdown (ex. GST): ${rows
+        .map(
+          (r) =>
+            `${r.qty !== "1" ? `${r.qty}x ` : ""}${r.title} A$${r.unitExGst.toFixed(2)}`
+        )
+        .join(", ")}`
+    );
+  } else if (scope.items.length > 0) {
+    lines.push(`Items: ${scope.items.join(", ")}`);
+  }
+  if (scope.floor) {
+    lines.push(`Floor/Access: ${scope.floor}`);
+  }
+  if (totalIncl > 0) {
+    lines.push(
+      `Subtotal: ${fmtAud(exGst)} + GST (10%): ${fmtAud(gst)} = Total: ${fmtAud(totalIncl)} incl. GST`
+    );
+  }
+  lines.push(`Advance Deposit to Confirm: A$110.00 ($100 + 10% GST).`);
+  if (params.approvalUrl) {
+    lines.push(`Proceed & Pay Deposit: ${params.approvalUrl}`);
+  } else if (params.email) {
+    lines.push(`Full Quote PDF also sent to ${params.email}.`);
+  }
+  lines.push(`— Squeaky Kleaners Pty Ltd | 02 9070 3139`);
+
+  return lines.join("\n");
 }
 
 /**
@@ -137,7 +198,11 @@ export async function sendQuoteSentSms(
     phone?: string | null;
     email?: string | null;
     serviceType: string;
+    serviceAddress?: string | null;
+    preferredDate?: string | null;
+    notes?: string | null;
     totalInclGst: number;
+    approvalUrl?: string | null;
   }
 ): Promise<boolean> {
   return dispatchAutomatedSms(db, {
@@ -145,10 +210,15 @@ export async function sendQuoteSentSms(
     eventType: "QUOTE_SENT_SMS",
     title: `Quote Sent SMS — ${params.customerName} (${params.leadId})`,
     message: buildQuoteSentSms({
+      leadId: params.leadId,
       customerName: params.customerName,
       serviceType: params.serviceType,
+      serviceAddress: params.serviceAddress,
+      preferredDate: params.preferredDate,
+      notes: params.notes,
       totalInclGst: params.totalInclGst,
       email: params.email,
+      approvalUrl: params.approvalUrl,
     }),
     entityType: "LEAD",
     entityId: params.leadId,

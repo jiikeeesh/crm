@@ -850,16 +850,28 @@ export async function sendLeadQuoteInvoiceAction(formData: FormData) {
   const squareRefId = String(
     formData.get("stripeQuoteId") || formData.get("stripeInvoiceId") || ""
   ).trim();
+  const sendEmailFlag = formData.get("sendEmail") !== "false";
+  const sendSmsFlag = formData.get("sendSms") !== "false";
   const customTotalRaw = formData.get("quotedAmount");
   const existing = (
     await db.select().from(leads).where(eq(leads.id, leadId)).limit(1)
   )[0];
   if (!existing) throw new Error("Lead not found.");
 
+  if (!sendEmailFlag && !sendSmsFlag) {
+    throw new Error("Please select at least one delivery channel (Email or SMS).");
+  }
+
   const email = (existing.email || "").trim();
-  if (!email || !email.includes("@")) {
+  const phone = (existing.phone || "").trim();
+  if (sendEmailFlag && (!email || !email.includes("@"))) {
     throw new Error(
-      "This lead needs a valid customer email address before sending the Quote."
+      "This lead needs a valid customer email address to send the Quote via Email."
+    );
+  }
+  if (sendSmsFlag && !phone) {
+    throw new Error(
+      "This lead needs a customer phone number to send the Quote via SMS."
     );
   }
 
@@ -907,62 +919,72 @@ export async function sendLeadQuoteInvoiceAction(formData: FormData) {
     })
     .where(eq(leads.id, leadId));
 
-  const emailContent = buildLeadQuoteInvoiceEmail({
-    customerName: existing.customerName,
-    leadId: existing.id,
-    serviceType: existing.serviceType,
-    serviceAddress: existing.address,
-    preferredDate: existing.preferredDate,
-    notes: existing.notes,
-    totalAmount: parsedTotal,
-    approvalUrl,
-  });
+  const sentChannels: string[] = [];
 
-  const pdfBytes = await generateLeadQuoteInvoicePdf({
-    leadId: existing.id,
-    customerName: existing.customerName,
-    customerEmail: email,
-    customerPhone: existing.phone,
-    serviceType: existing.serviceType,
-    serviceAddress: existing.address,
-    preferredDate: existing.preferredDate,
-    notes: existing.notes,
-    totalAmount: parsedTotal,
-    issuedAt: now,
-    approvalUrl,
-  });
-  const pdfBase64 = Buffer.from(pdfBytes).toString("base64");
-  const pdfFilename = `Squeaky-Kleaners-Quote-${existing.id}.pdf`;
+  if (sendEmailFlag && email) {
+    const emailContent = buildLeadQuoteInvoiceEmail({
+      customerName: existing.customerName,
+      leadId: existing.id,
+      serviceType: existing.serviceType,
+      serviceAddress: existing.address,
+      preferredDate: existing.preferredDate,
+      notes: existing.notes,
+      totalAmount: parsedTotal,
+      approvalUrl,
+    });
 
-  await sendNotification(db, {
-    channel: "EMAIL",
-    recipientContact: email,
-    eventType: "LEAD_QUOTE_INVOICE_SENT",
-    title: emailContent.subject,
-    message: emailContent.text,
-    html: emailContent.html,
-    entityType: "LEAD",
-    entityId: leadId,
-    senderProfile: "SALES",
-    attachments: [
-      {
-        filename: pdfFilename,
-        contentType: "application/pdf",
-        base64: pdfBase64,
-      },
-    ],
-  });
+    const pdfBytes = await generateLeadQuoteInvoicePdf({
+      leadId: existing.id,
+      customerName: existing.customerName,
+      customerEmail: email,
+      customerPhone: existing.phone,
+      serviceType: existing.serviceType,
+      serviceAddress: existing.address,
+      preferredDate: existing.preferredDate,
+      notes: existing.notes,
+      totalAmount: parsedTotal,
+      issuedAt: now,
+      approvalUrl,
+    });
+    const pdfBase64 = Buffer.from(pdfBytes).toString("base64");
+    const pdfFilename = `Squeaky-Kleaners-Quote-${existing.id}.pdf`;
 
-  // Notify customer via SMS that their official quote was sent to their email
-  if (existing.phone) {
+    await sendNotification(db, {
+      channel: "EMAIL",
+      recipientContact: email,
+      eventType: "LEAD_QUOTE_INVOICE_SENT",
+      title: emailContent.subject,
+      message: emailContent.text,
+      html: emailContent.html,
+      entityType: "LEAD",
+      entityId: leadId,
+      senderProfile: "SALES",
+      attachments: [
+        {
+          filename: pdfFilename,
+          contentType: "application/pdf",
+          base64: pdfBase64,
+        },
+      ],
+    });
+    sentChannels.push(`Email (${email})`);
+  }
+
+  // Send full Quote SMS (same itemized details, GST total, deposit clause & Proceed Further link)
+  if (sendSmsFlag && phone) {
     await sendQuoteSentSms(db, {
       leadId: existing.id,
       customerName: existing.customerName,
-      phone: existing.phone,
-      email,
+      phone,
+      email: email || null,
       serviceType: existing.serviceType,
+      serviceAddress: existing.address,
+      preferredDate: existing.preferredDate,
+      notes: existing.notes,
       totalInclGst: parsedTotal,
+      approvalUrl,
     });
+    sentChannels.push(`SMS (${phone})`);
   }
 
   const actId = await nextRecordId(db, "ACTIVITY");
@@ -970,8 +992,8 @@ export async function sendLeadQuoteInvoiceAction(formData: FormData) {
     id: actId,
     leadId,
     authorId: actor.id,
-    type: "EMAIL",
-    summary: `Sent Total Quote (A$${parsedTotal.toFixed(2)}${squareInvoiceNum ? ` • Square Ref ${squareInvoiceNum}` : ""}) with PDF attached to ${email} to unlock Advance Deposit Gate.`,
+    type: sendEmailFlag ? "EMAIL" : "SMS",
+    summary: `Sent Total Quote (A$${parsedTotal.toFixed(2)} incl. GST${squareInvoiceNum ? ` • Square Ref ${squareInvoiceNum}` : ""}) via ${sentChannels.join(" & ")} to unlock Advance Deposit Gate.`,
     shiftLabel: "Quote Sent",
     createdAt: now,
   });

@@ -713,6 +713,7 @@ export default async function LeadDetailPage({
                   leadId={lead.id}
                   defaultAmount={lead.quotedAmount || 0}
                   hasEmail={Boolean(lead.email)}
+                  hasPhone={Boolean(lead.phone)}
                   alreadySent={Boolean(lead.quoteSentAt)}
                 />
               </div>

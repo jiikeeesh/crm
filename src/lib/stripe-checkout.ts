@@ -317,12 +317,39 @@ export async function createStripeCheckoutLink(
       });
       emailedTo = resolvedLead.email;
     } else if ((ch === "WHATSAPP" || ch === "SMS") && resolvedLead?.phone) {
+      const isDepositLink = purpose.toUpperCase() === "DEPOSIT";
+      const dueExGst = Number((amount / 1.1).toFixed(2));
+      const dueGst = Number((amount - dueExGst).toFixed(2));
+      const overallTotal = job?.totalAmount || resolvedLead.quotedAmount || 0;
+      const totalPaidSoFar = Number(
+        priorPaymentRows
+          .reduce((sum, p) => sum + Number(p.amount || 0), 0)
+          .toFixed(2)
+      );
+      const sandboxTag = isSquareSandboxMode() ? "[SANDBOX TEST] " : "";
+      const smsLines = [
+        `${sandboxTag}Hi ${resolvedLead.customerName}, ${
+          isDepositLink
+            ? `please complete your Advance Deposit to confirm your Squeaky Kleaners booking (${refTag}):`
+            : `please complete your remaining Balance Payment for Squeaky Kleaners (${refTag}):`
+        }`,
+        `Service: ${job?.serviceType || resolvedLead.serviceType}`,
+        ...(overallTotal > 0
+          ? [`Overall Total (incl. GST): A$${overallTotal.toFixed(2)} AUD`]
+          : []),
+        ...(totalPaidSoFar > 0
+          ? [`Already Paid: -A$${totalPaidSoFar.toFixed(2)} AUD`]
+          : []),
+        `Amount Due Now: A$${amount.toFixed(2)} AUD (A$${dueExGst.toFixed(2)} ex. GST + A$${dueGst.toFixed(2)} GST)`,
+        `Pay Securely via Square (expires in 30 min): ${generatedUrl}`,
+        `— Squeaky Kleaners Pty Ltd | 02 9070 3139`,
+      ];
       await sendNotification(db, {
         channel: ch,
         recipientContact: resolvedLead.phone,
         eventType: "PAYMENT_LINK_SENT",
         title: `Squeaky Kleaners Payment Link (${refTag})`,
-        message: `Hi ${resolvedLead.customerName}, please complete your ${purpose.toLowerCase()} payment of A$${amount.toFixed(2)} AUD via Square (link expires in 30 minutes): ${generatedUrl}`,
+        message: smsLines.join("\n"),
         entityType: jobId ? "JOB" : "LEAD",
         entityId: jobId || leadId || linkId,
       });
