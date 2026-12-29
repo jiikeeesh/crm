@@ -13,6 +13,7 @@ import {
   jobs,
   leads,
   notifications,
+  refundRequests,
   serviceTypes,
   userGroups,
   users,
@@ -27,6 +28,7 @@ import { StaffDirectoryTable } from "@/components/StaffDirectoryTable";
 import { RingotelConnectCard } from "@/components/RingotelConnectCard";
 import { TechomCallingPanel } from "@/components/TechomCallingPanel";
 import { AdminServicesCatalog } from "@/components/AdminServicesCatalog";
+import { ReviewRefundRequestButtons } from "@/components/RefundPaymentButton";
 import { getRingotelConfig } from "@/lib/ringotel";
 import { checkTechomCallingHealth } from "@/lib/techom-calling";
 import { updateCommissionRulesAction } from "@/actions/admin";
@@ -107,6 +109,7 @@ export default async function AdminPage({
     allJobPhotos,
     allJobsForPhotos,
     allLeadsForPhotos,
+    pendingRefundReqs,
   ] = await Promise.all([
     db.select().from(users),
     db.select().from(groups),
@@ -146,6 +149,11 @@ export default async function AdminPage({
         customerName: leads.customerName,
       })
       .from(leads),
+    db
+      .select()
+      .from(refundRequests)
+      .where(eq(refundRequests.status, "PENDING"))
+      .orderBy(desc(refundRequests.requestedAt)),
   ]);
 
   const unreadAlertsCount = myNotifications.filter(
@@ -628,9 +636,64 @@ export default async function AdminPage({
           </div>
         )}
 
-        {/* TAB 5: DELETION APPROVALS & ROLE PERMISSIONS */}
+        {/* TAB 5: DELETION APPROVALS, REFUND APPROVALS & ROLE PERMISSIONS */}
         {activeTab === "requests" && (
           <div className="space-y-5">
+            <div className="bg-white border border-amber-200 rounded-2xl p-5 shadow-xs space-y-3">
+              <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
+                <Shield className="w-4 h-4 text-amber-600" />
+                Pending Payment Refund Approvals ({pendingRefundReqs.length})
+              </div>
+              {pendingRefundReqs.length === 0 ? (
+                <p className="text-sm text-slate-400">
+                  No pending payment refund requests right now.
+                </p>
+              ) : (
+                <div className="space-y-2.5">
+                  {pendingRefundReqs.map((req) => (
+                    <div
+                      key={req.id}
+                      className="bg-amber-50/60 border border-amber-200 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3"
+                    >
+                      <div>
+                        <div className="text-sm font-bold text-slate-900">
+                          <span className="font-mono text-amber-800 mr-2">
+                            {req.id}
+                          </span>
+                          A${req.amount.toFixed(2)} AUD ({req.paymentKind} •{" "}
+                          {req.paymentMethod.replaceAll("_", " ")})
+                          {req.jobId
+                            ? ` • Job ${req.jobId}`
+                            : req.leadId
+                              ? ` • Lead ${req.leadId}`
+                              : ""}
+                        </div>
+                        <div className="text-xs text-slate-600 mt-0.5">
+                          Payment <span className="font-mono">{req.paymentId}</span> •
+                          Requested by{" "}
+                          <strong>
+                            {userNameMap.get(req.requestedById) ||
+                              req.requestedById}
+                          </strong>{" "}
+                          • {formatDateTime(req.requestedAt)} • “{req.reason}”
+                        </div>
+                      </div>
+                      <ReviewRefundRequestButtons
+                        requestId={req.id}
+                        paymentId={req.paymentId}
+                        amount={req.amount}
+                        reason={req.reason}
+                        requestedByName={
+                          userNameMap.get(req.requestedById) || req.requestedById
+                        }
+                        isOnlinePayment={req.paymentMethod === "ONLINE"}
+                      />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
             <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs space-y-3">
               <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
                 <Trash2 className="w-4 h-4 text-rose-600" />

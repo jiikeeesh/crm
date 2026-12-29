@@ -8,6 +8,7 @@ import {
   jobs,
   leads,
   payments,
+  refundRequests,
   userGroups,
   users,
 } from "@/db/schema";
@@ -23,6 +24,10 @@ import {
   type BillingRecordRow,
 } from "@/components/BillingRecordsPanel";
 import { DeletePaymentButton } from "@/components/DeletePaymentButton";
+import {
+  RefundPaymentButton,
+  ReviewRefundRequestButtons,
+} from "@/components/RefundPaymentButton";
 import {
   clearAllAuditLogsAction,
   deleteAuditLogAction,
@@ -49,6 +54,8 @@ export default async function FinancePage({
   const canReconcile = hasPermission(user, "finance:reconcile");
   const canAdjust = hasPermission(user, "finance:adjust");
   const canManagePayments = hasPermission(user, "records:delete");
+  const canRequestRefund = hasPermission(user, "payments:refund_request");
+  const canApproveRefund = hasPermission(user, "payments:refund_approve");
   const canViewRecords = hasPermission(user, "finance:records");
   const canViewAudit = hasPermission(user, "audit:read");
   const canManageContracts = hasPermission(user, "contracts:manage");
@@ -73,6 +80,7 @@ export default async function FinancePage({
     devGroups,
     rawAudits,
     leadQuoteAudits,
+    allRefundReqs,
   ] = await Promise.all([
     db.select().from(payments).orderBy(desc(payments.recordedAt)),
     db.select().from(jobs).orderBy(desc(jobs.updatedAt)),
@@ -104,7 +112,10 @@ export default async function FinancePage({
           )
           .orderBy(asc(auditLogs.createdAt))
       : Promise.resolve([]),
+    db.select().from(refundRequests).orderBy(desc(refundRequests.requestedAt)),
   ]);
+
+  const pendingRefundReqs = allRefundReqs.filter((r) => r.status === "PENDING");
 
   // Build Lead & Job Payment Records when Records tab is active
   const billingRecords: BillingRecordRow[] = [];
@@ -793,6 +804,51 @@ export default async function FinancePage({
         {/* Stripe Invoices: Import & Send to Clients */}
         <StripeInvoicesPanel />
 
+        {/* Pending Refund Requests Banner (Admin/Developer Approve with Double Confirmation) */}
+        {pendingRefundReqs.length > 0 && (canRequestRefund || canApproveRefund) && (
+          <div className="bg-amber-50 border border-amber-200 rounded-2xl p-5 space-y-3">
+            <div className="text-sm font-bold text-amber-950">
+              Pending Payment Refund Approvals ({pendingRefundReqs.length})
+            </div>
+            <div className="space-y-2.5">
+              {pendingRefundReqs.map((r) => (
+                <div
+                  key={r.id}
+                  className="bg-white border border-amber-200 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs"
+                >
+                  <div>
+                    <div className="font-bold text-slate-900">
+                      <span className="font-mono text-amber-800 mr-2">{r.id}</span>
+                      A${r.amount.toFixed(2)} Refund ({r.paymentKind} •{" "}
+                      {r.paymentMethod.replaceAll("_", " ")})
+                      {r.jobId ? ` • Job ${r.jobId}` : r.leadId ? ` • Lead ${r.leadId}` : ""}
+                    </div>
+                    <div className="text-slate-600 mt-0.5">
+                      Payment <span className="font-mono">{r.paymentId}</span> • Requested by{" "}
+                      <strong>{userMap.get(r.requestedById) || r.requestedById}</strong> • “
+                      {r.reason}”
+                    </div>
+                  </div>
+                  {canApproveRefund ? (
+                    <ReviewRefundRequestButtons
+                      requestId={r.id}
+                      paymentId={r.paymentId}
+                      amount={r.amount}
+                      reason={r.reason}
+                      requestedByName={userMap.get(r.requestedById) || "Staff"}
+                      isOnlinePayment={r.paymentMethod === "ONLINE"}
+                    />
+                  ) : (
+                    <span className="px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 font-semibold">
+                      Awaiting Admin / Developer Approval
+                    </span>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* Locked Payment Ledger */}
         <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
           <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
@@ -924,6 +980,34 @@ export default async function FinancePage({
                         </button>
                       </form>
                     </details>
+                    {p.amount > 0 &&
+                      p.kind !== "REFUND" &&
+                      (canRequestRefund || canApproveRefund) && (() => {
+                        const reqs = allRefundReqs.filter((r) => r.paymentId === p.id);
+                        const hasPending = reqs.some((r) => r.status === "PENDING");
+                        const refunded = reqs
+                          .filter((r) => r.status === "APPROVED")
+                          .reduce((s, r) => s + Number(r.amount || 0), 0);
+                        const maxRef = Number(Math.max(0, p.amount - refunded).toFixed(2));
+                        return (
+                          <RefundPaymentButton
+                            paymentId={p.id}
+                            maxRefundAmount={maxRef}
+                            kindLabel={p.kind}
+                            methodLabel={p.method.replaceAll("_", " ")}
+                            isOnlinePayment={p.method === "ONLINE"}
+                            canDirectApprove={canApproveRefund}
+                            disabledReason={
+                              hasPending
+                                ? "Refund Pending"
+                                : maxRef <= 0
+                                  ? "Refunded"
+                                  : null
+                            }
+                            compact
+                          />
+                        );
+                      })()}
                     <DeletePaymentButton
                       paymentId={p.id}
                       amountFormatted={formatCurrency(p.amount)}
@@ -1103,6 +1187,33 @@ export default async function FinancePage({
                             </button>
                           </form>
                         </details>
+                        {p.amount > 0 &&
+                          p.kind !== "REFUND" &&
+                          (canRequestRefund || canApproveRefund) && (() => {
+                            const reqs = allRefundReqs.filter((r) => r.paymentId === p.id);
+                            const hasPending = reqs.some((r) => r.status === "PENDING");
+                            const refunded = reqs
+                              .filter((r) => r.status === "APPROVED")
+                              .reduce((s, r) => s + Number(r.amount || 0), 0);
+                            const maxRef = Number(Math.max(0, p.amount - refunded).toFixed(2));
+                            return (
+                              <RefundPaymentButton
+                                paymentId={p.id}
+                                maxRefundAmount={maxRef}
+                                kindLabel={p.kind}
+                                methodLabel={p.method.replaceAll("_", " ")}
+                                isOnlinePayment={p.method === "ONLINE"}
+                                canDirectApprove={canApproveRefund}
+                                disabledReason={
+                                  hasPending
+                                    ? "Refund Pending"
+                                    : maxRef <= 0
+                                      ? "Refunded"
+                                      : null
+                                }
+                              />
+                            );
+                          })()}
                         <DeletePaymentButton
                           paymentId={p.id}
                           amountFormatted={formatCurrency(p.amount)}

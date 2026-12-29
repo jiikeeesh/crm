@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq, isNull, or } from "drizzle-orm";
 import { getDb } from "@/db";
 import { ensureSeeded } from "@/db/seed";
 import {
@@ -12,6 +12,7 @@ import {
   leads,
   paymentLinks,
   payments,
+  refundRequests,
   users,
 } from "@/db/schema";
 import { requirePagePermission } from "@/lib/auth";
@@ -34,6 +35,10 @@ import {
 } from "@/actions/deletions";
 import { StripePaymentQrCard } from "@/components/StripePaymentQrCard";
 import { StripeInvoicesPanel } from "@/components/StripeInvoicesPanel";
+import {
+  RefundPaymentButton,
+  ReviewRefundRequestButtons,
+} from "@/components/RefundPaymentButton";
 import {
   DEPOSIT_TOTAL_AUD,
   getPaymentLinkExpiresAt,
@@ -69,6 +74,8 @@ export default async function JobDetailPage({
   const canFinance = hasPermission(user, "finance:view");
   const canDirectDelete = hasPermission(user, "records:delete");
   const canRequestDeleteJob = hasPermission(user, "delete:request_all");
+  const canRequestRefund = hasPermission(user, "payments:refund_request");
+  const canApproveRefund = hasPermission(user, "payments:refund_approve");
   const { id } = await params;
 
   const db = await getDb();
@@ -87,13 +94,19 @@ export default async function JobDetailPage({
     jobPaymentLinks,
     integrationRows,
     photosForJob,
+    jobRefundRequests,
   ] = await Promise.all([
     db.select().from(leads).where(eq(leads.id, job.leadId)).limit(1),
     db.select().from(cleaners),
     db
       .select()
       .from(payments)
-      .where(eq(payments.jobId, job.id))
+      .where(
+        or(
+          eq(payments.jobId, job.id),
+          and(eq(payments.leadId, job.leadId), isNull(payments.jobId))
+        )
+      )
       .orderBy(desc(payments.recordedAt)),
     db.select().from(users),
     db
@@ -112,6 +125,16 @@ export default async function JobDetailPage({
       .from(jobPhotos)
       .where(eq(jobPhotos.jobId, job.id))
       .orderBy(desc(jobPhotos.createdAt)),
+    db
+      .select()
+      .from(refundRequests)
+      .where(
+        or(
+          eq(refundRequests.jobId, job.id),
+          eq(refundRequests.leadId, job.leadId)
+        )
+      )
+      .orderBy(desc(refundRequests.requestedAt)),
   ]);
 
   const paymentCfg = integrationRows[0];
@@ -675,27 +698,93 @@ export default async function JobDetailPage({
             <div className="pt-3 border-t border-slate-100 space-y-2">
               <div className="text-xs font-semibold text-slate-700 flex items-center gap-1">
                 <Lock className="w-3 h-3 text-slate-400" />
-                Locked Payment Entries
+                Locked Payment Entries (Advance &amp; Balance)
               </div>
-              {jobPayments.map((p) => (
-                <div
-                  key={p.id}
-                  className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-xs"
-                >
-                  <div className="flex justify-between font-semibold">
-                    <span className="font-mono text-indigo-700">{p.id}</span>
-                    <span>{formatCurrency(p.amount)}</span>
+              {jobPayments.map((p) => {
+                const reqsForPayment = jobRefundRequests.filter(
+                  (r) => r.paymentId === p.id
+                );
+                const pendingReq = reqsForPayment.find(
+                  (r) => r.status === "PENDING"
+                );
+                const refundedSoFar = reqsForPayment
+                  .filter((r) => r.status === "APPROVED")
+                  .reduce((sum, r) => sum + Number(r.amount || 0), 0);
+                const maxRefundable = Number(
+                  Math.max(0, p.amount - refundedSoFar).toFixed(2)
+                );
+                const isRefundRow = p.kind === "REFUND" || p.amount < 0;
+
+                return (
+                  <div
+                    key={p.id}
+                    className={`p-2.5 rounded-lg border text-xs ${
+                      isRefundRow
+                        ? "bg-rose-50/70 border-rose-200"
+                        : "bg-slate-50 border-slate-200"
+                    }`}
+                  >
+                    <div className="flex justify-between font-semibold">
+                      <span className="font-mono text-indigo-700">{p.id}</span>
+                      <span className={isRefundRow ? "text-rose-700" : ""}>
+                        {formatCurrency(p.amount)}
+                      </span>
+                    </div>
+                    <div className="text-slate-600 mt-0.5">
+                      {p.kind} • {p.method.replaceAll("_", " ")} •{" "}
+                      <strong>{p.status.replaceAll("_", " ")}</strong>
+                    </div>
+                    <div className="text-[11px] text-slate-400 mt-0.5">
+                      By {userMap.get(p.recordedById)} •{" "}
+                      {formatDateTime(p.recordedAt)}
+                    </div>
+
+                    {!isRefundRow && (canRequestRefund || canApproveRefund) && (
+                      <div className="mt-2 pt-2 border-t border-slate-200/70 flex flex-wrap items-center justify-between gap-2">
+                        {pendingReq ? (
+                          <div className="w-full space-y-2">
+                            <div className="text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded px-2 py-1">
+                              Refund Pending Approval ({pendingReq.id}): A$
+                              {pendingReq.amount.toFixed(2)} — by{" "}
+                              {userMap.get(pendingReq.requestedById) || "Staff"}
+                              <div className="font-normal text-amber-900">
+                                “{pendingReq.reason}”
+                              </div>
+                            </div>
+                            {canApproveRefund && (
+                              <ReviewRefundRequestButtons
+                                requestId={pendingReq.id}
+                                paymentId={p.id}
+                                amount={pendingReq.amount}
+                                reason={pendingReq.reason}
+                                requestedByName={
+                                  userMap.get(pendingReq.requestedById) ||
+                                  "Staff"
+                                }
+                                isOnlinePayment={p.method === "ONLINE"}
+                              />
+                            )}
+                          </div>
+                        ) : maxRefundable > 0 ? (
+                          <RefundPaymentButton
+                            paymentId={p.id}
+                            maxRefundAmount={maxRefundable}
+                            kindLabel={p.kind}
+                            methodLabel={p.method.replaceAll("_", " ")}
+                            isOnlinePayment={p.method === "ONLINE"}
+                            canDirectApprove={canApproveRefund}
+                            compact
+                          />
+                        ) : (
+                          <span className="text-[10px] font-semibold text-rose-700">
+                            Fully Refunded
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </div>
-                  <div className="text-slate-600 mt-0.5">
-                    {p.kind} • {p.method.replaceAll("_", " ")} •{" "}
-                    <strong>{p.status.replaceAll("_", " ")}</strong>
-                  </div>
-                  <div className="text-[11px] text-slate-400 mt-0.5">
-                    By {userMap.get(p.recordedById)} •{" "}
-                    {formatDateTime(p.recordedAt)}
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
 
             {/* Delete Job (Admin) or Request Deletion (Manager -> Owner) */}

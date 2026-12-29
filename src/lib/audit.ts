@@ -17,7 +17,8 @@ export async function logAudit(
       | "GROUP"
       | "WEB_SEO_TASK"
       | "CONTRACT"
-      | "SUBSCRIPTION";
+      | "SUBSCRIPTION"
+      | "REFUND";
     entityId: string;
     details: Record<string, unknown>;
   }

@@ -267,6 +267,27 @@ export async function createStripeCheckoutLink(
   }
 
   let emailedTo: string | null = null;
+  // Fetch all prior verified/recorded payments for this job/lead so Balance Payment Requests show every payment breakdown
+  const priorPaymentRows =
+    jobId || resolvedLead?.id
+      ? await db
+          .select({
+            kind: payments.kind,
+            method: payments.method,
+            amount: payments.amount,
+            paidAt: payments.recordedAt,
+            reference: payments.reference,
+          })
+          .from(payments)
+          .where(
+            jobId && resolvedLead?.id
+              ? or(eq(payments.jobId, jobId), eq(payments.leadId, resolvedLead.id))
+              : jobId
+                ? eq(payments.jobId, jobId)
+                : eq(payments.leadId, resolvedLead!.id)
+          )
+      : [];
+
   for (const ch of sendChannels) {
     if (ch === "EMAIL" && resolvedLead?.email) {
       const emailContent = buildPaymentRequestEmail({
@@ -278,6 +299,8 @@ export async function createStripeCheckoutLink(
         serviceType: job?.serviceType || resolvedLead.serviceType,
         serviceAddress: job?.serviceAddress || resolvedLead.address,
         quotedTotal: job?.totalAmount || resolvedLead.quotedAmount,
+        notes: resolvedLead.notes || job?.notes || null,
+        priorPayments: priorPaymentRows,
         paymentUrlOrDetails: generatedUrl,
         provider: "SQUARE",
       });

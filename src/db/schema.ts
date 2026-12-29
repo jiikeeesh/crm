@@ -467,3 +467,27 @@ export const subscriptions = sqliteTable("subscriptions", {
   createdAt: text("created_at").notNull(),
   updatedAt: text("updated_at").notNull(),
 });
+
+export const refundRequests = sqliteTable("refund_requests", {
+  id: text("id").primaryKey(), // RFD-YYMM-XXXXXX
+  paymentId: text("payment_id")
+    .notNull()
+    .references(() => payments.id, { onDelete: "cascade" }),
+  jobId: text("job_id").references(() => jobs.id, { onDelete: "set null" }),
+  leadId: text("lead_id").references(() => leads.id, { onDelete: "set null" }),
+  amount: real("amount").notNull(),
+  originalAmount: real("original_amount").notNull(),
+  paymentKind: text("payment_kind").notNull(), // DEPOSIT | BALANCE | ADJUSTMENT
+  paymentMethod: text("payment_method").notNull(), // ONLINE | CASH_TO_CLEANER | CASH_TO_COMPANY
+  reason: text("reason").notNull(),
+  status: text("status").notNull().default("PENDING"), // PENDING | APPROVED | REJECTED
+  requestedById: text("requested_by_id")
+    .notNull()
+    .references(() => users.id),
+  requestedAt: text("requested_at").notNull(),
+  reviewedById: text("reviewed_by_id").references(() => users.id),
+  reviewedAt: text("reviewed_at"),
+  reviewNotes: text("review_notes"),
+  refundPaymentId: text("refund_payment_id"),
+  providerRefundId: text("provider_refund_id"),
+});

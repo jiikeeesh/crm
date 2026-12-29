@@ -974,14 +974,67 @@ export function buildPaymentRequestEmail(params: {
   serviceType?: string | null;
   serviceAddress?: string | null;
   quotedTotal?: number | null;
+  notes?: string | null;
+  priorPayments?: {
+    kind: string;
+    method: string;
+    amount: number;
+    paidAt?: string | null;
+    reference?: string | null;
+  }[];
   paymentUrlOrDetails: string;
   provider: string;
 }): { subject: string; text: string; html: string } {
   const isDeposit = params.purpose.toUpperCase() === "DEPOSIT";
   const amountFormatted = `A$${params.amount.toFixed(2)}`;
+  const dueExGst = Number((params.amount / 1.1).toFixed(2));
+  const dueGst = Number((params.amount - dueExGst).toFixed(2));
   const isClickableUrl =
     params.paymentUrlOrDetails.startsWith("http://") ||
     params.paymentUrlOrDetails.startsWith("https://");
+
+  const scope = parseQuoteScopeDetails(params.notes);
+  const overallTotal =
+    params.quotedTotal && params.quotedTotal > 0 ? params.quotedTotal : 0;
+  const overallExGst =
+    overallTotal > 0 ? Number((overallTotal / 1.1).toFixed(2)) : 0;
+  const overallGst =
+    overallTotal > 0 ? Number((overallTotal - overallExGst).toFixed(2)) : 0;
+
+  const lineItems =
+    overallTotal > 0
+      ? buildItemizedQuoteRows({
+          serviceTitle: params.serviceType || "Cleaning Service",
+          serviceAddress: params.serviceAddress,
+          totalInclGst: overallTotal,
+          scope,
+        })
+      : [];
+
+  const priorPayments = (params.priorPayments || []).filter(
+    (p) => Number.isFinite(Number(p.amount)) && Number(p.amount) !== 0
+  );
+  const totalPaidSoFar = Number(
+    priorPayments.reduce((sum, p) => sum + Number(p.amount), 0).toFixed(2)
+  );
+
+  const formatPriorPaymentLabel = (p: { kind: string; method: string }) => {
+    const k =
+      p.kind === "DEPOSIT"
+        ? "Advance Booking Deposit"
+        : p.kind === "BALANCE"
+          ? "Balance Payment"
+          : p.kind === "ADJUSTMENT"
+            ? "Payment Adjustment"
+            : "Service Payment";
+    const m =
+      p.method === "CASH_TO_CLEANER" || p.method === "HAND_CASH"
+        ? "Hand Cash (to Cleaner)"
+        : p.method === "CASH_TO_COMPANY"
+          ? "Cash (to Company)"
+          : "Square Online / QR";
+    return `${k} (${m})`;
+  };
 
   const sandboxMode = isSquareSandboxMode();
   const baseSubject = isDeposit
@@ -999,25 +1052,53 @@ export function buildPaymentRequestEmail(params: {
     ``,
     `Booking / Lead Ref: ${params.refTag}`,
     `Payment Ref: ${params.linkId}`,
+    ...(scope.websiteRef ? [`Website Ref: ${scope.websiteRef}`] : []),
     params.serviceType ? `Service: ${params.serviceType}` : null,
     params.serviceAddress ? `Address: ${params.serviceAddress}` : null,
-    params.quotedTotal && params.quotedTotal > 0
-      ? `Total Quote: A$${params.quotedTotal.toFixed(2)}`
-      : null,
-    `Amount Due Now: ${amountFormatted}`,
+    ...(scope.floor ? [`Floor / Access: ${scope.floor}`] : []),
+    ...(scope.parking ? [`Parking: ${scope.parking}`] : []),
+    ...(scope.timing ? [`Timing: ${scope.timing}`] : []),
+    ...(lineItems.length > 0
+      ? [
+          ``,
+          `SERVICE & PRICE BREAKDOWN:`,
+          ...lineItems.map(
+            (li) =>
+              `- ${li.qty !== "1" ? `${li.qty}x ` : ""}${li.title}: A$${li.unitExGst.toFixed(2)} ex. GST + A$${li.gst.toFixed(2)} GST = A$${li.totalInclGst.toFixed(2)}`
+          ),
+          `Subtotal (ex. GST): A$${overallExGst.toFixed(2)}`,
+          `GST (10%): + A$${overallGst.toFixed(2)}`,
+          `Overall Job Total (incl. GST): A$${overallTotal.toFixed(2)} AUD`,
+        ]
+      : overallTotal > 0
+        ? [`Overall Job Total (incl. GST): A$${overallTotal.toFixed(2)} AUD`]
+        : []),
+    ...(priorPayments.length > 0
+      ? [
+          ``,
+          `PAYMENTS ALREADY RECEIVED:`,
+          ...priorPayments.map(
+            (p) =>
+              `- ${formatPriorPaymentLabel(p)}${p.paidAt ? ` on ${p.paidAt.slice(0, 10)}` : ""}${p.reference ? ` [Ref: ${p.reference}]` : ""}: -A$${Number(p.amount).toFixed(2)}`
+          ),
+          `Total Paid So Far: -A$${totalPaidSoFar.toFixed(2)} AUD`,
+        ]
+      : []),
+    ``,
+    `AMOUNT DUE NOW: ${amountFormatted} AUD (A$${dueExGst.toFixed(2)} ex. GST + A$${dueGst.toFixed(2)} GST)`,
     `Link Validity: Expires in 30 minutes`,
     ``,
     isClickableUrl
       ? `Pay Online Here (Square): ${params.paymentUrlOrDetails}`
       : `Payment Details: ${params.paymentUrlOrDetails}`,
     ``,
-    `Once paid, our system automatically verifies your Square payment and confirms your booking right away.`,
+    `Once paid, our system automatically verifies your Square payment and sends your official Paid Tax Invoice right away.`,
     ``,
     `Warm regards,`,
     `Squeaky Kleaners Team`,
     `sales@squeakykleaners.com.au`,
   ]
-    .filter(Boolean)
+    .filter((line): line is string => line !== null)
     .join("\n");
 
   const qrImgUrl = isClickableUrl
@@ -1095,33 +1176,108 @@ export function buildPaymentRequestEmail(params: {
 
   const detailRows: string[] = [
     `<tr>
-      <td style="padding:10px 16px;color:#64748b;border-bottom:1px solid #e2eef0;">Booking Ref</td>
-      <td style="padding:10px 16px;font-family:${monoFont};font-weight:700;text-align:right;color:#07222b;border-bottom:1px solid #e2eef0;">${escapeHtml(params.refTag)}</td>
+      <td style="padding:9px 16px;color:#64748b;border-bottom:1px solid #e2eef0;">Booking Ref</td>
+      <td style="padding:9px 16px;font-family:${monoFont};font-weight:700;text-align:right;color:#07222b;border-bottom:1px solid #e2eef0;">${escapeHtml(params.refTag)}</td>
     </tr>`,
     `<tr>
-      <td style="padding:10px 16px;color:#64748b;border-bottom:1px solid #e2eef0;">Payment Ref</td>
-      <td style="padding:10px 16px;font-family:${monoFont};font-weight:600;text-align:right;color:#334155;border-bottom:1px solid #e2eef0;">${escapeHtml(params.linkId)}</td>
+      <td style="padding:9px 16px;color:#64748b;border-bottom:1px solid #e2eef0;">Payment Ref</td>
+      <td style="padding:9px 16px;font-family:${monoFont};font-weight:600;text-align:right;color:#334155;border-bottom:1px solid #e2eef0;">${escapeHtml(params.linkId)}</td>
     </tr>`,
   ];
 
+  if (scope.websiteRef) {
+    detailRows.push(`<tr>
+      <td style="padding:9px 16px;color:#64748b;border-bottom:1px solid #e2eef0;">Website Ref</td>
+      <td style="padding:9px 16px;font-family:${monoFont};font-weight:600;text-align:right;color:#0f172a;border-bottom:1px solid #e2eef0;">${escapeHtml(scope.websiteRef)}</td>
+    </tr>`);
+  }
+
   if (params.serviceType) {
     detailRows.push(`<tr>
-      <td style="padding:10px 16px;color:#64748b;border-bottom:1px solid #e2eef0;">Service</td>
-      <td style="padding:10px 16px;font-weight:600;text-align:right;color:#0f172a;border-bottom:1px solid #e2eef0;">${escapeHtml(params.serviceType)}</td>
+      <td style="padding:9px 16px;color:#64748b;border-bottom:1px solid #e2eef0;">Service</td>
+      <td style="padding:9px 16px;font-weight:600;text-align:right;color:#0f172a;border-bottom:1px solid #e2eef0;">${escapeHtml(params.serviceType)}</td>
     </tr>`);
   }
 
   if (params.serviceAddress) {
     detailRows.push(`<tr>
-      <td style="padding:10px 16px;color:#64748b;border-bottom:1px solid #e2eef0;">Property</td>
-      <td style="padding:10px 16px;font-weight:600;text-align:right;color:#0f172a;border-bottom:1px solid #e2eef0;">${escapeHtml(params.serviceAddress)}</td>
+      <td style="padding:9px 16px;color:#64748b;border-bottom:1px solid #e2eef0;">Property</td>
+      <td style="padding:9px 16px;font-weight:600;text-align:right;color:#0f172a;border-bottom:1px solid #e2eef0;">${escapeHtml(params.serviceAddress)}</td>
     </tr>`);
   }
 
-  if (params.quotedTotal && params.quotedTotal > 0) {
+  if (scope.floor) {
     detailRows.push(`<tr>
-      <td style="padding:10px 16px;color:#64748b;border-bottom:1px solid #e2eef0;">Total Quote</td>
-      <td style="padding:10px 16px;font-weight:600;text-align:right;color:#0f172a;border-bottom:1px solid #e2eef0;">A$${params.quotedTotal.toFixed(2)} AUD</td>
+      <td style="padding:9px 16px;color:#64748b;border-bottom:1px solid #e2eef0;">Floor / Access</td>
+      <td style="padding:9px 16px;font-weight:600;text-align:right;color:#0f172a;border-bottom:1px solid #e2eef0;">${escapeHtml(scope.floor)}</td>
+    </tr>`);
+  }
+
+  if (scope.parking) {
+    detailRows.push(`<tr>
+      <td style="padding:9px 16px;color:#64748b;border-bottom:1px solid #e2eef0;">Parking</td>
+      <td style="padding:9px 16px;font-weight:600;text-align:right;color:#0f172a;border-bottom:1px solid #e2eef0;">${escapeHtml(scope.parking)}</td>
+    </tr>`);
+  }
+
+  // Itemized Service Price Breakdown (if overall total > 0)
+  if (lineItems.length > 0) {
+    detailRows.push(`<tr style="background:#f1f5f9;">
+      <td colspan="2" style="padding:8px 16px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#0a6c7a;border-bottom:1px solid #e2eef0;">
+        Itemized Service Breakdown (ex. GST)
+      </td>
+    </tr>`);
+    for (const li of lineItems) {
+      detailRows.push(`<tr>
+        <td style="padding:8px 16px;color:#334155;border-bottom:1px solid #e2eef0;">
+          ${li.qty !== "1" ? `${escapeHtml(li.qty)}&times; ` : ""}${escapeHtml(li.title)}
+          ${li.subtitle ? `<div style="font-size:11px;color:#64748b;margin-top:2px;">${escapeHtml(li.subtitle)}</div>` : ""}
+        </td>
+        <td style="padding:8px 16px;font-weight:600;text-align:right;color:#0f172a;border-bottom:1px solid #e2eef0;vertical-align:top;">
+          A$${li.unitExGst.toFixed(2)}
+        </td>
+      </tr>`);
+    }
+    detailRows.push(`<tr>
+      <td style="padding:8px 16px;color:#475569;border-bottom:1px solid #e2eef0;">Subtotal (ex. GST)</td>
+      <td style="padding:8px 16px;font-weight:600;text-align:right;color:#0f172a;border-bottom:1px solid #e2eef0;">A$${overallExGst.toFixed(2)}</td>
+    </tr>`);
+    detailRows.push(`<tr>
+      <td style="padding:8px 16px;color:#475569;border-bottom:1px solid #e2eef0;">GST (10%)</td>
+      <td style="padding:8px 16px;font-weight:600;text-align:right;color:#0f172a;border-bottom:1px solid #e2eef0;">+ A$${overallGst.toFixed(2)}</td>
+    </tr>`);
+    detailRows.push(`<tr>
+      <td style="padding:9px 16px;color:#07222b;font-weight:700;border-bottom:1px solid #d9e7e9;">Overall Job Total (incl. GST)</td>
+      <td style="padding:9px 16px;font-weight:800;text-align:right;color:#07222b;border-bottom:1px solid #d9e7e9;">A$${overallTotal.toFixed(2)} AUD</td>
+    </tr>`);
+  } else if (overallTotal > 0) {
+    detailRows.push(`<tr>
+      <td style="padding:9px 16px;color:#64748b;border-bottom:1px solid #e2eef0;">Overall Job Total (incl. GST)</td>
+      <td style="padding:9px 16px;font-weight:700;text-align:right;color:#0f172a;border-bottom:1px solid #e2eef0;">A$${overallTotal.toFixed(2)} AUD</td>
+    </tr>`);
+  }
+
+  // Every Prior Payment Received Breakdown (Advance Deposit, Partial, etc.)
+  if (priorPayments.length > 0) {
+    detailRows.push(`<tr style="background:#f0fdf4;">
+      <td colspan="2" style="padding:8px 16px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#15803d;border-bottom:1px solid #dcfce7;">
+        Payments Already Received
+      </td>
+    </tr>`);
+    for (const p of priorPayments) {
+      detailRows.push(`<tr style="background:#f8fff9;">
+        <td style="padding:8px 16px;color:#166534;border-bottom:1px solid #dcfce7;">
+          ${escapeHtml(formatPriorPaymentLabel(p))}
+          ${p.paidAt || p.reference ? `<div style="font-size:11px;color:#64748b;font-family:${monoFont};margin-top:2px;">${[p.paidAt ? p.paidAt.slice(0, 10) : null, p.reference ? `Ref: ${p.reference}` : null].filter((v): v is string => Boolean(v)).map(escapeHtml).join(" &bull; ")}</div>` : ""}
+        </td>
+        <td style="padding:8px 16px;font-weight:700;text-align:right;color:#15803d;border-bottom:1px solid #dcfce7;vertical-align:top;">
+          &minus; A$${Number(p.amount).toFixed(2)}
+        </td>
+      </tr>`);
+    }
+    detailRows.push(`<tr style="background:#f0fdf4;">
+      <td style="padding:9px 16px;color:#166534;font-weight:700;border-bottom:1px solid #bbf7d0;">Total Paid So Far</td>
+      <td style="padding:9px 16px;font-weight:800;text-align:right;color:#15803d;border-bottom:1px solid #bbf7d0;">&minus; A$${totalPaidSoFar.toFixed(2)} AUD</td>
     </tr>`);
   }
 
@@ -1134,18 +1290,19 @@ export function buildPaymentRequestEmail(params: {
       ${
         isDeposit
           ? `Thanks for choosing Squeaky Kleaners! To lock in your booking slot and assign your cleaner, please complete your <strong style="color:#07222b;">${escapeHtml(amountFormatted)} advance deposit</strong> ($100 + 10% GST).`
-          : `Thanks for choosing Squeaky Kleaners! Please complete your remaining balance of <strong style="color:#07222b;">${escapeHtml(amountFormatted)}</strong> below.`
+          : `Thanks for choosing Squeaky Kleaners! Please review your complete payment breakdown below and complete your remaining balance of <strong style="color:#07222b;">${escapeHtml(amountFormatted)}</strong>.`
       }
     </p>
 
-    <!-- Clean Summary Card -->
+    <!-- Clean Summary & Full Payment Breakdown Card -->
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:#f8fbfb;border:1px solid #d9e7e9;border-radius:12px;overflow:hidden;font-size:13px;">
       ${detailRows.join("")}
       <tr style="background:#e9f6f8;">
         <td style="padding:13px 16px;color:#07222b;font-weight:700;font-size:13.5px;">
-          Amount Due Now${isDeposit ? ` <span style="font-weight:500;color:#475569;font-size:11.5px;">(incl. GST)</span>` : ""}
+          ${isDeposit ? "Advance Deposit Due Now" : "Remaining Balance Due Now"}
+          <div style="font-weight:500;color:#475569;font-size:11px;margin-top:2px;">A$${dueExGst.toFixed(2)} ex. GST + A$${dueGst.toFixed(2)} GST (10%)</div>
         </td>
-        <td style="padding:13px 16px;font-weight:800;font-size:19px;text-align:right;color:#0a6c7a;">
+        <td style="padding:13px 16px;font-weight:800;font-size:19px;text-align:right;color:#0a6c7a;vertical-align:middle;">
           ${escapeHtml(amountFormatted)}
         </td>
       </tr>
