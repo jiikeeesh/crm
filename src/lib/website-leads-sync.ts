@@ -466,6 +466,7 @@ export async function syncWebsiteLeads(db: Database): Promise<{
           serviceType: emailServiceLabel,
           serviceAddress: address,
           preferredDate,
+          notes,
           quotedAmount,
           sourceLabel: leadSource,
         });

@@ -1,4 +1,8 @@
 import tls from "node:tls";
+import {
+  buildItemizedQuoteRows,
+  parseQuoteScopeDetails,
+} from "@/lib/quote-scope";
 
 export type TitanSenderProfile = "SALES" | "INFO" | "NOREPLY";
 
@@ -576,7 +580,10 @@ export function buildPaymentReceivedEmail(params: {
   customerName: string;
   jobId?: string | null;
   leadId?: string | null;
+  serviceType?: string | null;
+  notes?: string | null;
   amount: number;
+  jobTotal?: number | null;
   paymentKind: string;
   paymentMethod: string;
   reference?: string | null;
@@ -611,6 +618,21 @@ export function buildPaymentReceivedEmail(params: {
   );
   const disputeMailto = `mailto:info@squeakykleaners.com.au?subject=${disputeSubject}&body=${disputeBody}`;
 
+  const scope = parseQuoteScopeDetails(params.notes);
+  const scopeTextLines = [
+    ...(params.serviceType ? [`Service: ${params.serviceType}`] : []),
+    ...(scope.websiteRef ? [`Website Ref: ${scope.websiteRef}`] : []),
+    ...(scope.items.length > 0 ? [`Items: ${scope.items.join(", ")}`] : []),
+    ...(scope.floor ? [`Floor / Access: ${scope.floor}`] : []),
+    ...(scope.parking ? [`Parking: ${scope.parking}`] : []),
+    ...(scope.timing ? [`Timing: ${scope.timing}`] : []),
+    ...(scope.extra ? [`Additional Notes: ${scope.extra}`] : []),
+    ...(scope.plainNote ? [`Service Details: ${scope.plainNote}`] : []),
+    ...(params.jobTotal && params.jobTotal > 0
+      ? [`Overall Job Total (incl. GST): A$${params.jobTotal.toFixed(2)} AUD`]
+      : []),
+  ];
+
   const text = [
     `Hi ${params.customerName},`,
     ``,
@@ -619,6 +641,7 @@ export function buildPaymentReceivedEmail(params: {
       : `Thank you! We have received your payment for your Squeaky Kleaners service. Your official Paid Tax Invoice PDF is attached.`,
     ``,
     `Reference: ${refCode}`,
+    ...scopeTextLines,
     `Service Price (ex. GST): A$${subtotalExGst.toFixed(2)}`,
     `GST (10%): + A$${gstPortion.toFixed(2)}`,
     `Final Total Paid (incl. GST): ${amountFormatted} AUD`,
@@ -677,7 +700,14 @@ export function buildPaymentReceivedEmail(params: {
       }
     </p>
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#F0FDF4;border:1px solid #BBF7D0;border-radius:12px;padding:16px;margin-bottom:18px;font-size:13px;">
-      <tr><td style="padding:5px 0;color:#475569;">Service Price (ex. GST)</td><td style="padding:5px 0;font-weight:600;text-align:right;color:#0F1F38;">A$${subtotalExGst.toFixed(2)}</td></tr>
+      ${params.serviceType ? `<tr><td style="padding:5px 0;color:#475569;">Service</td><td style="padding:5px 0;font-weight:700;text-align:right;color:#0F1F38;">${escapeHtml(params.serviceType)}</td></tr>` : ""}
+      ${scope.websiteRef ? `<tr><td style="padding:5px 0;color:#475569;">Website Ref</td><td style="padding:5px 0;font-family:monospace;font-weight:600;text-align:right;color:#0F1F38;">${escapeHtml(scope.websiteRef)}</td></tr>` : ""}
+      ${scope.items.length > 0 ? `<tr><td style="padding:5px 0;color:#475569;vertical-align:top;">Items Included</td><td style="padding:5px 0;font-weight:600;text-align:right;color:#0F1F38;">${escapeHtml(scope.items.join(", "))}</td></tr>` : ""}
+      ${scope.floor ? `<tr><td style="padding:5px 0;color:#475569;">Floor / Access</td><td style="padding:5px 0;font-weight:600;text-align:right;color:#0F1F38;">${escapeHtml(scope.floor)}</td></tr>` : ""}
+      ${scope.parking ? `<tr><td style="padding:5px 0;color:#475569;">Parking</td><td style="padding:5px 0;font-weight:600;text-align:right;color:#0F1F38;">${escapeHtml(scope.parking)}</td></tr>` : ""}
+      ${scope.timing ? `<tr><td style="padding:5px 0;color:#475569;">Timing</td><td style="padding:5px 0;font-weight:600;text-align:right;color:#0F1F38;">${escapeHtml(scope.timing)}</td></tr>` : ""}
+      ${params.jobTotal && params.jobTotal > 0 ? `<tr><td style="padding:5px 0;color:#475569;border-top:1px solid #DCFCE7;">Overall Job Total (incl. GST)</td><td style="padding:5px 0;font-weight:700;text-align:right;color:#0F1F38;border-top:1px solid #DCFCE7;">A$${params.jobTotal.toFixed(2)} AUD</td></tr>` : ""}
+      <tr><td style="padding:5px 0;color:#475569;border-top:1px solid #DCFCE7;">Payment Amount (ex. GST)</td><td style="padding:5px 0;font-weight:600;text-align:right;color:#0F1F38;border-top:1px solid #DCFCE7;">A$${subtotalExGst.toFixed(2)}</td></tr>
       <tr><td style="padding:5px 0;color:#475569;">GST (10%)</td><td style="padding:5px 0;font-weight:600;text-align:right;color:#0F1F38;">+ A$${gstPortion.toFixed(2)}</td></tr>
       <tr><td style="padding:6px 0;color:#166534;font-weight:700;border-top:1px solid #BBF7D0;">Final Total Paid (incl. GST)</td><td style="padding:6px 0;font-weight:800;font-size:16px;text-align:right;color:#15803D;border-top:1px solid #BBF7D0;">${escapeHtml(amountFormatted)} AUD</td></tr>
       <tr><td style="padding:5px 0;color:#475569;border-top:1px solid #DCFCE7;">Booking / Reference</td><td style="padding:5px 0;font-weight:700;text-align:right;color:#0F1F38;border-top:1px solid #DCFCE7;">${escapeHtml(refCode)}</td></tr>
@@ -1392,6 +1422,7 @@ export function buildLeadQuoteInvoiceEmail(params: {
   serviceType: string;
   serviceAddress: string;
   preferredDate?: string | null;
+  notes?: string | null;
   totalAmount: number;
   approvalUrl: string;
 }) {
@@ -1401,18 +1432,39 @@ export function buildLeadQuoteInvoiceEmail(params: {
   const formattedTotal = `A$${params.totalAmount.toFixed(2)} AUD`;
   const subject = `Squeaky Kleaners Cleaning Quote (${params.leadId}) — ${formattedTotal} (incl. GST)`;
 
+  const scope = parseQuoteScopeDetails(params.notes);
+  const lineItems = buildItemizedQuoteRows({
+    serviceTitle: params.serviceType,
+    serviceAddress: params.serviceAddress,
+    totalInclGst: params.totalAmount,
+    scope,
+  });
+
   const text = [
     `Hi ${greeting},`,
     ``,
     `Thank you for enquiring with Squeaky Kleaners! Please find your official cleaning quote below (PDF attached):`,
     ``,
     `Quote Reference: ${params.leadId}`,
+    ...(scope.websiteRef ? [`Website Ref: ${scope.websiteRef}`] : []),
     `Service: ${params.serviceType}`,
     `Property Address: ${params.serviceAddress}`,
     ...(params.preferredDate ? [`Preferred Date: ${params.preferredDate}`] : []),
-    `Service Price (ex. GST): A$${subtotalExGst.toFixed(2)}`,
+    ...(scope.items.length > 0 ? [`Items Included: ${scope.items.join(", ")}`] : []),
+    ...(scope.floor ? [`Floor / Access: ${scope.floor}`] : []),
+    ...(scope.parking ? [`Parking: ${scope.parking}`] : []),
+    ...(scope.timing ? [`Timing: ${scope.timing}`] : []),
+    ...(scope.extra ? [`Additional Notes: ${scope.extra}`] : []),
+    ...(scope.plainNote ? [`Details: ${scope.plainNote}`] : []),
+    ``,
+    `PRICE BREAKDOWN:`,
+    ...lineItems.map(
+      (li) =>
+        `- ${li.title}${li.subtitle ? ` (${li.subtitle})` : ""}: A$${li.unitExGst.toFixed(2)} ex. GST + A$${li.gst.toFixed(2)} GST = A$${li.totalInclGst.toFixed(2)}`
+    ),
+    `Subtotal (ex. GST): A$${subtotalExGst.toFixed(2)}`,
     `GST (10%): + A$${gstPortion.toFixed(2)}`,
-    `Final Total (incl. GST): ${formattedTotal}`,
+    `Overall Total (incl. GST): ${formattedTotal}`,
     ``,
     `ADVANCE BOOKING DEPOSIT CLAUSE:`,
     `To confirm your booking, an advance deposit of A$100.00 + 10% GST (A$10.00) = A$110.00 AUD is required (deducted from your final balance).`,
@@ -1433,12 +1485,29 @@ export function buildLeadQuoteInvoiceEmail(params: {
     </p>
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f3f8f8;border:1px solid #cde0e3;border-radius:12px;padding:14px 16px;margin-bottom:16px;font-size:13px;">
       <tr><td style="padding:6px 0;color:#475569;">Quote Reference</td><td style="padding:6px 0;font-family:monospace;font-weight:700;text-align:right;color:#07222b;">${escapeHtml(params.leadId)}</td></tr>
+      ${scope.websiteRef ? `<tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;">Website Ref</td><td style="padding:6px 0;font-family:monospace;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(scope.websiteRef)}</td></tr>` : ""}
       <tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;">Service</td><td style="padding:6px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(params.serviceType)}</td></tr>
       <tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;">Address</td><td style="padding:6px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(params.serviceAddress)}</td></tr>
       ${params.preferredDate ? `<tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;">Preferred Date</td><td style="padding:6px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(params.preferredDate)}</td></tr>` : ""}
-      <tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;">Service Price (ex. GST)</td><td style="padding:6px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">A$${subtotalExGst.toFixed(2)}</td></tr>
+      ${scope.items.length > 0 ? `<tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;vertical-align:top;">Items Included</td><td style="padding:6px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(scope.items.join(", "))}</td></tr>` : ""}
+      ${scope.floor ? `<tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;">Floor / Access</td><td style="padding:6px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(scope.floor)}</td></tr>` : ""}
+      ${scope.parking ? `<tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;">Parking</td><td style="padding:6px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(scope.parking)}</td></tr>` : ""}
+      ${scope.timing ? `<tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;">Timing</td><td style="padding:6px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(scope.timing)}</td></tr>` : ""}
+      ${scope.extra ? `<tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;">Notes</td><td style="padding:6px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(scope.extra)}</td></tr>` : ""}
+      ${scope.plainNote ? `<tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;">Details</td><td style="padding:6px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(scope.plainNote)}</td></tr>` : ""}
+      ${
+        lineItems.length > 1
+          ? lineItems
+              .map(
+                (li) =>
+                  `<tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;">${escapeHtml(li.title)} (ex. GST)</td><td style="padding:6px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">A$${li.unitExGst.toFixed(2)}</td></tr>`
+              )
+              .join("")
+          : ""
+      }
+      <tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;">Subtotal (ex. GST)</td><td style="padding:6px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">A$${subtotalExGst.toFixed(2)}</td></tr>
       <tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;">GST (10%)</td><td style="padding:6px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">+ A$${gstPortion.toFixed(2)}</td></tr>
-      <tr><td style="padding:8px 0 4px;color:#07222b;font-weight:700;border-top:1px solid #cde0e3;">Final Total (incl. GST)</td><td style="padding:8px 0 4px;font-size:18px;font-weight:800;text-align:right;color:#0a6c7a;border-top:1px solid #cde0e3;">${escapeHtml(formattedTotal)}</td></tr>
+      <tr><td style="padding:8px 0 4px;color:#07222b;font-weight:700;border-top:1px solid #cde0e3;">Overall Total (incl. GST)</td><td style="padding:8px 0 4px;font-size:18px;font-weight:800;text-align:right;color:#0a6c7a;border-top:1px solid #cde0e3;">${escapeHtml(formattedTotal)}</td></tr>
     </table>
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 18px;">
       <tr>
@@ -1471,6 +1540,148 @@ export function buildLeadQuoteInvoiceEmail(params: {
     html: wrapBrandedHtml(
       "Your Cleaning Quote",
       "Quote Approval Required",
+      bodyHtml
+    ),
+  };
+}
+
+export function buildFinalJobInvoiceEmail(params: {
+  customerName: string;
+  invoiceNumber: string;
+  jobId: string;
+  serviceType: string;
+  serviceAddress: string;
+  notes?: string | null;
+  jobTotal: number;
+  payments: {
+    kind: string;
+    method: string;
+    amount: number;
+    paidAt: string;
+    reference?: string | null;
+  }[];
+}): { subject: string; text: string; html: string } {
+  const greeting = params.customerName.trim() || "Valued Customer";
+  const totalPaid = Number(
+    params.payments.reduce((acc, p) => acc + (Number(p.amount) || 0), 0).toFixed(2)
+  );
+  const overallTotal = Number(
+    (params.jobTotal > 0 ? params.jobTotal : totalPaid).toFixed(2)
+  );
+  const balanceDue = Math.max(0, Number((overallTotal - totalPaid).toFixed(2)));
+  const subtotalExGst = Number((overallTotal / 1.1).toFixed(2));
+  const gstPortion = Number((overallTotal - subtotalExGst).toFixed(2));
+
+  const scope = parseQuoteScopeDetails(params.notes);
+  const subject = `Final Tax Invoice & Payment Summary (${params.jobId}) — A$${overallTotal.toFixed(2)} AUD | Squeaky Kleaners`;
+
+  const formatPaymentLabel = (p: { kind: string; method: string }) => {
+    const k =
+      p.kind === "DEPOSIT"
+        ? "Advance Booking Deposit"
+        : p.kind === "BALANCE"
+          ? "Final Balance Payment"
+          : p.kind === "ADJUSTMENT"
+            ? "Payment Adjustment"
+            : "Service Payment";
+    const m =
+      p.method === "CASH_TO_CLEANER" || p.method === "HAND_CASH"
+        ? "Hand Cash (to Cleaner)"
+        : p.method === "CASH_TO_COMPANY"
+          ? "Cash (to Company)"
+          : "Square Online / QR";
+    return `${k} (${m})`;
+  };
+
+  const text = [
+    `Hi ${greeting},`,
+    ``,
+    `Thank you for choosing Squeaky Kleaners! Your cleaning service (${params.jobId}) is now complete. Please find your official Final Tax Invoice PDF attached with the complete breakdown of your advance deposit and final balance payments:`,
+    ``,
+    `Invoice #: ${params.invoiceNumber}`,
+    `Job Reference: ${params.jobId}`,
+    ...(scope.websiteRef ? [`Website Ref: ${scope.websiteRef}`] : []),
+    `Service: ${params.serviceType}`,
+    `Property Address: ${params.serviceAddress}`,
+    ...(scope.items.length > 0 ? [`Items Included: ${scope.items.join(", ")}`] : []),
+    ...(scope.floor ? [`Floor / Access: ${scope.floor}`] : []),
+    ...(scope.parking ? [`Parking: ${scope.parking}`] : []),
+    ...(scope.timing ? [`Timing: ${scope.timing}`] : []),
+    ``,
+    `OVERALL PRICING (AUD):`,
+    `Subtotal (ex. GST): A$${subtotalExGst.toFixed(2)}`,
+    `GST (10%): + A$${gstPortion.toFixed(2)}`,
+    `Overall Job Total (incl. GST): A$${overallTotal.toFixed(2)} AUD`,
+    ``,
+    `PAYMENT BREAKDOWN (ADVANCE & BALANCE):`,
+    ...(params.payments.length > 0
+      ? params.payments.map(
+          (p) =>
+            `- ${formatPaymentLabel(p)}: A$${Number(p.amount).toFixed(2)}${p.reference ? ` (Ref: ${p.reference})` : ""}`
+        )
+      : [`- No payments recorded yet.`]),
+    `Total Paid: A$${totalPaid.toFixed(2)} AUD`,
+    `Remaining Balance Due: A$${balanceDue.toFixed(2)} AUD`,
+    ``,
+    `Please retain the attached ATO-compliant Final Tax Invoice PDF for your records.`,
+    ``,
+    `Warm regards,`,
+    `Squeaky Kleaners Pty Ltd (ABN 69 671 705 552)`,
+    `02 9070 3139 • sales@squeakykleaners.com.au`,
+  ].join("\n");
+
+  const paymentRowsHtml =
+    params.payments.length > 0
+      ? params.payments
+          .map(
+            (p) =>
+              `<tr>
+                <td style="padding:6px 0;color:#334155;border-top:1px solid #dcfce7;">
+                  ${escapeHtml(formatPaymentLabel(p))}${p.reference ? `<div style="font-size:11px;color:#64748b;font-family:monospace;">Ref: ${escapeHtml(p.reference)}</div>` : ""}
+                </td>
+                <td style="padding:6px 0;font-weight:700;text-align:right;color:#15803d;border-top:1px solid #dcfce7;vertical-align:top;">
+                  A$${Number(p.amount).toFixed(2)}
+                </td>
+              </tr>`
+          )
+          .join("")
+      : `<tr><td colspan="2" style="padding:6px 0;color:#64748b;">No payments recorded yet.</td></tr>`;
+
+  const bodyHtml = `
+    <p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#334155;">
+      Hi <strong>${escapeHtml(greeting)}</strong>,
+    </p>
+    <p style="margin:0 0 18px;font-size:14px;line-height:1.6;color:#334155;">
+      Thank you for choosing <strong>Squeaky Kleaners</strong>! Your service (<strong>${escapeHtml(params.jobId)}</strong>) is complete. Below is your complete payment summary (including advance deposit and final balance), with your <strong>official Final Tax Invoice PDF attached</strong>:
+    </p>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f3f8f8;border:1px solid #cde0e3;border-radius:12px;padding:14px 16px;margin-bottom:14px;font-size:13px;">
+      <tr><td style="padding:5px 0;color:#475569;">Invoice #</td><td style="padding:5px 0;font-family:monospace;font-weight:700;text-align:right;color:#07222b;">${escapeHtml(params.invoiceNumber)}</td></tr>
+      <tr><td style="padding:5px 0;color:#475569;border-top:1px solid #e2eef0;">Service</td><td style="padding:5px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(params.serviceType)}</td></tr>
+      <tr><td style="padding:5px 0;color:#475569;border-top:1px solid #e2eef0;">Address</td><td style="padding:5px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(params.serviceAddress)}</td></tr>
+      ${scope.items.length > 0 ? `<tr><td style="padding:5px 0;color:#475569;border-top:1px solid #e2eef0;vertical-align:top;">Items Included</td><td style="padding:5px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(scope.items.join(", "))}</td></tr>` : ""}
+      ${scope.floor ? `<tr><td style="padding:5px 0;color:#475569;border-top:1px solid #e2eef0;">Floor / Access</td><td style="padding:5px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(scope.floor)}</td></tr>` : ""}
+      ${scope.parking ? `<tr><td style="padding:5px 0;color:#475569;border-top:1px solid #e2eef0;">Parking</td><td style="padding:5px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(scope.parking)}</td></tr>` : ""}
+      <tr><td style="padding:5px 0;color:#475569;border-top:1px solid #e2eef0;">Subtotal (ex. GST)</td><td style="padding:5px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">A$${subtotalExGst.toFixed(2)}</td></tr>
+      <tr><td style="padding:5px 0;color:#475569;border-top:1px solid #e2eef0;">GST (10%)</td><td style="padding:5px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">+ A$${gstPortion.toFixed(2)}</td></tr>
+      <tr><td style="padding:7px 0 3px;color:#07222b;font-weight:700;border-top:1px solid #cde0e3;">Overall Job Total (incl. GST)</td><td style="padding:7px 0 3px;font-size:16px;font-weight:800;text-align:right;color:#0a6c7a;border-top:1px solid #cde0e3;">A$${overallTotal.toFixed(2)} AUD</td></tr>
+    </table>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:12px;padding:14px 16px;margin-bottom:16px;font-size:13px;">
+      <tr><td colspan="2" style="padding:0 0 6px;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.04em;color:#166534;">Payment Breakdown (Advance Deposit &amp; Balance)</td></tr>
+      ${paymentRowsHtml}
+      <tr><td style="padding:8px 0 4px;color:#166534;font-weight:800;border-top:1px solid #bbf7d0;">Total Paid (incl. GST)</td><td style="padding:8px 0 4px;font-size:16px;font-weight:800;text-align:right;color:#15803d;border-top:1px solid #bbf7d0;">A$${totalPaid.toFixed(2)} AUD</td></tr>
+      <tr><td style="padding:4px 0 0;color:#475569;font-weight:600;">Remaining Balance Due</td><td style="padding:4px 0 0;font-weight:700;text-align:right;color:#0f172a;">A$${balanceDue.toFixed(2)} AUD</td></tr>
+    </table>
+    <p style="margin:0;font-size:13px;line-height:1.6;color:#475569;">
+      Please keep the attached ATO-compliant Final Tax Invoice PDF for your tax &amp; bond records.
+    </p>
+  `;
+
+  return {
+    subject,
+    text,
+    html: wrapBrandedHtml(
+      "Final Tax Invoice & Payment Summary",
+      `Job ${params.jobId} • Paid Summary`,
       bodyHtml
     ),
   };

@@ -1,4 +1,16 @@
-import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
+import {
+  PDFDocument,
+  StandardFonts,
+  rgb,
+  type PDFFont,
+  type PDFImage,
+  type PDFPage,
+} from "pdf-lib";
+import { BRAND_LOGO_PNG_BASE64 } from "@/lib/brand-logo-b64";
+import {
+  buildItemizedQuoteRows,
+  parseQuoteScopeDetails,
+} from "@/lib/quote-scope";
 
 const SUPPLIER = {
   legalName: "SQUEAKY KLEANERS PTY LTD",
@@ -13,8 +25,18 @@ const SUPPLIER = {
   website: "squeakykleaners.com.au",
 };
 
+async function embedBrandLogo(pdfDoc: PDFDocument): Promise<PDFImage | null> {
+  try {
+    const bytes = Buffer.from(BRAND_LOGO_PNG_BASE64, "base64");
+    return await pdfDoc.embedPng(bytes);
+  } catch {
+    return null;
+  }
+}
+
 function sanitizePdfText(value: string): string {
   return value
+    .replace(/×/g, "x")
     .replace(/[\r\n]+/g, " ")
     .replace(/[^\x20-\x7E]/g, "-")
     .trim();
@@ -130,6 +152,7 @@ function appendTermsAndConditionsPage(
   pdfDoc: PDFDocument,
   fontRegular: PDFFont,
   fontBold: PDFFont,
+  logoImage: PDFImage | null,
   docLabel: string,
   refId: string
 ) {
@@ -146,10 +169,7 @@ function appendTermsAndConditionsPage(
   const borderCol = rgb(205 / 255, 224 / 255, 227 / 255);
   const white = rgb(1, 1, 1);
 
-  // Top gold accent strip
   page.drawRectangle({ x: 0, y: height - 6, width, height: 6, color: gold });
-
-  // Compact branded header
   page.drawRectangle({
     x: 0,
     y: height - 86,
@@ -158,19 +178,30 @@ function appendTermsAndConditionsPage(
     color: deepTeal,
   });
 
+  let headerTextX = margin;
+  if (logoImage) {
+    page.drawImage(logoImage, {
+      x: margin,
+      y: height - 68,
+      width: 42,
+      height: 42,
+    });
+    headerTextX = margin + 52;
+  }
+
   page.drawText(`${SUPPLIER.legalName} — TERMS & CONDITIONS`, {
-    x: margin,
+    x: headerTextX,
     y: height - 40,
-    size: 13,
+    size: 12.5,
     font: fontBold,
     color: gold,
   });
   page.drawText(
     `${SUPPLIER.abn} (${SUPPLIER.gstStatus})  |  ${sanitizePdfText(docLabel)} Ref: ${sanitizePdfText(refId)}  |  Page 2 of 2`,
     {
-      x: margin,
-      y: height - 60,
-      size: 8.6,
+      x: headerTextX,
+      y: height - 59,
+      size: 8.5,
       font: fontRegular,
       color: white,
     }
@@ -201,7 +232,6 @@ function appendTermsAndConditionsPage(
     y -= 8;
   }
 
-  // Footer
   page.drawLine({
     start: { x: margin, y: 62 },
     end: { x: width - margin, y: 62 },
@@ -222,8 +252,8 @@ function appendTermsAndConditionsPage(
 
 /**
  * Generates an Australian Government (ATO & Australian Consumer Law) compliant
- * Quotation PDF (or unpaid Tax Invoice fallback) using pdf-lib.
- * Works natively in both Node.js and Cloudflare Workers.
+ * Quotation PDF (or unpaid Tax Invoice fallback) with embedded Squeaky Kleaners
+ * logo and full itemized scope details (Items, Floor/Stairs labour, Parking, Timing).
  */
 export async function generateLeadQuoteInvoicePdf(params: {
   leadId: string;
@@ -234,6 +264,7 @@ export async function generateLeadQuoteInvoicePdf(params: {
   serviceType: string;
   serviceAddress: string;
   preferredDate?: string | null;
+  notes?: string | null;
   totalAmount: number;
   issuedAt: string;
   approvalUrl: string;
@@ -244,12 +275,15 @@ export async function generateLeadQuoteInvoicePdf(params: {
   const page = pdfDoc.addPage([595.28, 841.89]); // A4
   const { width, height } = page.getSize();
 
-  const fontRegular = await pdfDoc.embedFont(StandardFonts.Helvetica);
-  const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+  const [fontRegular, fontBold, logoImage] = await Promise.all([
+    pdfDoc.embedFont(StandardFonts.Helvetica),
+    pdfDoc.embedFont(StandardFonts.HelveticaBold),
+    embedBrandLogo(pdfDoc),
+  ]);
 
-  const deepTeal = rgb(7 / 255, 34 / 255, 43 / 255); // #07222b
-  const brandTeal = rgb(10 / 255, 108 / 255, 122 / 255); // #0a6c7a
-  const gold = rgb(245 / 255, 184 / 255, 65 / 255); // #f5b841
+  const deepTeal = rgb(7 / 255, 34 / 255, 43 / 255);
+  const brandTeal = rgb(10 / 255, 108 / 255, 122 / 255);
+  const gold = rgb(245 / 255, 184 / 255, 65 / 255);
   const ink = rgb(15 / 255, 23 / 255, 42 / 255);
   const muted = rgb(100 / 255, 116 / 255, 139 / 255);
   const softBg = rgb(243 / 255, 248 / 255, 248 / 255);
@@ -264,16 +298,8 @@ export async function generateLeadQuoteInvoicePdf(params: {
   const issueDateAu = formatAuDate(params.issuedAt);
   const validUntilAu = addDaysFormatted(params.issuedAt, validDays);
 
-  // Top gold accent strip
-  page.drawRectangle({
-    x: 0,
-    y: height - 6,
-    width,
-    height: 6,
-    color: gold,
-  });
-
-  // Header band (deep midnight teal) — includes mandatory Supplier Legal Name, ABN & Address
+  // Top gold accent strip + Deep Teal Header Band
+  page.drawRectangle({ x: 0, y: height - 6, width, height: 6, color: gold });
   page.drawRectangle({
     x: 0,
     y: height - 124,
@@ -282,54 +308,58 @@ export async function generateLeadQuoteInvoicePdf(params: {
     color: deepTeal,
   });
 
+  // Company Logo + Supplier Legal Details
+  let supplierTextX = margin;
+  if (logoImage) {
+    page.drawImage(logoImage, {
+      x: margin,
+      y: height - 96,
+      width: 58,
+      height: 58,
+    });
+    supplierTextX = margin + 68;
+  }
+
   page.drawText(SUPPLIER.legalName, {
-    x: margin,
+    x: supplierTextX,
     y: height - 42,
-    size: 16.5,
+    size: 15,
     font: fontBold,
     color: white,
   });
   page.drawText(`${SUPPLIER.abn}  |  ${SUPPLIER.gstStatus}`, {
-    x: margin,
-    y: height - 60,
-    size: 9.5,
+    x: supplierTextX,
+    y: height - 59,
+    size: 9,
     font: fontBold,
     color: gold,
   });
   page.drawText(SUPPLIER.address, {
-    x: margin,
-    y: height - 76,
-    size: 8.8,
+    x: supplierTextX,
+    y: height - 74,
+    size: 8.4,
     font: fontRegular,
     color: rgb(186 / 255, 218 / 255, 224 / 255),
   });
   page.drawText(
-    `Phone: ${SUPPLIER.phone}  |  ${SUPPLIER.salesEmail}  |  ${SUPPLIER.website}`,
+    `Phone: ${SUPPLIER.phone}  |  ${SUPPLIER.salesEmail}`,
     {
-      x: margin,
-      y: height - 92,
-      size: 8.5,
+      x: supplierTextX,
+      y: height - 89,
+      size: 8.2,
       font: fontRegular,
       color: rgb(186 / 255, 218 / 255, 224 / 255),
     }
   );
 
   // Right-side Document Title & Metadata
-  drawRightAlignedText(
-    page,
-    docTitle,
-    width - margin,
-    height - 44,
-    18,
-    fontBold,
-    gold
-  );
+  drawRightAlignedText(page, docTitle, width - margin, height - 44, 17.5, fontBold, gold);
   drawRightAlignedText(
     page,
     `${isTaxInvoice ? "Invoice" : "Quote"} Ref: ${sanitizePdfText(params.leadId)}`,
     width - margin,
     height - 64,
-    9.2,
+    9,
     fontBold,
     white
   );
@@ -337,8 +367,8 @@ export async function generateLeadQuoteInvoicePdf(params: {
     page,
     `Date of Issue: ${issueDateAu}`,
     width - margin,
-    height - 80,
-    8.8,
+    height - 79,
+    8.5,
     fontRegular,
     rgb(186 / 255, 218 / 255, 224 / 255)
   );
@@ -348,18 +378,17 @@ export async function generateLeadQuoteInvoicePdf(params: {
       ? `Due Date: ${params.preferredDate ? formatAuDate(params.preferredDate) : "Upon Completion"}`
       : `Valid Until: ${validUntilAu} (${validDays} Days)`,
     width - margin,
-    height - 95,
-    8.8,
+    height - 94,
+    8.5,
     fontRegular,
     rgb(186 / 255, 218 / 255, 224 / 255)
   );
 
   // Two-column Customer & Service Details Cards
-  const boxTop = height - 144;
-  const boxH = 104;
+  const boxTop = height - 140;
+  const boxH = 96;
   const colW = (contentWidth - 14) / 2;
 
-  // Left card: Client / Buyer
   page.drawRectangle({
     x: margin,
     y: boxTop - boxH,
@@ -371,8 +400,8 @@ export async function generateLeadQuoteInvoicePdf(params: {
   });
   page.drawText(isTaxInvoice ? "BUYER / BILLED TO" : "PREPARED FOR (CLIENT)", {
     x: margin + 12,
-    y: boxTop - 18,
-    size: 8.2,
+    y: boxTop - 16,
+    size: 8,
     font: fontBold,
     color: brandTeal,
   });
@@ -380,58 +409,43 @@ export async function generateLeadQuoteInvoicePdf(params: {
     sanitizePdfText(params.customerName || "Valued Customer").slice(0, 36),
     {
       x: margin + 12,
-      y: boxTop - 35,
-      size: 11.5,
+      y: boxTop - 32,
+      size: 11,
       font: fontBold,
       color: ink,
     }
   );
-  let leftY = boxTop - 51;
+  let leftY = boxTop - 47;
   if (params.customerEmail) {
-    page.drawText(
-      `Email: ${sanitizePdfText(params.customerEmail).slice(0, 38)}`,
-      {
-        x: margin + 12,
-        y: leftY,
-        size: 8.6,
-        font: fontRegular,
-        color: muted,
-      }
-    );
-    leftY -= 14;
+    page.drawText(`Email: ${sanitizePdfText(params.customerEmail).slice(0, 38)}`, {
+      x: margin + 12,
+      y: leftY,
+      size: 8.4,
+      font: fontRegular,
+      color: muted,
+    });
+    leftY -= 13;
   }
   if (params.customerPhone) {
-    page.drawText(
-      `Phone: ${sanitizePdfText(params.customerPhone).slice(0, 28)}`,
-      {
-        x: margin + 12,
-        y: leftY,
-        size: 8.6,
-        font: fontRegular,
-        color: muted,
-      }
-    );
-    leftY -= 14;
+    page.drawText(`Phone: ${sanitizePdfText(params.customerPhone).slice(0, 28)}`, {
+      x: margin + 12,
+      y: leftY,
+      size: 8.4,
+      font: fontRegular,
+      color: muted,
+    });
+    leftY -= 13;
   }
   if (params.customerAbn) {
     page.drawText(`Client ABN: ${sanitizePdfText(params.customerAbn)}`, {
       x: margin + 12,
       y: leftY,
-      size: 8.6,
+      size: 8.4,
       font: fontBold,
       color: ink,
     });
-  } else if (params.totalAmount >= 1000) {
-    page.drawText("Currency: Australian Dollars (AUD)", {
-      x: margin + 12,
-      y: leftY,
-      size: 8.2,
-      font: fontRegular,
-      color: muted,
-    });
   }
 
-  // Right card: Property & Schedule
   const rightX = margin + colW + 14;
   page.drawRectangle({
     x: rightX,
@@ -444,237 +458,215 @@ export async function generateLeadQuoteInvoicePdf(params: {
   });
   page.drawText("SERVICE PROPERTY & TERMS", {
     x: rightX + 12,
-    y: boxTop - 18,
-    size: 8.2,
+    y: boxTop - 16,
+    size: 8,
     font: fontBold,
     color: brandTeal,
   });
   const addrLines = wrapPdfText(
     params.serviceAddress || "Greater Sydney, NSW",
     fontBold,
-    9.2,
+    9,
     colW - 24
   ).slice(0, 2);
-  let rightY = boxTop - 35;
+  let rightY = boxTop - 32;
   for (const line of addrLines) {
     page.drawText(line, {
       x: rightX + 12,
       y: rightY,
-      size: 9.2,
+      size: 9,
       font: fontBold,
       color: ink,
     });
-    rightY -= 13;
+    rightY -= 12.5;
   }
-  page.drawText(
-    `Preferred Date: ${formatAuDate(params.preferredDate)}`,
-    {
-      x: rightX + 12,
-      y: Math.min(rightY - 2, boxTop - 64),
-      size: 8.6,
-      font: fontRegular,
-      color: muted,
-    }
-  );
+  page.drawText(`Preferred Date: ${formatAuDate(params.preferredDate)}`, {
+    x: rightX + 12,
+    y: Math.min(rightY - 1, boxTop - 60),
+    size: 8.4,
+    font: fontRegular,
+    color: muted,
+  });
   page.drawText("Advance Deposit: A$110.00 (incl. 10% GST)", {
     x: rightX + 12,
-    y: Math.min(rightY - 16, boxTop - 78),
-    size: 8.6,
+    y: Math.min(rightY - 14, boxTop - 73),
+    size: 8.4,
     font: fontRegular,
     color: muted,
   });
   page.drawText("Tax Basis: Taxable Supply (10% GST Included)", {
     x: rightX + 12,
-    y: Math.min(rightY - 30, boxTop - 92),
-    size: 8.2,
+    y: Math.min(rightY - 27, boxTop - 86),
+    size: 8,
     font: fontBold,
     color: brandTeal,
   });
 
-  // ATO-Compliant 5-Column Itemized Table
-  const tableTop = boxTop - boxH - 24;
+  // Parse scope & build ATO 5-Column Itemized Rows
+  const scope = parseQuoteScopeDetails(params.notes);
+  const lineItems = buildItemizedQuoteRows({
+    serviceTitle: params.serviceType || "Cleaning Service",
+    serviceAddress: params.serviceAddress,
+    totalInclGst: params.totalAmount,
+    scope,
+  });
+
+  const tableTop = boxTop - boxH - 18;
   page.drawRectangle({
     x: margin,
-    y: tableTop - 26,
+    y: tableTop - 24,
     width: contentWidth,
-    height: 26,
+    height: 24,
     color: deepTeal,
   });
 
-  const colQtyRight = width - margin - 215;
-  const colUnitRight = width - margin - 140;
-  const colGstRight = width - margin - 78;
+  const colQtyRight = width - margin - 210;
+  const colUnitRight = width - margin - 138;
+  const colGstRight = width - margin - 76;
   const colTotalRight = width - margin - 10;
+  const descMaxWidth = colQtyRight - (margin + 12) - 18;
 
-  page.drawText("TAXABLE SUPPLY / SERVICE DESCRIPTION", {
+  page.drawText("TAXABLE SUPPLY / ITEMIZED SCOPE", {
     x: margin + 12,
-    y: tableTop - 16,
-    size: 8.3,
+    y: tableTop - 15,
+    size: 8.1,
     font: fontBold,
     color: white,
   });
-  drawRightAlignedText(page, "QTY", colQtyRight, tableTop - 16, 8.3, fontBold, white);
-  drawRightAlignedText(
-    page,
-    "UNIT (EX. GST)",
-    colUnitRight,
-    tableTop - 16,
-    8.3,
-    fontBold,
-    white
-  );
-  drawRightAlignedText(
-    page,
-    "GST (10%)",
-    colGstRight,
-    tableTop - 16,
-    8.3,
-    fontBold,
-    white
-  );
-  drawRightAlignedText(
-    page,
-    "TOTAL (AUD)",
-    colTotalRight,
-    tableTop - 16,
-    8.3,
-    fontBold,
-    white
-  );
+  drawRightAlignedText(page, "QTY", colQtyRight, tableTop - 15, 8.1, fontBold, white);
+  drawRightAlignedText(page, "EX. GST", colUnitRight, tableTop - 15, 8.1, fontBold, white);
+  drawRightAlignedText(page, "GST (10%)", colGstRight, tableTop - 15, 8.1, fontBold, white);
+  drawRightAlignedText(page, "TOTAL (AUD)", colTotalRight, tableTop - 15, 8.1, fontBold, white);
 
-  const subtotalExGst = Number((params.totalAmount / 1.1).toFixed(2));
-  const gstPortion = Number((params.totalAmount - subtotalExGst).toFixed(2));
+  let cursorY = tableTop - 24;
+  for (const item of lineItems) {
+    const subLines = item.subtitle
+      ? wrapPdfText(item.subtitle, fontRegular, 8, descMaxWidth).slice(0, 3)
+      : [];
+    const rowH = Math.max(38, 24 + subLines.length * 10.5);
+    const rowBottom = cursorY - rowH;
 
-  // Item Row
-  const rowH = 58;
-  const rowY = tableTop - 26 - rowH;
-  page.drawRectangle({
-    x: margin,
-    y: rowY,
-    width: contentWidth,
-    height: rowH,
-    color: white,
-    borderColor: borderCol,
-    borderWidth: 1,
-  });
-  page.drawText(
-    sanitizePdfText(params.serviceType || "Cleaning Service").slice(0, 44),
-    {
+    page.drawRectangle({
+      x: margin,
+      y: rowBottom,
+      width: contentWidth,
+      height: rowH,
+      color: white,
+      borderColor: borderCol,
+      borderWidth: 1,
+    });
+
+    page.drawText(sanitizePdfText(item.title).slice(0, 48), {
       x: margin + 12,
-      y: rowY + 36,
-      size: 10.5,
+      y: cursorY - 15,
+      size: 9.8,
       font: fontBold,
       color: ink,
-    }
-  );
-  page.drawText(
-    `Property: ${sanitizePdfText(params.serviceAddress || "Greater Sydney, NSW").slice(0, 48)}`,
-    {
-      x: margin + 12,
-      y: rowY + 18,
-      size: 8.4,
-      font: fontRegular,
-      color: muted,
-    }
-  );
-  drawRightAlignedText(page, "1", colQtyRight, rowY + 28, 9.5, fontRegular, ink);
-  drawRightAlignedText(
-    page,
-    formatAuCurrency(subtotalExGst),
-    colUnitRight,
-    rowY + 28,
-    9.5,
-    fontRegular,
-    ink
-  );
-  drawRightAlignedText(
-    page,
-    formatAuCurrency(gstPortion),
-    colGstRight,
-    rowY + 28,
-    9.5,
-    fontRegular,
-    ink
-  );
-  drawRightAlignedText(
-    page,
-    formatAuCurrency(params.totalAmount),
-    colTotalRight,
-    rowY + 28,
-    10,
-    fontBold,
-    ink
-  );
+    });
+    subLines.forEach((sl, idx) => {
+      page.drawText(sl, {
+        x: margin + 12,
+        y: cursorY - 27 - idx * 10.5,
+        size: 8,
+        font: fontRegular,
+        color: muted,
+      });
+    });
 
-  // Totals Summary Box (Right-aligned)
-  const totalsTop = rowY - 18;
+    const midY = rowBottom + rowH / 2 - 3;
+    drawRightAlignedText(page, item.qty, colQtyRight, midY, 9, fontRegular, ink);
+    drawRightAlignedText(page, formatAuCurrency(item.unitExGst), colUnitRight, midY, 9, fontRegular, ink);
+    drawRightAlignedText(page, formatAuCurrency(item.gst), colGstRight, midY, 9, fontRegular, ink);
+    drawRightAlignedText(page, formatAuCurrency(item.totalInclGst), colTotalRight, midY, 9.5, fontBold, ink);
+
+    cursorY = rowBottom;
+  }
+
+  // Extra Booking Details Strip (Parking / Timing / Website Ref / Floor / Extra)
+  const metaPills: string[] = [];
+  if (scope.websiteRef) metaPills.push(`Website Ref: ${scope.websiteRef}`);
+  if (scope.floor && scope.floorFeeExGst <= 0) metaPills.push(`Floor/Access: ${scope.floor}`);
+  if (scope.parking) metaPills.push(`Parking: ${scope.parking}`);
+  if (scope.timing) metaPills.push(`Timing: ${scope.timing}`);
+  if (scope.extra) metaPills.push(`Notes: ${scope.extra}`);
+  if (scope.plainNote) metaPills.push(`Details: ${scope.plainNote}`);
+
+  if (metaPills.length > 0) {
+    const infoLines = wrapPdfText(
+      metaPills.join("  |  "),
+      fontRegular,
+      8,
+      contentWidth - 20
+    ).slice(0, 3);
+    const infoH = 14 + infoLines.length * 10.5;
+    const infoBottom = cursorY - infoH - 8;
+    page.drawRectangle({
+      x: margin,
+      y: infoBottom,
+      width: contentWidth,
+      height: infoH,
+      color: softBg,
+      borderColor: borderCol,
+      borderWidth: 0.8,
+    });
+    infoLines.forEach((ln, idx) => {
+      page.drawText(ln, {
+        x: margin + 10,
+        y: infoBottom + infoH - 12 - idx * 10.5,
+        size: 8,
+        font: fontRegular,
+        color: ink,
+      });
+    });
+    cursorY = infoBottom;
+  }
+
+  // Totals Summary Box
+  const totalsTop = cursorY - 14;
   const totalsWidth = 248;
   const totalsX = width - margin - totalsWidth;
+  const subtotalExGst = Number((params.totalAmount / 1.1).toFixed(2));
+  const gstPortion = Number((params.totalAmount - subtotalExGst).toFixed(2));
 
   page.drawText("Subtotal (ex. GST)", {
     x: totalsX,
     y: totalsTop - 10,
-    size: 9.2,
+    size: 9,
     font: fontRegular,
     color: muted,
   });
-  drawRightAlignedText(
-    page,
-    formatAuCurrency(subtotalExGst),
-    colTotalRight,
-    totalsTop - 10,
-    9.2,
-    fontRegular,
-    ink
-  );
+  drawRightAlignedText(page, formatAuCurrency(subtotalExGst), colTotalRight, totalsTop - 10, 9, fontRegular, ink);
 
   page.drawText("GST (10% — Taxable Supply)", {
     x: totalsX,
-    y: totalsTop - 27,
-    size: 9.2,
+    y: totalsTop - 26,
+    size: 9,
     font: fontRegular,
     color: muted,
   });
-  drawRightAlignedText(
-    page,
-    `+ ${formatAuCurrency(gstPortion)}`,
-    colTotalRight,
-    totalsTop - 27,
-    9.2,
-    fontRegular,
-    ink
-  );
+  drawRightAlignedText(page, `+ ${formatAuCurrency(gstPortion)}`, colTotalRight, totalsTop - 26, 9, fontRegular, ink);
 
-  // Highlighted Total Bar
   page.drawRectangle({
     x: totalsX - 10,
-    y: totalsTop - 66,
+    y: totalsTop - 62,
     width: totalsWidth + 10,
-    height: 30,
+    height: 28,
     color: brandTeal,
   });
-  page.drawText("TOTAL AMOUNT (INCL. GST)", {
+  page.drawText("OVERALL TOTAL (INCL. GST)", {
     x: totalsX,
-    y: totalsTop - 55,
-    size: 9.5,
+    y: totalsTop - 52,
+    size: 9.2,
     font: fontBold,
     color: white,
   });
-  drawRightAlignedText(
-    page,
-    formatAuCurrency(params.totalAmount),
-    colTotalRight,
-    totalsTop - 55,
-    11.5,
-    fontBold,
-    white
-  );
+  drawRightAlignedText(page, formatAuCurrency(params.totalAmount), colTotalRight, totalsTop - 52, 11.2, fontBold, white);
 
-  // Explicit ATO GST Compliance Statement (Left side beside totals)
+  // Explicit ATO GST Declaration on Left
   page.drawText("ATO GST DECLARATION", {
     x: margin,
     y: totalsTop - 10,
-    size: 8.2,
+    size: 8,
     font: fontBold,
     color: brandTeal,
   });
@@ -683,43 +675,37 @@ export async function generateLeadQuoteInvoicePdf(params: {
       ? "All amounts are in Australian Dollars (AUD). Total price includes 10% Goods and Services Tax (GST) under A New Tax System (GST) Act 1999."
       : "All amounts are in Australian Dollars (AUD). Total price includes 10% GST. This document is a Quotation only and is not a Tax Invoice; an official Tax Invoice is issued upon payment.",
     fontRegular,
-    8.2,
+    8,
     totalsX - margin - 24
   );
   gstDeclLines.forEach((line, idx) => {
     page.drawText(line, {
       x: margin,
-      y: totalsTop - 24 - idx * 11.5,
-      size: 8.2,
+      y: totalsTop - 23 - idx * 11,
+      size: 8,
       font: fontRegular,
       color: muted,
     });
   });
 
-  // Advance Deposit Clause & Next Steps Callout Box
-  const nextY = totalsTop - 168;
+  // Advance Deposit Clause Box (anchored safely above footer)
+  const nextY = Math.max(82, Math.min(totalsTop - 156, 175));
   page.drawRectangle({
     x: margin,
     y: nextY,
     width: contentWidth,
-    height: 86,
+    height: 76,
     color: rgb(255 / 255, 251 / 255, 235 / 255),
     borderColor: rgb(253 / 255, 230 / 255, 138 / 255),
     borderWidth: 1,
   });
-  page.drawRectangle({
-    x: margin,
-    y: nextY,
-    width: 4,
-    height: 86,
-    color: gold,
-  });
+  page.drawRectangle({ x: margin, y: nextY, width: 4, height: 76, color: gold });
   page.drawText(
     "ADVANCE BOOKING DEPOSIT CLAUSE (A$100.00 + 10% GST = A$110.00 AUD)",
     {
       x: margin + 14,
-      y: nextY + 65,
-      size: 9.2,
+      y: nextY + 57,
+      size: 8.8,
       font: fontBold,
       color: deepTeal,
     }
@@ -728,34 +714,34 @@ export async function generateLeadQuoteInvoicePdf(params: {
     "To confirm your booking, an advance deposit of A$100.00 + 10% GST (A$10.00) = A$110.00 AUD is required.",
     {
       x: margin + 14,
-      y: nextY + 47,
-      size: 8.6,
+      y: nextY + 41,
+      size: 8.3,
       font: fontRegular,
       color: ink,
     }
   );
   page.drawText(
-    "This deposit is credited in full towards your final balance. Click 'Proceed Further' in your email to accept.",
+    "Deducted in full from your final balance. Click 'Proceed Further' in your email to receive your Square payment link.",
     {
       x: margin + 14,
-      y: nextY + 31,
-      size: 8.6,
+      y: nextY + 26,
+      size: 8.3,
       font: fontRegular,
       color: ink,
     }
   );
   page.drawText(
-    "Once accepted, our system automatically emails your secure 30-minute Square payment link & QR code.",
+    "Questions or need to adjust items? Reply to sales@squeakykleaners.com.au or call 02 9070 3139.",
     {
       x: margin + 14,
-      y: nextY + 15,
-      size: 8.6,
+      y: nextY + 11,
+      size: 8.1,
       font: fontRegular,
       color: muted,
     }
   );
 
-  // Page 1 Footer (with ABN & Registered Address)
+  // Page 1 Footer
   page.drawLine({
     start: { x: margin, y: 62 },
     end: { x: width - margin, y: 62 },
@@ -777,6 +763,7 @@ export async function generateLeadQuoteInvoicePdf(params: {
     pdfDoc,
     fontRegular,
     fontBold,
+    logoImage,
     isTaxInvoice ? "Tax Invoice" : "Quotation",
     params.leadId
   );
@@ -786,7 +773,8 @@ export async function generateLeadQuoteInvoicePdf(params: {
 
 /**
  * Generates an official Australian Government (ATO Section 29-70 GST Act 1999)
- * compliant PAID Tax Invoice PDF to attach to customer payment confirmation emails.
+ * compliant PAID Tax Invoice PDF with embedded Squeaky Kleaners logo and
+ * itemized job scope details.
  */
 export async function generatePaymentInvoicePdf(params: {
   invoiceNumber: string;
@@ -796,6 +784,7 @@ export async function generatePaymentInvoicePdf(params: {
   customerAbn?: string | null;
   serviceType?: string | null;
   serviceAddress?: string | null;
+  notes?: string | null;
   jobId?: string | null;
   leadId?: string | null;
   amountPaid: number;
@@ -809,15 +798,18 @@ export async function generatePaymentInvoicePdf(params: {
   const page = pdfDoc.addPage([595.28, 841.89]); // A4
   const { width, height } = page.getSize();
 
-  const fontRegular = await pdfDoc.embedFont(StandardFonts.Helvetica);
-  const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+  const [fontRegular, fontBold, logoImage] = await Promise.all([
+    pdfDoc.embedFont(StandardFonts.Helvetica),
+    pdfDoc.embedFont(StandardFonts.HelveticaBold),
+    embedBrandLogo(pdfDoc),
+  ]);
 
-  const deepTeal = rgb(7 / 255, 34 / 255, 43 / 255); // #07222b
-  const brandTeal = rgb(10 / 255, 108 / 255, 122 / 255); // #0a6c7a
-  const emerald = rgb(21 / 255, 128 / 255, 61 / 255); // #15803d
+  const deepTeal = rgb(7 / 255, 34 / 255, 43 / 255);
+  const brandTeal = rgb(10 / 255, 108 / 255, 122 / 255);
+  const emerald = rgb(21 / 255, 128 / 255, 61 / 255);
   const emeraldBg = rgb(240 / 255, 253 / 255, 244 / 255);
   const emeraldBorder = rgb(187 / 255, 247 / 255, 208 / 255);
-  const gold = rgb(245 / 255, 184 / 255, 65 / 255); // #f5b841
+  const gold = rgb(245 / 255, 184 / 255, 65 / 255);
   const ink = rgb(15 / 255, 23 / 255, 42 / 255);
   const muted = rgb(100 / 255, 116 / 255, 139 / 255);
   const softBg = rgb(243 / 255, 248 / 255, 248 / 255);
@@ -827,16 +819,7 @@ export async function generatePaymentInvoicePdf(params: {
   const margin = 44;
   const contentWidth = width - margin * 2;
 
-  // Top gold accent strip
-  page.drawRectangle({
-    x: 0,
-    y: height - 6,
-    width,
-    height: 6,
-    color: gold,
-  });
-
-  // Header band — ATO Mandatory Supplier Legal Name, ABN, Address & Contact
+  page.drawRectangle({ x: 0, y: height - 6, width, height: 6, color: gold });
   page.drawRectangle({
     x: 0,
     y: height - 124,
@@ -845,48 +828,49 @@ export async function generatePaymentInvoicePdf(params: {
     color: deepTeal,
   });
 
+  // Company Logo + Supplier Legal Details
+  let supplierTextX = margin;
+  if (logoImage) {
+    page.drawImage(logoImage, {
+      x: margin,
+      y: height - 96,
+      width: 58,
+      height: 58,
+    });
+    supplierTextX = margin + 68;
+  }
+
   page.drawText(SUPPLIER.legalName, {
-    x: margin,
+    x: supplierTextX,
     y: height - 42,
-    size: 16.5,
+    size: 15,
     font: fontBold,
     color: white,
   });
   page.drawText(`${SUPPLIER.abn}  |  ${SUPPLIER.gstStatus}`, {
-    x: margin,
-    y: height - 60,
-    size: 9.5,
+    x: supplierTextX,
+    y: height - 59,
+    size: 9,
     font: fontBold,
     color: gold,
   });
   page.drawText(SUPPLIER.address, {
-    x: margin,
-    y: height - 76,
-    size: 8.8,
+    x: supplierTextX,
+    y: height - 74,
+    size: 8.4,
     font: fontRegular,
     color: rgb(186 / 255, 230 / 255, 253 / 255),
   });
-  page.drawText(
-    `Phone: ${SUPPLIER.phone}  |  ${SUPPLIER.salesEmail}  |  ${SUPPLIER.website}`,
-    {
-      x: margin,
-      y: height - 92,
-      size: 8.5,
-      font: fontRegular,
-      color: rgb(186 / 255, 230 / 255, 253 / 255),
-    }
-  );
+  page.drawText(`Phone: ${SUPPLIER.phone}  |  ${SUPPLIER.salesEmail}`, {
+    x: supplierTextX,
+    y: height - 89,
+    size: 8.2,
+    font: fontRegular,
+    color: rgb(186 / 255, 230 / 255, 253 / 255),
+  });
 
   // Right-side title & PAID stamp
-  drawRightAlignedText(
-    page,
-    "TAX INVOICE",
-    width - margin,
-    height - 46,
-    19,
-    fontBold,
-    gold
-  );
+  drawRightAlignedText(page, "TAX INVOICE", width - margin, height - 46, 18.5, fontBold, gold);
   page.drawRectangle({
     x: width - margin - 88,
     y: height - 78,
@@ -929,11 +913,10 @@ export async function generatePaymentInvoicePdf(params: {
         : "Square Online Payment";
 
   // Metadata + Buyer two-column cards
-  const boxTop = height - 144;
-  const boxH = 108;
+  const boxTop = height - 140;
+  const boxH = 100;
   const colW = (contentWidth - 14) / 2;
 
-  // Left: Buyer / Billed To (ATO requirement for buyer identity)
   page.drawRectangle({
     x: margin,
     y: boxTop - boxH,
@@ -945,8 +928,8 @@ export async function generatePaymentInvoicePdf(params: {
   });
   page.drawText("BUYER / BILLED TO", {
     x: margin + 12,
-    y: boxTop - 18,
-    size: 8.2,
+    y: boxTop - 16,
+    size: 8,
     font: fontBold,
     color: brandTeal,
   });
@@ -954,54 +937,53 @@ export async function generatePaymentInvoicePdf(params: {
     sanitizePdfText(params.customerName || "Valued Customer").slice(0, 36),
     {
       x: margin + 12,
-      y: boxTop - 35,
+      y: boxTop - 32,
       size: 11,
       font: fontBold,
       color: ink,
     }
   );
-  let buyerY = boxTop - 50;
+  let buyerY = boxTop - 46;
   if (params.customerEmail) {
     page.drawText(sanitizePdfText(params.customerEmail).slice(0, 40), {
       x: margin + 12,
       y: buyerY,
-      size: 8.6,
+      size: 8.4,
       font: fontRegular,
       color: muted,
     });
-    buyerY -= 13;
+    buyerY -= 12.5;
   }
   if (params.customerPhone) {
     page.drawText(`Phone: ${sanitizePdfText(params.customerPhone).slice(0, 28)}`, {
       x: margin + 12,
       y: buyerY,
-      size: 8.6,
+      size: 8.4,
       font: fontRegular,
       color: muted,
     });
-    buyerY -= 13;
+    buyerY -= 12.5;
   }
   if (params.serviceAddress) {
     page.drawText(sanitizePdfText(params.serviceAddress).slice(0, 42), {
       x: margin + 12,
       y: buyerY,
-      size: 8.3,
+      size: 8.1,
       font: fontRegular,
       color: ink,
     });
-    buyerY -= 13;
+    buyerY -= 12.5;
   }
   if (params.customerAbn) {
     page.drawText(`Buyer ABN: ${sanitizePdfText(params.customerAbn)}`, {
       x: margin + 12,
       y: buyerY,
-      size: 8.3,
+      size: 8.1,
       font: fontBold,
       color: ink,
     });
   }
 
-  // Right: Tax Invoice Details
   const rightX = margin + colW + 14;
   page.drawRectangle({
     x: rightX,
@@ -1014,8 +996,8 @@ export async function generatePaymentInvoicePdf(params: {
   });
   page.drawText("TAX INVOICE DETAILS", {
     x: rightX + 12,
-    y: boxTop - 18,
-    size: 8.2,
+    y: boxTop - 16,
+    size: 8,
     font: fontBold,
     color: brandTeal,
   });
@@ -1023,95 +1005,61 @@ export async function generatePaymentInvoicePdf(params: {
   const metaRows: [string, string][] = [
     ["Invoice #", sanitizePdfText(params.invoiceNumber).slice(0, 24)],
     ["Issue / Paid Date", paidDateStr],
-    [
-      "Booking Ref",
-      sanitizePdfText(params.jobId || params.leadId || params.invoiceNumber).slice(
-        0,
-        24
-      ),
-    ],
+    ["Booking Ref", sanitizePdfText(params.jobId || params.leadId || params.invoiceNumber).slice(0, 24)],
     ["Payment Method", sanitizePdfText(methodLabel).slice(0, 26)],
-    [
-      "Receipt Ref",
-      sanitizePdfText(params.reference || params.invoiceNumber).slice(0, 24),
-    ],
+    ["Receipt Ref", sanitizePdfText(params.reference || params.invoiceNumber).slice(0, 24)],
   ];
 
   metaRows.forEach(([label, val], idx) => {
-    const ry = boxTop - 35 - idx * 14;
-    page.drawText(label, {
-      x: rightX + 12,
-      y: ry,
-      size: 8.3,
-      font: fontRegular,
-      color: muted,
-    });
-    page.drawText(val, {
-      x: rightX + 94,
-      y: ry,
-      size: 8.3,
-      font: fontBold,
-      color: ink,
-    });
+    const ry = boxTop - 32 - idx * 13.5;
+    page.drawText(label, { x: rightX + 12, y: ry, size: 8.2, font: fontRegular, color: muted });
+    page.drawText(val, { x: rightX + 94, y: ry, size: 8.2, font: fontBold, color: ink });
   });
 
-  // ATO-Compliant 5-Column Itemized Table
-  const tableTop = boxTop - boxH - 24;
+  // ATO 5-Column Itemized Table
+  const scope = parseQuoteScopeDetails(params.notes);
+  const tableTop = boxTop - boxH - 18;
   page.drawRectangle({
     x: margin,
-    y: tableTop - 26,
+    y: tableTop - 24,
     width: contentWidth,
-    height: 26,
+    height: 24,
     color: deepTeal,
   });
 
-  const colQtyRight = width - margin - 215;
-  const colUnitRight = width - margin - 140;
-  const colGstRight = width - margin - 78;
+  const colQtyRight = width - margin - 210;
+  const colUnitRight = width - margin - 138;
+  const colGstRight = width - margin - 76;
   const colTotalRight = width - margin - 10;
+  const descMaxWidth = colQtyRight - (margin + 12) - 18;
 
   page.drawText("TAXABLE SUPPLY / DESCRIPTION", {
     x: margin + 12,
-    y: tableTop - 16,
-    size: 8.3,
+    y: tableTop - 15,
+    size: 8.1,
     font: fontBold,
     color: white,
   });
-  drawRightAlignedText(page, "QTY", colQtyRight, tableTop - 16, 8.3, fontBold, white);
-  drawRightAlignedText(
-    page,
-    "UNIT (EX. GST)",
-    colUnitRight,
-    tableTop - 16,
-    8.3,
-    fontBold,
-    white
-  );
-  drawRightAlignedText(
-    page,
-    "GST (10%)",
-    colGstRight,
-    tableTop - 16,
-    8.3,
-    fontBold,
-    white
-  );
-  drawRightAlignedText(
-    page,
-    "TOTAL (AUD)",
-    colTotalRight,
-    tableTop - 16,
-    8.3,
-    fontBold,
-    white
-  );
+  drawRightAlignedText(page, "QTY", colQtyRight, tableTop - 15, 8.1, fontBold, white);
+  drawRightAlignedText(page, "EX. GST", colUnitRight, tableTop - 15, 8.1, fontBold, white);
+  drawRightAlignedText(page, "GST (10%)", colGstRight, tableTop - 15, 8.1, fontBold, white);
+  drawRightAlignedText(page, "TOTAL (AUD)", colTotalRight, tableTop - 15, 8.1, fontBold, white);
 
   const subtotalExGst = Number((params.amountPaid / 1.1).toFixed(2));
   const gstPortion = Number((params.amountPaid - subtotalExGst).toFixed(2));
 
-  // Item Row
-  const rowH = 58;
-  const rowY = tableTop - 26 - rowH;
+  const descParts = [
+    params.serviceType || "Cleaning Service",
+    scope.items.length > 0 ? `Items: ${scope.items.join(", ")}` : "",
+    scope.floor ? `Floor: ${scope.floor}` : "",
+    scope.parking ? `Parking: ${scope.parking}` : "",
+    scope.timing ? `Timing: ${scope.timing}` : "",
+    scope.websiteRef ? `Ref: ${scope.websiteRef}` : "",
+  ].filter(Boolean);
+  const subLines = wrapPdfText(descParts.join(" | "), fontRegular, 8, descMaxWidth).slice(0, 4);
+  const rowH = Math.max(46, 26 + subLines.length * 10.5);
+  const rowY = tableTop - 24 - rowH;
+
   page.drawRectangle({
     x: margin,
     y: rowY,
@@ -1121,163 +1069,67 @@ export async function generatePaymentInvoicePdf(params: {
     borderColor: borderCol,
     borderWidth: 1,
   });
-  page.drawText(sanitizePdfText(kindLabel).slice(0, 44), {
+  page.drawText(sanitizePdfText(kindLabel).slice(0, 48), {
     x: margin + 12,
-    y: rowY + 36,
-    size: 10.2,
+    y: tableTop - 24 - 15,
+    size: 10,
     font: fontBold,
     color: ink,
   });
-  page.drawText(
-    sanitizePdfText(
-      [params.serviceType || "Cleaning Service", params.serviceAddress]
-        .filter(Boolean)
-        .join(" - ")
-    ).slice(0, 50),
-    {
+  subLines.forEach((sl, idx) => {
+    page.drawText(sl, {
       x: margin + 12,
-      y: rowY + 18,
-      size: 8.4,
-      font: fontRegular,
-      color: muted,
-    }
-  );
-  drawRightAlignedText(page, "1", colQtyRight, rowY + 28, 9.5, fontRegular, ink);
-  drawRightAlignedText(
-    page,
-    formatAuCurrency(subtotalExGst),
-    colUnitRight,
-    rowY + 28,
-    9.5,
-    fontRegular,
-    ink
-  );
-  drawRightAlignedText(
-    page,
-    formatAuCurrency(gstPortion),
-    colGstRight,
-    rowY + 28,
-    9.5,
-    fontRegular,
-    ink
-  );
-  drawRightAlignedText(
-    page,
-    formatAuCurrency(params.amountPaid),
-    colTotalRight,
-    rowY + 28,
-    10,
-    fontBold,
-    ink
-  );
-
-  // Totals Summary Box
-  const totalsTop = rowY - 18;
-  const totalsWidth = 248;
-  const totalsX = width - margin - totalsWidth;
-
-  page.drawText("Subtotal (ex. GST)", {
-    x: totalsX,
-    y: totalsTop - 10,
-    size: 9.2,
-    font: fontRegular,
-    color: muted,
-  });
-  drawRightAlignedText(
-    page,
-    formatAuCurrency(subtotalExGst),
-    colTotalRight,
-    totalsTop - 10,
-    9.2,
-    fontRegular,
-    ink
-  );
-
-  page.drawText("GST (10% — Taxable Supply)", {
-    x: totalsX,
-    y: totalsTop - 27,
-    size: 9.2,
-    font: fontRegular,
-    color: muted,
-  });
-  drawRightAlignedText(
-    page,
-    `+ ${formatAuCurrency(gstPortion)}`,
-    colTotalRight,
-    totalsTop - 27,
-    9.2,
-    fontRegular,
-    ink
-  );
-
-  // Highlighted Paid Total Bar
-  page.drawRectangle({
-    x: totalsX - 10,
-    y: totalsTop - 66,
-    width: totalsWidth + 10,
-    height: 30,
-    color: emerald,
-  });
-  page.drawText("TOTAL PAID (INCL. GST)", {
-    x: totalsX,
-    y: totalsTop - 55,
-    size: 9.5,
-    font: fontBold,
-    color: white,
-  });
-  drawRightAlignedText(
-    page,
-    formatAuCurrency(params.amountPaid),
-    colTotalRight,
-    totalsTop - 55,
-    11.5,
-    fontBold,
-    white
-  );
-
-  page.drawText("Balance Due on This Tax Invoice", {
-    x: totalsX,
-    y: totalsTop - 82,
-    size: 8.6,
-    font: fontBold,
-    color: muted,
-  });
-  drawRightAlignedText(
-    page,
-    "A$0.00",
-    colTotalRight,
-    totalsTop - 82,
-    8.8,
-    fontBold,
-    emerald
-  );
-
-  // Explicit ATO GST Declaration on Left
-  page.drawText("ATO TAX INVOICE DECLARATION", {
-    x: margin,
-    y: totalsTop - 10,
-    size: 8.2,
-    font: fontBold,
-    color: brandTeal,
-  });
-  const atoLines = wrapPdfText(
-    "All amounts are in Australian Dollars (AUD). Total price includes 10% Goods and Services Tax (GST) under A New Tax System (Goods and Services Tax) Act 1999 (Cth). Please retain this Tax Invoice for your tax and accounting records.",
-    fontRegular,
-    8.2,
-    totalsX - margin - 24
-  );
-  atoLines.forEach((line, idx) => {
-    page.drawText(line, {
-      x: margin,
-      y: totalsTop - 24 - idx * 11.5,
-      size: 8.2,
+      y: tableTop - 24 - 27 - idx * 10.5,
+      size: 8,
       font: fontRegular,
       color: muted,
     });
   });
 
+  const midY = rowY + rowH / 2 - 3;
+  drawRightAlignedText(page, "1", colQtyRight, midY, 9, fontRegular, ink);
+  drawRightAlignedText(page, formatAuCurrency(subtotalExGst), colUnitRight, midY, 9, fontRegular, ink);
+  drawRightAlignedText(page, formatAuCurrency(gstPortion), colGstRight, midY, 9, fontRegular, ink);
+  drawRightAlignedText(page, formatAuCurrency(params.amountPaid), colTotalRight, midY, 9.8, fontBold, ink);
+
+  // Totals Summary Box
+  const totalsTop = rowY - 16;
+  const totalsWidth = 248;
+  const totalsX = width - margin - totalsWidth;
+
+  page.drawText("Subtotal (ex. GST)", { x: totalsX, y: totalsTop - 10, size: 9, font: fontRegular, color: muted });
+  drawRightAlignedText(page, formatAuCurrency(subtotalExGst), colTotalRight, totalsTop - 10, 9, fontRegular, ink);
+
+  page.drawText("GST (10% — Taxable Supply)", { x: totalsX, y: totalsTop - 26, size: 9, font: fontRegular, color: muted });
+  drawRightAlignedText(page, `+ ${formatAuCurrency(gstPortion)}`, colTotalRight, totalsTop - 26, 9, fontRegular, ink);
+
+  page.drawRectangle({
+    x: totalsX - 10,
+    y: totalsTop - 62,
+    width: totalsWidth + 10,
+    height: 28,
+    color: emerald,
+  });
+  page.drawText("TOTAL PAID (INCL. GST)", { x: totalsX, y: totalsTop - 52, size: 9.2, font: fontBold, color: white });
+  drawRightAlignedText(page, formatAuCurrency(params.amountPaid), colTotalRight, totalsTop - 52, 11.2, fontBold, white);
+
+  page.drawText("Balance Due on This Tax Invoice", { x: totalsX, y: totalsTop - 78, size: 8.4, font: fontBold, color: muted });
+  drawRightAlignedText(page, "A$0.00", colTotalRight, totalsTop - 78, 8.6, fontBold, emerald);
+
+  // Explicit ATO GST Declaration on Left
+  page.drawText("ATO TAX INVOICE DECLARATION", { x: margin, y: totalsTop - 10, size: 8, font: fontBold, color: brandTeal });
+  const atoLines = wrapPdfText(
+    "All amounts are in Australian Dollars (AUD). Total price includes 10% Goods and Services Tax (GST) under A New Tax System (Goods and Services Tax) Act 1999 (Cth). Please retain this Tax Invoice for your tax and accounting records.",
+    fontRegular,
+    8,
+    totalsX - margin - 24
+  );
+  atoLines.forEach((line, idx) => {
+    page.drawText(line, { x: margin, y: totalsTop - 23 - idx * 11, size: 8, font: fontRegular, color: muted });
+  });
+
   // Paid Confirmation Callout Box
-  const noteY = totalsTop - 166;
+  const noteY = Math.max(82, Math.min(totalsTop - 160, 175));
   page.drawRectangle({
     x: margin,
     y: noteY,
@@ -1287,17 +1139,11 @@ export async function generatePaymentInvoicePdf(params: {
     borderColor: emeraldBorder,
     borderWidth: 1,
   });
-  page.drawRectangle({
-    x: margin,
-    y: noteY,
-    width: 4,
-    height: 66,
-    color: emerald,
-  });
+  page.drawRectangle({ x: margin, y: noteY, width: 4, height: 66, color: emerald });
   page.drawText("PAYMENT RECEIVED — THANK YOU FOR CHOOSING SQUEAKY KLEANERS", {
     x: margin + 14,
     y: noteY + 45,
-    size: 9.2,
+    size: 9,
     font: fontBold,
     color: emerald,
   });
@@ -1305,32 +1151,17 @@ export async function generatePaymentInvoicePdf(params: {
     params.paymentKind === "DEPOSIT"
       ? "Your advance deposit has been received and your booking is confirmed. This deposit is deducted from your final balance."
       : "Your payment has been received in full. Please retain this official ATO-compliant Tax Invoice for your records.",
-    {
-      x: margin + 14,
-      y: noteY + 27,
-      size: 8.5,
-      font: fontRegular,
-      color: ink,
-    }
+    { x: margin + 14, y: noteY + 27, size: 8.3, font: fontRegular, color: ink }
   );
   if (params.jobTotal && params.jobTotal > 0 && params.paymentKind === "DEPOSIT") {
-    const estRemaining = Math.max(
-      0,
-      Number((params.jobTotal - params.amountPaid).toFixed(2))
-    );
+    const estRemaining = Math.max(0, Number((params.jobTotal - params.amountPaid).toFixed(2)));
     page.drawText(
-      `Total Quoted Job Value: ${formatAuCurrency(params.jobTotal)} AUD  |  Estimated Remaining Balance on Completion: ${formatAuCurrency(estRemaining)} AUD`,
-      {
-        x: margin + 14,
-        y: noteY + 11,
-        size: 8.3,
-        font: fontBold,
-        color: muted,
-      }
+      `Overall Quoted Job Total: ${formatAuCurrency(params.jobTotal)} AUD  |  Estimated Remaining Balance on Completion: ${formatAuCurrency(estRemaining)} AUD`,
+      { x: margin + 14, y: noteY + 11, size: 8.1, font: fontBold, color: muted }
     );
   }
 
-  // Page 1 Footer (with ABN & Registered Address)
+  // Page 1 Footer
   page.drawLine({
     start: { x: margin, y: 62 },
     end: { x: width - margin, y: 62 },
@@ -1339,19 +1170,14 @@ export async function generatePaymentInvoicePdf(params: {
   });
   page.drawText(
     `${SUPPLIER.displayName}  |  ${SUPPLIER.abn}  |  ${SUPPLIER.shortAddress}  |  ${SUPPLIER.phone}  |  Page 1 of 2 (Terms on Page 2)`,
-    {
-      x: margin,
-      y: 44,
-      size: 7.8,
-      font: fontRegular,
-      color: muted,
-    }
+    { x: margin, y: 44, size: 7.8, font: fontRegular, color: muted }
   );
 
   appendTermsAndConditionsPage(
     pdfDoc,
     fontRegular,
     fontBold,
+    logoImage,
     "Tax Invoice",
     params.invoiceNumber
   );
@@ -1370,6 +1196,359 @@ export async function buildPaymentInvoiceAttachment(
     return [
       {
         filename: `Squeaky-Kleaners-Tax-Invoice-${safeNum || "Paid"}.pdf`,
+        contentType: "application/pdf",
+        base64: Buffer.from(pdfBytes).toString("base64"),
+      },
+    ];
+  } catch {
+    return undefined;
+  }
+}
+
+export interface FinalInvoicePaymentLine {
+  kind: string; // DEPOSIT | BALANCE | ADJUSTMENT
+  method: string; // ONLINE | HAND_CASH | CASH_TO_CLEANER | CASH_TO_COMPANY
+  amount: number;
+  paidAt: string;
+  reference?: string | null;
+}
+
+/**
+ * Generates a complete, ATO-compliant Final Job Tax Invoice PDF on job completion
+ * showing the Squeaky Kleaners logo, itemized scope, overall total (ex. GST + 10% GST),
+ * and full payment breakdown (Advance Deposit + Final Balance + Total Paid + Balance Due).
+ */
+export async function generateFinalJobSummaryInvoicePdf(params: {
+  invoiceNumber: string;
+  jobId: string;
+  leadId?: string | null;
+  customerName: string;
+  customerEmail?: string | null;
+  customerPhone?: string | null;
+  serviceType: string;
+  serviceAddress: string;
+  scheduledDate?: string | null;
+  notes?: string | null;
+  jobTotal: number;
+  payments: FinalInvoicePaymentLine[];
+  issuedAt: string;
+}): Promise<Uint8Array> {
+  const pdfDoc = await PDFDocument.create();
+  const page = pdfDoc.addPage([595.28, 841.89]); // A4
+  const { width, height } = page.getSize();
+
+  const [fontRegular, fontBold, logoImage] = await Promise.all([
+    pdfDoc.embedFont(StandardFonts.Helvetica),
+    pdfDoc.embedFont(StandardFonts.HelveticaBold),
+    embedBrandLogo(pdfDoc),
+  ]);
+
+  const deepTeal = rgb(7 / 255, 34 / 255, 43 / 255);
+  const brandTeal = rgb(10 / 255, 108 / 255, 122 / 255);
+  const emerald = rgb(21 / 255, 128 / 255, 61 / 255);
+  const gold = rgb(245 / 255, 184 / 255, 65 / 255);
+  const ink = rgb(15 / 255, 23 / 255, 42 / 255);
+  const muted = rgb(100 / 255, 116 / 255, 139 / 255);
+  const softBg = rgb(243 / 255, 248 / 255, 248 / 255);
+  const borderCol = rgb(205 / 255, 224 / 255, 227 / 255);
+  const white = rgb(1, 1, 1);
+
+  const margin = 44;
+  const contentWidth = width - margin * 2;
+
+  const totalPaid = Number(
+    params.payments.reduce((acc, p) => acc + (Number(p.amount) || 0), 0).toFixed(2)
+  );
+  const overallTotal = Number(
+    (params.jobTotal > 0 ? params.jobTotal : totalPaid).toFixed(2)
+  );
+  const balanceDue = Math.max(0, Number((overallTotal - totalPaid).toFixed(2)));
+  const isFullyPaid = balanceDue <= 0.01;
+
+  // Header band + Logo
+  page.drawRectangle({ x: 0, y: height - 6, width, height: 6, color: gold });
+  page.drawRectangle({
+    x: 0,
+    y: height - 124,
+    width,
+    height: 118,
+    color: deepTeal,
+  });
+
+  let supplierTextX = margin;
+  if (logoImage) {
+    page.drawImage(logoImage, {
+      x: margin,
+      y: height - 96,
+      width: 58,
+      height: 58,
+    });
+    supplierTextX = margin + 68;
+  }
+
+  page.drawText(SUPPLIER.legalName, {
+    x: supplierTextX,
+    y: height - 42,
+    size: 15,
+    font: fontBold,
+    color: white,
+  });
+  page.drawText(`${SUPPLIER.abn}  |  ${SUPPLIER.gstStatus}`, {
+    x: supplierTextX,
+    y: height - 59,
+    size: 9,
+    font: fontBold,
+    color: gold,
+  });
+  page.drawText(SUPPLIER.address, {
+    x: supplierTextX,
+    y: height - 74,
+    size: 8.4,
+    font: fontRegular,
+    color: rgb(186 / 255, 230 / 255, 253 / 255),
+  });
+  page.drawText(`Phone: ${SUPPLIER.phone}  |  ${SUPPLIER.salesEmail}`, {
+    x: supplierTextX,
+    y: height - 89,
+    size: 8.2,
+    font: fontRegular,
+    color: rgb(186 / 255, 230 / 255, 253 / 255),
+  });
+
+  drawRightAlignedText(page, "FINAL TAX INVOICE", width - margin, height - 45, 16, fontBold, gold);
+  page.drawRectangle({
+    x: width - margin - 92,
+    y: height - 76,
+    width: 92,
+    height: 21,
+    color: isFullyPaid ? emerald : brandTeal,
+  });
+  page.drawText(isFullyPaid ? "PAID IN FULL" : "STATEMENT", {
+    x: width - margin - (isFullyPaid ? 80 : 78),
+    y: height - 69,
+    size: 9,
+    font: fontBold,
+    color: white,
+  });
+  drawRightAlignedText(
+    page,
+    `Issued: ${formatAuDate(params.issuedAt)}`,
+    width - margin,
+    height - 94,
+    8.2,
+    fontRegular,
+    rgb(186 / 255, 230 / 255, 253 / 255)
+  );
+
+  // Two-column Buyer & Job Metadata Cards
+  const boxTop = height - 138;
+  const boxH = 92;
+  const colW = (contentWidth - 14) / 2;
+
+  page.drawRectangle({
+    x: margin,
+    y: boxTop - boxH,
+    width: colW,
+    height: boxH,
+    color: softBg,
+    borderColor: borderCol,
+    borderWidth: 1,
+  });
+  page.drawText("BUYER / BILLED TO", { x: margin + 12, y: boxTop - 16, size: 8, font: fontBold, color: brandTeal });
+  page.drawText(sanitizePdfText(params.customerName || "Valued Customer").slice(0, 36), {
+    x: margin + 12,
+    y: boxTop - 31,
+    size: 10.8,
+    font: fontBold,
+    color: ink,
+  });
+  let by = boxTop - 45;
+  if (params.customerEmail) {
+    page.drawText(sanitizePdfText(params.customerEmail).slice(0, 40), { x: margin + 12, y: by, size: 8.3, font: fontRegular, color: muted });
+    by -= 12;
+  }
+  if (params.customerPhone) {
+    page.drawText(`Phone: ${sanitizePdfText(params.customerPhone).slice(0, 28)}`, { x: margin + 12, y: by, size: 8.3, font: fontRegular, color: muted });
+    by -= 12;
+  }
+  page.drawText(sanitizePdfText(params.serviceAddress).slice(0, 42), { x: margin + 12, y: by, size: 8.1, font: fontRegular, color: ink });
+
+  const rightX = margin + colW + 14;
+  page.drawRectangle({
+    x: rightX,
+    y: boxTop - boxH,
+    width: colW,
+    height: boxH,
+    color: softBg,
+    borderColor: borderCol,
+    borderWidth: 1,
+  });
+  page.drawText("FINAL INVOICE DETAILS", { x: rightX + 12, y: boxTop - 16, size: 8, font: fontBold, color: brandTeal });
+  const metaRows: [string, string][] = [
+    ["Invoice #", sanitizePdfText(params.invoiceNumber).slice(0, 24)],
+    ["Job Serial", sanitizePdfText(params.jobId).slice(0, 24)],
+    ["Lead Ref", sanitizePdfText(params.leadId || "—").slice(0, 24)],
+    ["Service Date", formatAuDate(params.scheduledDate || params.issuedAt)],
+    ["Currency", "AUD (incl. 10% GST)"],
+  ];
+  metaRows.forEach(([lbl, val], idx) => {
+    const ry = boxTop - 31 - idx * 12.5;
+    page.drawText(lbl, { x: rightX + 12, y: ry, size: 8.1, font: fontRegular, color: muted });
+    page.drawText(val, { x: rightX + 90, y: ry, size: 8.1, font: fontBold, color: ink });
+  });
+
+  // Section 1: Itemized Service & Scope Table
+  const scope = parseQuoteScopeDetails(params.notes);
+  const lineItems = buildItemizedQuoteRows({
+    serviceTitle: params.serviceType,
+    serviceAddress: params.serviceAddress,
+    totalInclGst: overallTotal,
+    scope,
+  });
+
+  const tableTop = boxTop - boxH - 16;
+  page.drawRectangle({ x: margin, y: tableTop - 22, width: contentWidth, height: 22, color: deepTeal });
+
+  const colQtyRight = width - margin - 210;
+  const colUnitRight = width - margin - 138;
+  const colGstRight = width - margin - 76;
+  const colTotalRight = width - margin - 10;
+  const descMaxWidth = colQtyRight - (margin + 12) - 18;
+
+  page.drawText("SERVICE & ITEMIZED SCOPE", { x: margin + 12, y: tableTop - 14, size: 8, font: fontBold, color: white });
+  drawRightAlignedText(page, "QTY", colQtyRight, tableTop - 14, 8, fontBold, white);
+  drawRightAlignedText(page, "EX. GST", colUnitRight, tableTop - 14, 8, fontBold, white);
+  drawRightAlignedText(page, "GST (10%)", colGstRight, tableTop - 14, 8, fontBold, white);
+  drawRightAlignedText(page, "TOTAL (AUD)", colTotalRight, tableTop - 14, 8, fontBold, white);
+
+  let cursorY = tableTop - 22;
+  for (const item of lineItems) {
+    const subLines = item.subtitle
+      ? wrapPdfText(item.subtitle, fontRegular, 7.8, descMaxWidth).slice(0, 2)
+      : [];
+    const rowH = Math.max(32, 22 + subLines.length * 10);
+    const rowBottom = cursorY - rowH;
+    page.drawRectangle({ x: margin, y: rowBottom, width: contentWidth, height: rowH, color: white, borderColor: borderCol, borderWidth: 1 });
+    page.drawText(sanitizePdfText(item.title).slice(0, 48), { x: margin + 12, y: cursorY - 13, size: 9.2, font: fontBold, color: ink });
+    subLines.forEach((sl, idx) => {
+      page.drawText(sl, { x: margin + 12, y: cursorY - 24 - idx * 10, size: 7.8, font: fontRegular, color: muted });
+    });
+    const midY = rowBottom + rowH / 2 - 3;
+    drawRightAlignedText(page, item.qty, colQtyRight, midY, 8.8, fontRegular, ink);
+    drawRightAlignedText(page, formatAuCurrency(item.unitExGst), colUnitRight, midY, 8.8, fontRegular, ink);
+    drawRightAlignedText(page, formatAuCurrency(item.gst), colGstRight, midY, 8.8, fontRegular, ink);
+    drawRightAlignedText(page, formatAuCurrency(item.totalInclGst), colTotalRight, midY, 9.2, fontBold, ink);
+    cursorY = rowBottom;
+  }
+
+  // Section 2: Payment Breakdown (Advance Deposit + Balance Payments)
+  const payHeaderTop = cursorY - 14;
+  page.drawRectangle({ x: margin, y: payHeaderTop - 20, width: contentWidth, height: 20, color: brandTeal });
+  page.drawText("PAYMENT BREAKDOWN (ADVANCE DEPOSIT & BALANCE)", {
+    x: margin + 12,
+    y: payHeaderTop - 13,
+    size: 8,
+    font: fontBold,
+    color: white,
+  });
+  drawRightAlignedText(page, "AMOUNT PAID", colTotalRight, payHeaderTop - 13, 8, fontBold, white);
+
+  let payY = payHeaderTop - 20;
+  const visiblePayments = params.payments.slice(0, 6);
+  if (visiblePayments.length === 0) {
+    const rH = 24;
+    page.drawRectangle({ x: margin, y: payY - rH, width: contentWidth, height: rH, color: softBg, borderColor: borderCol, borderWidth: 1 });
+    page.drawText("No payment entries recorded yet.", { x: margin + 12, y: payY - 15, size: 8.2, font: fontRegular, color: muted });
+    payY -= rH;
+  } else {
+    for (const p of visiblePayments) {
+      const rH = 24;
+      const kindTxt =
+        p.kind === "DEPOSIT"
+          ? "Advance Booking Deposit"
+          : p.kind === "BALANCE"
+            ? "Final Balance Payment"
+            : p.kind === "ADJUSTMENT"
+              ? "Payment Adjustment"
+              : "Service Payment";
+      const methodTxt =
+        p.method === "CASH_TO_CLEANER" || p.method === "HAND_CASH"
+          ? "Hand Cash (to Cleaner)"
+          : p.method === "CASH_TO_COMPANY"
+            ? "Cash (to Company)"
+            : "Square Online / QR";
+      const refPart = p.reference ? ` • Ref: ${sanitizePdfText(p.reference).slice(0, 20)}` : "";
+      const labelLine = `${kindTxt} — ${methodTxt} (${formatAuDate(p.paidAt)})${refPart}`;
+
+      page.drawRectangle({ x: margin, y: payY - rH, width: contentWidth, height: rH, color: white, borderColor: borderCol, borderWidth: 0.8 });
+      page.drawText(sanitizePdfText(labelLine).slice(0, 74), {
+        x: margin + 12,
+        y: payY - 15,
+        size: 8.2,
+        font: fontRegular,
+        color: ink,
+      });
+      drawRightAlignedText(page, formatAuCurrency(p.amount), colTotalRight, payY - 15, 8.8, fontBold, emerald);
+      payY -= rH;
+    }
+  }
+
+  // Totals Summary Box
+  const totalsTop = payY - 14;
+  const totalsWidth = 250;
+  const totalsX = width - margin - totalsWidth;
+  const subtotalExGst = Number((overallTotal / 1.1).toFixed(2));
+  const gstPortion = Number((overallTotal - subtotalExGst).toFixed(2));
+
+  page.drawText("Overall Subtotal (ex. GST)", { x: totalsX, y: totalsTop - 10, size: 8.8, font: fontRegular, color: muted });
+  drawRightAlignedText(page, formatAuCurrency(subtotalExGst), colTotalRight, totalsTop - 10, 8.8, fontRegular, ink);
+
+  page.drawText("GST (10% — Taxable Supply)", { x: totalsX, y: totalsTop - 25, size: 8.8, font: fontRegular, color: muted });
+  drawRightAlignedText(page, `+ ${formatAuCurrency(gstPortion)}`, colTotalRight, totalsTop - 25, 8.8, fontRegular, ink);
+
+  page.drawText("Overall Job Total (incl. GST)", { x: totalsX, y: totalsTop - 41, size: 9, font: fontBold, color: ink });
+  drawRightAlignedText(page, formatAuCurrency(overallTotal), colTotalRight, totalsTop - 41, 9.4, fontBold, ink);
+
+  page.drawRectangle({ x: totalsX - 10, y: totalsTop - 75, width: totalsWidth + 10, height: 26, color: emerald });
+  page.drawText("TOTAL PAID (ADVANCE + BALANCE)", { x: totalsX, y: totalsTop - 65, size: 8.5, font: fontBold, color: white });
+  drawRightAlignedText(page, formatAuCurrency(totalPaid), colTotalRight, totalsTop - 65, 10.5, fontBold, white);
+
+  page.drawText("Remaining Balance Due", { x: totalsX, y: totalsTop - 90, size: 8.6, font: fontBold, color: muted });
+  drawRightAlignedText(page, formatAuCurrency(balanceDue), colTotalRight, totalsTop - 90, 9, fontBold, isFullyPaid ? emerald : ink);
+
+  // Explicit ATO GST Declaration on Left
+  page.drawText("ATO FINAL TAX INVOICE DECLARATION", { x: margin, y: totalsTop - 10, size: 8, font: fontBold, color: brandTeal });
+  const atoLines = wrapPdfText(
+    "All amounts are in Australian Dollars (AUD). Overall total includes 10% Goods and Services Tax (GST) under A New Tax System (GST) Act 1999 (Cth). This final tax invoice summarises all advance deposit and balance payments received for your completed cleaning service.",
+    fontRegular,
+    8,
+    totalsX - margin - 24
+  );
+  atoLines.forEach((line, idx) => {
+    page.drawText(line, { x: margin, y: totalsTop - 23 - idx * 11, size: 8, font: fontRegular, color: muted });
+  });
+
+  // Footer
+  page.drawLine({ start: { x: margin, y: 62 }, end: { x: width - margin, y: 62 }, thickness: 0.75, color: borderCol });
+  page.drawText(
+    `${SUPPLIER.displayName}  |  ${SUPPLIER.abn}  |  ${SUPPLIER.shortAddress}  |  ${SUPPLIER.phone}  |  Page 1 of 2 (Terms on Page 2)`,
+    { x: margin, y: 44, size: 7.8, font: fontRegular, color: muted }
+  );
+
+  appendTermsAndConditionsPage(pdfDoc, fontRegular, fontBold, logoImage, "Final Tax Invoice", params.invoiceNumber);
+
+  return pdfDoc.save();
+}
+
+export async function buildFinalJobInvoiceAttachment(
+  params: Parameters<typeof generateFinalJobSummaryInvoicePdf>[0]
+): Promise<{ filename: string; contentType: string; base64: string }[] | undefined> {
+  try {
+    const pdfBytes = await generateFinalJobSummaryInvoicePdf(params);
+    const safeNum = params.invoiceNumber.replace(/[^a-zA-Z0-9_-]/g, "");
+    return [
+      {
+        filename: `Squeaky-Kleaners-Final-Tax-Invoice-${safeNum || params.jobId}.pdf`,
         contentType: "application/pdf",
         base64: Buffer.from(pdfBytes).toString("base64"),
       },

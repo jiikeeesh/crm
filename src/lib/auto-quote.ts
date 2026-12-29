@@ -44,6 +44,7 @@ export async function maybeAutoSendLeadQuote(
     serviceType: string;
     serviceAddress: string;
     preferredDate: string | null;
+    notes?: string | null;
     quotedAmount: number;
     sourceLabel?: string;
   }
@@ -71,6 +72,7 @@ export async function maybeAutoSendLeadQuote(
     serviceType: params.serviceType,
     serviceAddress: params.serviceAddress,
     preferredDate: params.preferredDate,
+    notes: params.notes || null,
     totalAmount: total,
     approvalUrl,
   });
@@ -83,6 +85,7 @@ export async function maybeAutoSendLeadQuote(
     serviceType: params.serviceType,
     serviceAddress: params.serviceAddress,
     preferredDate: params.preferredDate,
+    notes: params.notes || null,
     totalAmount: total,
     issuedAt: now,
     approvalUrl,
