@@ -467,16 +467,16 @@ async function renderSqueakyStandardPdf(
       totY -= 14;
       drawRightAlignedText(
         page,
-        sanitizePdfText(p.label).slice(0, 34),
+        sanitizePdfText(p.label).slice(0, 48),
         totalsLabelRightX,
         totY,
-        8.4,
+        8.2,
         fontRegular,
         rgb(21 / 255, 128 / 255, 61 / 255)
       );
       drawRightAlignedText(
         page,
-        `-${formatDollar(Math.abs(p.amount))}`,
+        formatDollar(Math.abs(p.amount)),
         colAmtRight,
         totY,
         8.6,
@@ -837,8 +837,8 @@ export async function generatePaymentInvoicePdf(params: {
     docTitle: "Tax Invoice",
     docNumber: `# ${params.invoiceNumber}`,
     serviceType: params.serviceType,
-    balanceLabel: "Balance Due",
-    balanceAmount: 0,
+    balanceLabel: "Total Paid",
+    balanceAmount: paidIncl,
     customerName: params.customerName,
     customerLines,
     metaRows: [
@@ -1004,7 +1004,9 @@ export async function generateFinalJobSummaryInvoicePdf(params: {
           ? "Hand Cash"
           : p.method === "CASH_TO_COMPANY"
             ? "Cash"
-            : "Square";
+            : p.method === "BANK_TRANSFER"
+              ? "Bank Transfer"
+              : "Square";
       return {
         label: `${k} (${m} - ${formatAuDate(p.paidAt)})`,
         amount: Number(p.amount),
@@ -1046,8 +1048,8 @@ export async function generateFinalJobSummaryInvoicePdf(params: {
     docTitle: "Tax Invoice",
     docNumber: `# ${params.invoiceNumber}`,
     serviceType: params.serviceType,
-    balanceLabel: "Balance Due",
-    balanceAmount: balanceDue,
+    balanceLabel: balanceDue <= 0 ? "Total Paid" : "Balance Due",
+    balanceAmount: balanceDue <= 0 ? totalPaid : balanceDue,
     customerName: params.customerName,
     customerLines,
     metaRows: [

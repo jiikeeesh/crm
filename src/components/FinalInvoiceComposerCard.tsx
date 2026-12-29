@@ -1,15 +1,20 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   CheckCircle2,
   FileText,
   Plus,
   Send,
+  Sparkles,
   Trash2,
 } from "lucide-react";
 import { sendCustomFinalJobInvoiceAction } from "@/actions/jobs";
+import { WEBSITE_SERVICE_CATEGORIES } from "@/lib/website-price-catalog";
+
+const CUSTOM_CATEGORY_VALUE = "__OTHER_CUSTOM_SERVICE__";
+const CUSTOM_SUB_VALUE = "__OTHER_CUSTOM_SUB__";
 
 export interface EditableInvoiceLine {
   description: string;
@@ -49,11 +54,73 @@ export function FinalInvoiceComposerCard({
   const [excludedText, setExcludedText] = useState("");
   const [disclaimer, setDisclaimer] = useState(DEFAULT_CLIENT_DISCLAIMER);
   const [includeDisclaimer, setIncludeDisclaimer] = useState(true);
+  const [pickerCategory, setPickerCategory] = useState("");
+  const [pickerSubService, setPickerSubService] = useState("");
+  const [customName, setCustomName] = useState("");
+  const [customQty, setCustomQty] = useState("1");
+  const [customRateExGst, setCustomRateExGst] = useState("");
   const [isPending, startTransition] = useTransition();
   const [feedback, setFeedback] = useState<{
     type: "ok" | "err";
     text: string;
   } | null>(null);
+
+  const activeCategoryGroup = useMemo(
+    () =>
+      WEBSITE_SERVICE_CATEGORIES.find((c) => c.category === pickerCategory) ||
+      null,
+    [pickerCategory]
+  );
+
+  const isPickerCustom =
+    pickerCategory === CUSTOM_CATEGORY_VALUE ||
+    pickerSubService === CUSTOM_SUB_VALUE;
+
+  const selectedSiteItem = useMemo(() => {
+    if (!activeCategoryGroup || !pickerSubService || isPickerCustom) return null;
+    return (
+      activeCategoryGroup.items.find((i) => i.name === pickerSubService) || null
+    );
+  }, [activeCategoryGroup, pickerSubService, isPickerCustom]);
+
+  const handleAddFromPicker = () => {
+    const qtyNum = Math.max(1, Math.round(Number(customQty) || 1));
+    if (selectedSiteItem) {
+      setItems((prev) => [
+        ...prev,
+        {
+          description: selectedSiteItem.name,
+          subtitle: pickerCategory,
+          qty: qtyNum,
+          rateExGst: selectedSiteItem.priceExGst,
+        },
+      ]);
+      setPickerSubService("");
+      setCustomQty("1");
+      return;
+    }
+    if (isPickerCustom) {
+      const name = customName.trim();
+      const rate = Number(customRateExGst);
+      if (!name || !Number.isFinite(rate) || rate < 0) return;
+      setItems((prev) => [
+        ...prev,
+        {
+          description: name,
+          subtitle:
+            pickerCategory && pickerCategory !== CUSTOM_CATEGORY_VALUE
+              ? pickerCategory
+              : "Custom Service",
+          qty: qtyNum,
+          rateExGst: Number(rate.toFixed(2)),
+        },
+      ]);
+      setCustomName("");
+      setCustomRateExGst("");
+      setCustomQty("1");
+      if (pickerSubService === CUSTOM_SUB_VALUE) setPickerSubService("");
+    }
+  };
 
   const subTotalEx = Number(
     items
@@ -178,6 +245,135 @@ export function FinalInvoiceComposerCard({
         onSubmit={handleSend}
         className="p-4 sm:p-5 border-t border-slate-100 space-y-4 text-xs"
       >
+        {/* Quick Add from Official Website Service -> Sub-Service (auto-priced) or Other (manual price) */}
+        <div className="p-3 rounded-xl bg-teal-50/50 border border-teal-200/80 space-y-2.5">
+          <div className="text-[11px] font-bold text-[#07222b] flex items-center gap-1.5">
+            <Sparkles className="w-3.5 h-3.5 text-[#0a6c7a]" />
+            Add from Service &amp; Sub-Service (Auto Website Price or Custom)
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
+            <div className="sm:col-span-5">
+              <label className="block text-[10px] font-semibold text-slate-600 mb-0.5">
+                1. Service Category
+              </label>
+              <select
+                value={pickerCategory}
+                onChange={(e) => {
+                  setPickerCategory(e.target.value);
+                  setPickerSubService("");
+                  setCustomName("");
+                  setCustomRateExGst("");
+                }}
+                className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+              >
+                <option value="">— Select Service —</option>
+                {WEBSITE_SERVICE_CATEGORIES.map((group) => (
+                  <option key={group.category} value={group.category}>
+                    {group.category} ({group.items.length})
+                  </option>
+                ))}
+                <option value={CUSTOM_CATEGORY_VALUE}>
+                  + Other / Custom Service (Enter Price)
+                </option>
+              </select>
+            </div>
+
+            {activeCategoryGroup && (
+              <div className="sm:col-span-5">
+                <label className="block text-[10px] font-semibold text-slate-600 mb-0.5">
+                  2. Sub-Service (Excl. GST)
+                </label>
+                <select
+                  value={pickerSubService}
+                  onChange={(e) => setPickerSubService(e.target.value)}
+                  className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                >
+                  <option value="">— Select Sub-Service —</option>
+                  {activeCategoryGroup.items.map((item) => (
+                    <option key={item.name} value={item.name}>
+                      {item.name} — A${item.priceExGst.toFixed(2)} ex. GST
+                    </option>
+                  ))}
+                  <option value={CUSTOM_SUB_VALUE}>
+                    + Other Sub-Service (Enter Price)
+                  </option>
+                </select>
+              </div>
+            )}
+
+            {selectedSiteItem && (
+              <div className="sm:col-span-2">
+                <button
+                  type="button"
+                  onClick={handleAddFromPicker}
+                  className="w-full inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#0a6c7a] hover:bg-[#085a66] text-white text-xs font-bold cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Add (A${selectedSiteItem.priceExGst.toFixed(0)})
+                </button>
+              </div>
+            )}
+          </div>
+
+          {isPickerCustom && (
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end pt-1">
+              <div className="sm:col-span-5">
+                <label className="block text-[10px] font-semibold text-slate-600 mb-0.5">
+                  Custom Service Name *
+                </label>
+                <input
+                  type="text"
+                  value={customName}
+                  onChange={(e) => setCustomName(e.target.value)}
+                  placeholder="e.g. Heavy duty rangehood degrease"
+                  className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block text-[10px] font-semibold text-slate-600 mb-0.5">
+                  Qty
+                </label>
+                <input
+                  type="number"
+                  min="1"
+                  value={customQty}
+                  onChange={(e) => setCustomQty(e.target.value)}
+                  className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                />
+              </div>
+              <div className="sm:col-span-3">
+                <label className="block text-[10px] font-semibold text-slate-600 mb-0.5">
+                  Price Excl. GST ($) *
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={customRateExGst}
+                  onChange={(e) => setCustomRateExGst(e.target.value)}
+                  placeholder="e.g. 120.00"
+                  className="w-full px-2.5 py-1.5 text-xs font-bold border border-slate-300 rounded-lg bg-white"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <button
+                  type="button"
+                  disabled={
+                    !customName.trim() ||
+                    customRateExGst === "" ||
+                    !Number.isFinite(Number(customRateExGst))
+                  }
+                  onClick={handleAddFromPicker}
+                  className="w-full inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#0a6c7a] hover:bg-[#085a66] disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Add
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
         {/* Editable Line Items */}
         <div className="space-y-2">
           <div className="flex items-center justify-between gap-2">
@@ -190,7 +386,7 @@ export function FinalInvoiceComposerCard({
               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-teal-50 hover:bg-teal-100 text-[#0a6c7a] border border-teal-200 font-semibold cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
-              Add Item
+              Blank Row
             </button>
           </div>
 
