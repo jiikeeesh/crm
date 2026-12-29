@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import {
   Activity,
   CheckCircle2,
@@ -567,6 +568,59 @@ export function TechomCallingPanel({
                         )}
                       </div>
                     </div>
+
+                    {/* RBAC-Gated Matched Lead Details Strip */}
+                    {c.matchedLead && (
+                      <div className="mx-3 mb-3 p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 text-xs space-y-1.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-mono font-bold text-emerald-900 bg-white px-2 py-0.5 rounded border border-emerald-200">
+                              {c.matchedLead.id}
+                            </span>
+                            <span className="font-bold text-slate-900">
+                              {c.matchedLead.customerName}
+                            </span>
+                            <span className="px-2 py-0.5 rounded-full bg-white text-emerald-800 border border-emerald-200 text-[10px] font-bold">
+                              {c.matchedLead.status.replaceAll("_", " ")}
+                            </span>
+                            <span className="px-2 py-0.5 rounded-full bg-white text-slate-700 border border-slate-200 text-[10px] font-semibold">
+                              Deposit: {c.matchedLead.depositStatus.replaceAll("_", " ")}
+                            </span>
+                          </div>
+                          <Link
+                            href={`/leads/${c.matchedLead.id}`}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-[11px] font-bold transition"
+                          >
+                            Open Lead →
+                          </Link>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-1.5 text-[11px] text-slate-700">
+                          <div>
+                            <span className="text-slate-500">Service:</span>{" "}
+                            <strong>{c.matchedLead.serviceType}</strong>
+                          </div>
+                          <div>
+                            <span className="text-slate-500">Quote:</span>{" "}
+                            <strong>
+                              A${Number(c.matchedLead.quotedAmount || 0).toFixed(2)} incl. GST
+                            </strong>
+                          </div>
+                          <div>
+                            <span className="text-slate-500">Owner:</span>{" "}
+                            <strong>{c.matchedLead.ownerName}</strong>
+                          </div>
+                          <div>
+                            <span className="text-slate-500">Date:</span>{" "}
+                            <strong>{c.matchedLead.preferredDate || "TBC"}</strong>
+                          </div>
+                        </div>
+                        <div className="text-[11px] text-slate-600">
+                          <span className="text-slate-500">Address:</span>{" "}
+                          {c.matchedLead.address} ({c.matchedLead.serviceArea})
+                          {c.matchedLead.email ? ` • ${c.matchedLead.email}` : ""}
+                        </div>
+                      </div>
+                    )}
 
                     {isOpen && (
                       <div className="px-3 pb-3 pt-1 bg-slate-50/70 border-t border-slate-100 text-[11px] space-y-2">

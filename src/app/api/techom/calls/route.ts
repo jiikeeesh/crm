@@ -1,4 +1,7 @@
 import { NextResponse } from "next/server";
+import { desc } from "drizzle-orm";
+import { getDb } from "@/db";
+import { leads, users } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/rbac";
 import {
@@ -8,6 +11,7 @@ import {
   listTechomContacts,
   listTechomExtensions,
   techomRequest,
+  type MatchedCallLead,
 } from "@/lib/techom-calling";
 
 /**
@@ -67,19 +71,68 @@ export async function GET(request: Request) {
     : Number(url.searchParams.get("per_page") || "15") || 15;
   const result = await listTechomCalls(page, perPage);
 
+  let finalCalls = result.calls;
+
   if (phoneFilter && result.ok) {
     const targetDigits = phoneFilter.replace(/\D/g, "").slice(-9);
     if (targetDigits.length >= 8) {
-      const filtered = result.calls.filter((c) => {
+      finalCalls = finalCalls.filter((c) => {
         const fromDigits = c.from.replace(/\D/g, "").slice(-9);
         const toDigits = c.to.replace(/\D/g, "").slice(-9);
         return fromDigits === targetDigits || toDigits === targetDigits;
       });
-      return NextResponse.json({ ...result, calls: filtered });
     }
   }
 
-  return NextResponse.json(result);
+  // RBAC-gated Lead Matching: only attach full Lead details if user has `calls:lead_match` + `leads:read`
+  const canSeeMatchedLeads =
+    hasPermission(user, "calls:lead_match") &&
+    hasPermission(user, "leads:read");
+
+  if (result.ok && finalCalls.length > 0 && canSeeMatchedLeads) {
+    try {
+      const db = await getDb();
+      const [recentLeads, allUsers] = await Promise.all([
+        db.select().from(leads).orderBy(desc(leads.updatedAt)).limit(500),
+        db.select({ id: users.id, name: users.name }).from(users),
+      ]);
+      const userMap = new Map(allUsers.map((u) => [u.id, u.name]));
+      const leadByDigits = new Map<string, MatchedCallLead>();
+      for (const l of recentLeads) {
+        const d = (l.phone || "").replace(/\D/g, "").slice(-9);
+        if (d.length >= 8 && !leadByDigits.has(d)) {
+          leadByDigits.set(d, {
+            id: l.id,
+            customerName: l.customerName,
+            email: l.email,
+            phone: l.phone,
+            serviceType: l.serviceType,
+            address: l.address,
+            serviceArea: l.serviceArea,
+            quotedAmount: l.quotedAmount,
+            status: l.status,
+            depositStatus: l.depositStatus,
+            preferredDate: l.preferredDate,
+            ownerName: userMap.get(l.leadOwnerId) || l.leadOwnerId,
+          });
+        }
+      }
+
+      finalCalls = finalCalls.map((c) => {
+        const dFrom = c.from.replace(/\D/g, "").slice(-9);
+        const dTo = c.to.replace(/\D/g, "").slice(-9);
+        const matched =
+          (dFrom.length >= 8 ? leadByDigits.get(dFrom) : undefined) ||
+          (dTo.length >= 8 ? leadByDigits.get(dTo) : undefined) ||
+          null;
+        return { ...c, matchedLead: matched };
+      });
+    } catch {
+      // Non-fatal: still return call list if lead lookup fails
+    }
+  }
+
+  return NextResponse.json({ ...result, calls: finalCalls });
 }
 
 /**

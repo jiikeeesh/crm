@@ -18,8 +18,10 @@ import {
   type AnalyticsStatus,
 } from "@/components/AnalyticsDashboard";
 import { SeoIntelligenceHub } from "@/components/SeoIntelligenceHub";
+import { CrmCalendarView } from "@/components/CrmCalendarView";
+import { loadRoleScopedCalendarData } from "@/lib/calendar-data";
 import { getSydneyTodayIso, normalizeJobStatus } from "@/lib/format";
-import { BarChart3, Search } from "lucide-react";
+import { BarChart3, Calendar, Search } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
@@ -40,11 +42,22 @@ export default async function AnalyticsPage({
   const canViewSeo =
     hasPermission(user, "seo:hub") ||
     hasPermission(user, "seo:search_console");
-  const activeTab = sp.tab === "seo" && canViewSeo ? "seo" : "operations";
+  const canViewCalendar = hasPermission(user, "calendar:view");
+  const activeTab =
+    sp.tab === "seo" && canViewSeo
+      ? "seo"
+      : sp.tab === "calendar" && canViewCalendar
+        ? "calendar"
+        : "operations";
   const isDeveloper = user.groups.includes("DEVELOPER");
 
   const db = await getDb();
   await ensureSeeded(db);
+
+  const calendarBundle =
+    activeTab === "calendar"
+      ? await loadRoleScopedCalendarData(db, user)
+      : null;
 
   const [
     allJobs,
@@ -238,6 +251,19 @@ export default async function AnalyticsPage({
               <BarChart3 className="w-4 h-4 shrink-0" />
               Operations
             </Link>
+            {canViewCalendar && (
+              <Link
+                href="/analytics?tab=calendar"
+                className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition ${
+                  activeTab === "calendar"
+                    ? "bg-[#0a6c7a] text-white shadow-xs"
+                    : "text-slate-600 hover:text-slate-900 hover:bg-slate-50"
+                }`}
+              >
+                <Calendar className="w-4 h-4 shrink-0" />
+                Calendar &amp; Schedule
+              </Link>
+            )}
             {canViewSeo && (
               <Link
                 href="/analytics?tab=seo"
@@ -256,6 +282,112 @@ export default async function AnalyticsPage({
 
         {activeTab === "seo" ? (
           <SeoIntelligenceHub returnPath="/analytics?tab=seo" />
+        ) : activeTab === "calendar" && calendarBundle ? (
+          <div className="space-y-5">
+            {/* Schedule Analytics & Workload Summary */}
+            <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                    <Calendar className="w-5 h-5 text-[#0a6c7a]" />
+                    Schedule Analytics &amp; Workload Summary
+                  </h2>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Live breakdown across Jobs, Leads, Follow-Ups &amp; Design
+                    tasks.
+                  </p>
+                </div>
+                <Link
+                  href="/calendar"
+                  className="px-3.5 py-1.5 rounded-xl bg-[#0a6c7a] hover:bg-[#085864] text-white text-xs font-semibold transition"
+                >
+                  Open Operations Calendar →
+                </Link>
+              </div>
+
+              <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+                <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                  <div className="text-[11px] font-semibold text-slate-500">
+                    Scheduled Today
+                  </div>
+                  <div className="text-2xl font-bold text-slate-900 mt-1">
+                    {calendarBundle.summary.todayCount}
+                  </div>
+                </div>
+                <div className="p-3.5 rounded-xl bg-[#f3f8f8] border border-[#cde0e3]">
+                  <div className="text-[11px] font-semibold text-[#0a6c7a]">
+                    Next 7 Days (Jobs)
+                  </div>
+                  <div className="text-2xl font-bold text-[#07222b] mt-1">
+                    {calendarBundle.summary.next7DaysCount}{" "}
+                    <span className="text-xs font-semibold text-[#0a6c7a]">
+                      ({calendarBundle.summary.next7DaysJobs} jobs)
+                    </span>
+                  </div>
+                </div>
+                <div className="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200">
+                  <div className="text-[11px] font-semibold text-emerald-800">
+                    7-Day Scheduled Revenue
+                  </div>
+                  <div className="text-xl font-bold text-emerald-900 mt-1">
+                    A$
+                    {calendarBundle.summary.next7DaysRevenue.toLocaleString(
+                      "en-AU",
+                      { minimumFractionDigits: 2, maximumFractionDigits: 2 }
+                    )}
+                  </div>
+                </div>
+                <div className="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200">
+                  <div className="text-[11px] font-semibold text-amber-800">
+                    Unassigned Upcoming Jobs
+                  </div>
+                  <div className="text-2xl font-bold text-amber-900 mt-1">
+                    {calendarBundle.summary.unassignedUpcomingJobs}
+                  </div>
+                </div>
+                <div className="p-3.5 rounded-xl bg-rose-50/70 border border-rose-200">
+                  <div className="text-[11px] font-semibold text-rose-700">
+                    Overdue Items
+                  </div>
+                  <div className="text-2xl font-bold text-rose-900 mt-1">
+                    {calendarBundle.summary.overdueCount}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 text-xs text-slate-600">
+                <div className="flex flex-wrap items-center gap-3">
+                  <span>
+                    Jobs: <strong>{calendarBundle.summary.countsByType.JOB}</strong>
+                  </span>
+                  <span>
+                    Leads: <strong>{calendarBundle.summary.countsByType.LEAD}</strong>
+                  </span>
+                  <span>
+                    Follow-Ups:{" "}
+                    <strong>{calendarBundle.summary.countsByType.FOLLOW_UP}</strong>
+                  </span>
+                  <span>
+                    Design Tasks:{" "}
+                    <strong>{calendarBundle.summary.countsByType.DESIGN}</strong>
+                  </span>
+                </div>
+                {calendarBundle.summary.busiestDay && (
+                  <span className="px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200 font-semibold">
+                    Busiest Day (Next 7d): {calendarBundle.summary.busiestDay.date} (
+                    {calendarBundle.summary.busiestDay.count} items)
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <CrmCalendarView
+              events={calendarBundle.events}
+              todayIso={calendarBundle.summary.todayIso}
+              allowedTypes={calendarBundle.allowedTypes}
+              scopeLabel={calendarBundle.scopeLabel}
+            />
+          </div>
         ) : (
           <AnalyticsDashboard items={items} generatedAtIso={nowIso} />
         )}

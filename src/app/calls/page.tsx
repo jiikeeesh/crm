@@ -13,6 +13,7 @@ import { getRingotelConfig, normalizeDialablePhone } from "@/lib/ringotel";
 import { getDateTimeFormatter } from "@/lib/timezone";
 import {
   Briefcase,
+  Calendar,
   ExternalLink,
   Globe,
   Mail,
@@ -40,9 +41,14 @@ export default async function OperationsCallsPage() {
   const user = await requirePagePermission("ringotel:call_alerts");
   const canReadLeads = hasPermission(user, "leads:read");
   const canReadJobs = hasPermission(user, "jobs:read");
+  const showCalendarInOps =
+    hasPermission(user, "calendar:view") &&
+    hasPermission(user, "dashboard:management");
   const canManageWebSeo = hasPermission(user, "websites_seo:manage");
   const canUseStaffMail = hasPermission(user, "staff_mail:send");
   const canDeleteVoicemails = hasPermission(user, "records:delete");
+  const canSeeMatchedLeads =
+    hasPermission(user, "calls:lead_match") && canReadLeads;
 
   const db = await getDb();
   await ensureSeeded(db);
@@ -59,8 +65,16 @@ export default async function OperationsCallsPage() {
       .select({
         id: leads.id,
         customerName: leads.customerName,
+        email: leads.email,
+        phone: leads.phone,
         serviceType: leads.serviceType,
+        address: leads.address,
+        serviceArea: leads.serviceArea,
+        quotedAmount: leads.quotedAmount,
         status: leads.status,
+        depositStatus: leads.depositStatus,
+        preferredDate: leads.preferredDate,
+        leadOwnerId: leads.leadOwnerId,
       })
       .from(leads),
     checkTechomCallingHealth(),
@@ -150,6 +164,16 @@ export default async function OperationsCallsPage() {
                 >
                   <Briefcase className="w-4 h-4" />
                   Jobs
+                </Link>
+              )}
+              {showCalendarInOps && (
+                <Link
+                  href="/calendar"
+                  prefetch={true}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-slate-600 hover:text-slate-900 hover:bg-slate-50 text-xs sm:text-sm font-semibold transition whitespace-nowrap"
+                >
+                  <Calendar className="w-4 h-4" />
+                  Calendar
                 </Link>
               )}
               <Link
@@ -438,6 +462,43 @@ export default async function OperationsCallsPage() {
                         <p className="text-xs text-slate-600 leading-relaxed whitespace-pre-line">
                           {c.analysisSummary}
                         </p>
+                      )}
+
+                      {canSeeMatchedLeads && c.matchedLead && (
+                        <div className="mt-2 p-2.5 rounded-xl bg-emerald-50/70 border border-emerald-200 text-[11px] text-slate-700 space-y-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-mono font-bold text-emerald-900 bg-white px-1.5 py-0.5 rounded border border-emerald-200">
+                              {c.matchedLead.id}
+                            </span>
+                            <strong className="text-slate-900">
+                              {c.matchedLead.customerName}
+                            </strong>
+                            <span className="px-1.5 py-0.5 rounded-full bg-white border border-emerald-200 text-[10px] font-bold text-emerald-800">
+                              {c.matchedLead.status.replaceAll("_", " ")}
+                            </span>
+                            <span className="px-1.5 py-0.5 rounded-full bg-white border border-slate-200 text-[10px] font-semibold">
+                              Deposit: {c.matchedLead.depositStatus.replaceAll("_", " ")}
+                            </span>
+                          </div>
+                          <div>
+                            <strong>{c.matchedLead.serviceType}</strong> • Quote:{" "}
+                            <strong>
+                              A${Number(c.matchedLead.quotedAmount || 0).toFixed(2)} incl. GST
+                            </strong>{" "}
+                            • Owner:{" "}
+                            <strong>
+                              {userNameMap.get(c.matchedLead.leadOwnerId) ||
+                                c.matchedLead.leadOwnerId}
+                            </strong>
+                            {c.matchedLead.preferredDate
+                              ? ` • Date: ${c.matchedLead.preferredDate}`
+                              : ""}
+                          </div>
+                          <div className="text-slate-600">
+                            {c.matchedLead.address} ({c.matchedLead.serviceArea})
+                            {c.matchedLead.email ? ` • ${c.matchedLead.email}` : ""}
+                          </div>
+                        </div>
                       )}
                     </div>
 

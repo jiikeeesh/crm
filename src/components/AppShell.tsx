@@ -11,6 +11,7 @@ import {
   LogOut,
   ClipboardCheck,
   Bell,
+  Calendar,
   Globe,
   Search,
 } from "lucide-react";
@@ -141,6 +142,15 @@ const NAV_ITEMS: NavItem[] = [
     iconName: "Search",
     permission: "seo:hub",
     hideIfHasAnalytics: true,
+  },
+  {
+    href: "/calendar",
+    label: "Calendar",
+    shortLabel: "Calendar",
+    icon: Calendar,
+    iconName: "Calendar",
+    permission: "calendar:view",
+    hideForManagement: true,
   },
   {
     href: "/notifications",

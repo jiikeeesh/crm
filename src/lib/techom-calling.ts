@@ -24,6 +24,21 @@ export interface TechomPingResult {
   scopes?: string[];
 }
 
+export interface MatchedCallLead {
+  id: string;
+  customerName: string;
+  email: string | null;
+  phone: string;
+  serviceType: string;
+  address: string;
+  serviceArea: string;
+  quotedAmount: number;
+  status: string;
+  depositStatus: string;
+  preferredDate: string | null;
+  ownerName: string;
+}
+
 export interface TechomCallRecord {
   uuid: string;
   from: string;
@@ -35,6 +50,7 @@ export interface TechomCallRecord {
   startedAt: string;
   extension: string;
   hasRecording: boolean;
+  matchedLead?: MatchedCallLead | null;
   raw: Record<string, unknown>;
 }
 

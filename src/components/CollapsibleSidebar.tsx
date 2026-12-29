@@ -15,6 +15,7 @@ import {
   Globe,
   FileSignature,
   BarChart3,
+  Calendar,
   PanelLeftClose,
   PanelLeftOpen,
   Search,
@@ -35,7 +36,8 @@ export type SidebarIconName =
   | "Bell"
   | "Globe"
   | "FileSignature"
-  | "Search";
+  | "Search"
+  | "Calendar";
 
 const ICON_MAP: Record<
   SidebarIconName,
@@ -53,6 +55,7 @@ const ICON_MAP: Record<
   Globe,
   FileSignature,
   Search,
+  Calendar,
 };
 
 export interface SidebarNavItem {

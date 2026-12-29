@@ -14,6 +14,7 @@ import {
   Globe,
   FileSignature,
   BarChart3,
+  Calendar,
   Search,
   CornerDownLeft,
   RefreshCw,
@@ -38,6 +39,7 @@ const ICON_MAP: Record<
   Globe,
   FileSignature,
   Search,
+  Calendar,
 };
 
 const ROUTE_KEYWORDS: Record<string, string> = {
@@ -47,6 +49,7 @@ const ROUTE_KEYWORDS: Record<string, string> = {
   "/analytics": "charts reports revenue gsc search console metrics",
   "/leads": "enquiries quote deposit square pipeline customers",
   "/jobs": "job board dispatch schedule bookings cleaner",
+  "/calendar": "calendar schedule dates agenda follow-ups due",
   "/cleaners": "subcontractors staff directory team",
   "/cleaner": "my jobs portal payout photos qr",
   "/finance": "money cash commissions invoices square payments gst",
