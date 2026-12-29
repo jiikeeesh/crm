@@ -38,6 +38,7 @@ import {
 import { maybeSendJobReviewEmail } from "@/lib/job-review";
 import { expirePendingPaymentLinksForEntity } from "@/lib/stripe-checkout";
 import { lookupWebsiteItemPriceExGst } from "@/lib/website-price-catalog";
+import { parseCalendarDateIso } from "@/lib/format";
 
 const VALID_JOB_STATUSES = [
   "BOOKING_CONFIRMED",
@@ -261,6 +262,8 @@ export async function logCleanerNotificationAction(formData: FormData) {
 
   revalidatePath(`/jobs/${jobId}`);
   revalidatePath("/jobs");
+  revalidatePath("/cleaner");
+  revalidatePath("/calendar");
   revalidatePath("/dashboard");
 }
 
@@ -271,6 +274,11 @@ export async function updateJobStatusAction(formData: FormData) {
   const jobId = String(formData.get("jobId") || "").trim();
   const status = String(formData.get("status") || "").trim();
   const notes = String(formData.get("notes") || "").trim();
+  const rawScheduledDate = String(formData.get("scheduledDate") || "").trim();
+  const rawScheduledTime = String(formData.get("scheduledTime") || "").trim();
+  const parsedScheduledDate = rawScheduledDate
+    ? parseCalendarDateIso(rawScheduledDate) || rawScheduledDate
+    : null;
 
   if (!(VALID_JOB_STATUSES as readonly string[]).includes(status)) {
     throw new Error("Invalid job status.");
@@ -297,6 +305,8 @@ export async function updateJobStatusAction(formData: FormData) {
     .update(jobs)
     .set({
       status,
+      scheduledDate: parsedScheduledDate || existing.scheduledDate,
+      scheduledTime: rawScheduledTime || existing.scheduledTime,
       notes: notes || existing.notes,
       updatedAt: now,
     })
@@ -320,6 +330,8 @@ export async function updateJobStatusAction(formData: FormData) {
 
   revalidatePath(`/jobs/${jobId}`);
   revalidatePath("/jobs");
+  revalidatePath("/cleaner");
+  revalidatePath("/calendar");
   revalidatePath("/dashboard");
 }
 
@@ -369,6 +381,8 @@ export async function requestJobDispatchAction(formData: FormData) {
 
   revalidatePath(`/jobs/${jobId}`);
   revalidatePath("/jobs");
+  revalidatePath("/cleaner");
+  revalidatePath("/calendar");
   revalidatePath("/dashboard");
 }
 
@@ -724,6 +738,8 @@ export async function respondToJobOfferAction(formData: FormData) {
   revalidatePath("/cleaner");
   revalidatePath(`/jobs/${jobId}`);
   revalidatePath("/jobs");
+  revalidatePath("/cleaner");
+  revalidatePath("/calendar");
   revalidatePath("/dashboard");
 }
 

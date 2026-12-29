@@ -5,6 +5,7 @@ import { ensureSeeded } from "@/db/seed";
 import {
   auditLogs,
   cleaners,
+  commissionEntries,
   jobs,
   leads,
   payments,
@@ -31,6 +32,8 @@ import {
 import {
   clearAllAuditLogsAction,
   deleteAuditLogAction,
+  markCommissionEntryPaidAction,
+  markCommissionPaidAction,
   recordPaymentAction,
   recordPaymentAdjustmentAction,
   updatePaymentAction,
@@ -41,7 +44,7 @@ import {
   PAYMENT_STATUS_COLORS,
 } from "@/lib/format";
 import { getDateTimeFormatter } from "@/lib/timezone";
-import { AlertTriangle, CheckCircle2, FileSignature, FileSpreadsheet, Lock, ShieldCheck, Trash2, Wallet, X } from "lucide-react";
+import { AlertTriangle, Award, CheckCircle2, FileSignature, FileSpreadsheet, Lock, ShieldCheck, Trash2, Wallet, X } from "lucide-react";
 
 export default async function FinancePage({
   searchParams,
@@ -59,13 +62,16 @@ export default async function FinancePage({
   const canViewRecords = hasPermission(user, "finance:records");
   const canViewAudit = hasPermission(user, "audit:read");
   const canManageContracts = hasPermission(user, "contracts:manage");
+  const canManageCommissions = hasPermission(user, "commissions:manage");
   const isDeveloper = user.groups.includes("DEVELOPER");
   const activeTab =
     sp.tab === "records" && canViewRecords
       ? "records"
-      : sp.tab === "audit" && canViewAudit
-        ? "audit"
-        : "finance";
+      : sp.tab === "commissions"
+        ? "commissions"
+        : sp.tab === "audit" && canViewAudit
+          ? "audit"
+          : "finance";
 
   const db = await getDb();
   await ensureSeeded(db);
@@ -81,6 +87,7 @@ export default async function FinancePage({
     rawAudits,
     leadQuoteAudits,
     allRefundReqs,
+    allCommissionEntries,
   ] = await Promise.all([
     db.select().from(payments).orderBy(desc(payments.recordedAt)),
     db.select().from(jobs).orderBy(desc(jobs.updatedAt)),
@@ -113,7 +120,18 @@ export default async function FinancePage({
           .orderBy(asc(auditLogs.createdAt))
       : Promise.resolve([]),
     db.select().from(refundRequests).orderBy(desc(refundRequests.requestedAt)),
+    db
+      .select()
+      .from(commissionEntries)
+      .orderBy(desc(commissionEntries.createdAt)),
   ]);
+
+  const pendingCommissionJobs = allJobs.filter(
+    (j) => !j.commissionPaid && j.commissionAmount > 0
+  );
+  const eligibleSplitsCount = allCommissionEntries.filter(
+    (c) => c.status === "ELIGIBLE"
+  ).length;
 
   const pendingRefundReqs = allRefundReqs.filter((r) => r.status === "PENDING");
 
@@ -426,6 +444,30 @@ export default async function FinancePage({
                 Records
               </Link>
             )}
+            <Link
+              href="/finance?tab=commissions"
+              className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition ${
+                activeTab === "commissions"
+                  ? "bg-[#0a6c7a] text-white shadow-xs"
+                  : "text-slate-600 hover:text-slate-900 hover:bg-slate-50"
+              }`}
+            >
+              <Award className="w-4 h-4 shrink-0" />
+              Commissions
+              {(eligibleSplitsCount > 0 || pendingCommissionJobs.length > 0) && (
+                <span
+                  className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
+                    activeTab === "commissions"
+                      ? "bg-white/20 text-white"
+                      : "bg-[#e9f6f8] text-[#0a6c7a]"
+                  }`}
+                >
+                  {eligibleSplitsCount > 0
+                    ? eligibleSplitsCount
+                    : pendingCommissionJobs.length}
+                </span>
+              )}
+            </Link>
             {canManageContracts && (
               <Link
                 href="/contracts"
@@ -457,6 +499,291 @@ export default async function FinancePage({
             generatedAtIso={new Date().toISOString()}
             canReconcile={canReconcile}
           />
+        )}
+
+        {activeTab === "commissions" && (
+          <div className="space-y-6">
+            {/* Automated Commission Splits (Rule-Gated) */}
+            <div className="bg-white border border-indigo-200 rounded-xl shadow-sm overflow-hidden">
+              <div className="px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                <div className="text-sm font-bold text-slate-900">
+                  Automated Commission Splits (Rule-Gated)
+                </div>
+                <span className="text-xs text-slate-500">
+                  Unlocks when Final Payment Checked / Fully Paid
+                </span>
+              </div>
+
+              <div className="md:hidden divide-y divide-slate-100">
+                {allCommissionEntries.map((ce) => (
+                  <div key={ce.id} className="p-4 space-y-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <span className="font-mono text-xs font-bold text-[#0a6c7a]">
+                          {ce.id}
+                        </span>
+                        <span className="ml-2 font-mono text-xs text-slate-500">
+                          {ce.jobId}
+                        </span>
+                        <div className="text-sm font-semibold text-slate-900 mt-0.5">
+                          {userMap.get(ce.userId) || ce.userId} ({ce.role} •{" "}
+                          {ce.sharePct}%)
+                        </div>
+                      </div>
+                      <div className="text-sm font-bold text-slate-900">
+                        {formatCurrency(ce.amount)}
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                          ce.status === "PAID"
+                            ? "bg-emerald-100 text-emerald-800"
+                            : ce.status === "ELIGIBLE"
+                              ? "bg-teal-100 text-teal-800"
+                              : "bg-amber-100 text-amber-800"
+                        }`}
+                      >
+                        {ce.status.replaceAll("_", " ")}
+                      </span>
+                      {canManageCommissions && ce.status === "ELIGIBLE" && (
+                        <form action={markCommissionEntryPaidAction}>
+                          <input type="hidden" name="entryId" value={ce.id} />
+                          <button
+                            type="submit"
+                            className="px-3 py-1 bg-[#0a6c7a] hover:bg-[#085864] text-white text-xs font-semibold rounded cursor-pointer"
+                          >
+                            Pay Split
+                          </button>
+                        </form>
+                      )}
+                    </div>
+                  </div>
+                ))}
+                {allCommissionEntries.length === 0 && (
+                  <div className="p-6 text-center text-sm text-slate-400">
+                    No automated commission splits yet.
+                  </div>
+                )}
+              </div>
+
+              <div className="hidden md:block overflow-x-auto">
+                <table className="w-full text-sm text-left">
+                  <thead className="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-500">
+                    <tr>
+                      <th className="px-4 py-3">ID</th>
+                      <th className="px-4 py-3">Job / Lead</th>
+                      <th className="px-4 py-3">Rep &amp; Role Split</th>
+                      <th className="px-4 py-3">Amount</th>
+                      <th className="px-4 py-3">Status</th>
+                      <th className="px-4 py-3">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {allCommissionEntries.map((ce) => (
+                      <tr key={ce.id}>
+                        <td className="px-4 py-3 font-mono text-xs text-[#0a6c7a]">
+                          {ce.id}
+                        </td>
+                        <td className="px-4 py-3 font-mono text-xs">
+                          <Link
+                            href={`/jobs/${ce.jobId}`}
+                            className="text-[#0a6c7a] hover:underline font-semibold"
+                          >
+                            {ce.jobId}
+                          </Link>{" "}
+                          <span className="text-slate-400">({ce.leadId})</span>
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="font-medium text-slate-900">
+                            {userMap.get(ce.userId) || ce.userId}
+                          </div>
+                          <div className="text-xs text-slate-500">
+                            {ce.role} ({ce.sharePct}%)
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 font-bold text-slate-900">
+                          {formatCurrency(ce.amount)}
+                        </td>
+                        <td className="px-4 py-3">
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-xs font-semibold ${
+                              ce.status === "PAID"
+                                ? "bg-emerald-100 text-emerald-800"
+                                : ce.status === "ELIGIBLE"
+                                  ? "bg-teal-100 text-teal-800"
+                                  : "bg-amber-100 text-amber-800"
+                            }`}
+                          >
+                            {ce.status.replaceAll("_", " ")}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3">
+                          {canManageCommissions && ce.status === "ELIGIBLE" ? (
+                            <form action={markCommissionEntryPaidAction}>
+                              <input type="hidden" name="entryId" value={ce.id} />
+                              <button
+                                type="submit"
+                                className="px-3 py-1 bg-[#0a6c7a] hover:bg-[#085864] text-white text-xs font-semibold rounded cursor-pointer"
+                              >
+                                Pay Split
+                              </button>
+                            </form>
+                          ) : (
+                            <span className="text-xs text-slate-400">
+                              {ce.status === "PAID" ? "Paid" : "Locked"}
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                    {allCommissionEntries.length === 0 && (
+                      <tr>
+                        <td
+                          colSpan={6}
+                          className="px-4 py-6 text-center text-slate-400"
+                        >
+                          No automated commission splits yet.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* Sales Commissions Queue */}
+            <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+              <div className="px-5 py-3.5 border-b border-slate-200 text-sm font-bold text-slate-900">
+                Sales Commissions Queue
+              </div>
+
+              <div className="md:hidden divide-y divide-slate-100">
+                {pendingCommissionJobs.map((j) => {
+                  const lead = leadMap.get(j.leadId);
+                  const repId = lead?.convertedById || lead?.leadOwnerId;
+                  return (
+                    <div key={j.id} className="p-4 space-y-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <Link
+                            href={`/jobs/${j.id}`}
+                            className="font-mono text-xs font-bold text-[#0a6c7a] hover:underline"
+                          >
+                            {j.id}
+                          </Link>
+                          <span className="ml-1.5 font-mono text-[11px] text-slate-400">
+                            ({j.leadId})
+                          </span>
+                          <div className="text-sm font-semibold text-slate-900 mt-0.5">
+                            {repId ? userMap.get(repId) : "—"}
+                          </div>
+                        </div>
+                        <div className="text-right">
+                          <div className="text-sm font-bold text-slate-900">
+                            {formatCurrency(j.commissionAmount)}
+                          </div>
+                          <div className="text-[11px] text-slate-500">
+                            of {formatCurrency(j.totalAmount)}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 pt-1">
+                        <span className="text-[11px] font-semibold text-slate-600">
+                          {j.paymentStatus.replaceAll("_", " ")}
+                        </span>
+                        {canManageCommissions && (
+                          <form action={markCommissionPaidAction}>
+                            <input type="hidden" name="jobId" value={j.id} />
+                            <button
+                              type="submit"
+                              className="px-3 py-1 bg-[#0a6c7a] hover:bg-[#085864] text-white text-xs font-semibold rounded cursor-pointer"
+                            >
+                              Mark Paid
+                            </button>
+                          </form>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+                {pendingCommissionJobs.length === 0 && (
+                  <div className="p-6 text-center text-sm text-slate-400">
+                    No pending commissions.
+                  </div>
+                )}
+              </div>
+
+              <div className="hidden md:block overflow-x-auto">
+                <table className="w-full text-sm text-left">
+                  <thead className="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-500">
+                    <tr>
+                      <th className="px-4 py-3">Job / Lead</th>
+                      <th className="px-4 py-3">Converted By</th>
+                      <th className="px-4 py-3">Job Total</th>
+                      <th className="px-4 py-3">Job Payment Status</th>
+                      <th className="px-4 py-3">Commission</th>
+                      <th className="px-4 py-3">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {pendingCommissionJobs.map((j) => {
+                      const lead = leadMap.get(j.leadId);
+                      const repId = lead?.convertedById || lead?.leadOwnerId;
+                      return (
+                        <tr key={j.id}>
+                          <td className="px-4 py-3 font-mono text-xs">
+                            <Link
+                              href={`/jobs/${j.id}`}
+                              className="text-[#0a6c7a] font-semibold hover:underline"
+                            >
+                              {j.id}
+                            </Link>{" "}
+                            <span className="text-slate-400">({j.leadId})</span>
+                          </td>
+                          <td className="px-4 py-3 text-slate-800">
+                            {repId ? userMap.get(repId) : "—"}
+                          </td>
+                          <td className="px-4 py-3">
+                            {formatCurrency(j.totalAmount)}
+                          </td>
+                          <td className="px-4 py-3 text-xs font-semibold">
+                            {j.paymentStatus.replaceAll("_", " ")}
+                          </td>
+                          <td className="px-4 py-3 font-bold text-slate-900">
+                            {formatCurrency(j.commissionAmount)}
+                          </td>
+                          <td className="px-4 py-3">
+                            {canManageCommissions && (
+                              <form action={markCommissionPaidAction}>
+                                <input type="hidden" name="jobId" value={j.id} />
+                                <button
+                                  type="submit"
+                                  className="px-3 py-1 bg-[#0a6c7a] hover:bg-[#085864] text-white text-xs font-semibold rounded cursor-pointer"
+                                >
+                                  Mark Paid
+                                </button>
+                              </form>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                    {pendingCommissionJobs.length === 0 && (
+                      <tr>
+                        <td
+                          colSpan={6}
+                          className="px-4 py-6 text-center text-slate-400"
+                        >
+                          No pending commissions.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
         )}
 
         {activeTab === "finance" && (
@@ -617,8 +944,8 @@ export default async function FinancePage({
                     Record New Payment
                   </h2>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    Log a verified Square or cash payment directly into the
-                    locked payment ledger.
+                    Log a verified Square, bank transfer, or cash payment
+                    directly into the locked payment ledger.
                   </p>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
@@ -666,6 +993,9 @@ export default async function FinancePage({
                       className="w-full h-10 px-3 text-sm border border-slate-300 rounded-xl bg-white text-slate-900"
                     >
                       <option value="ONLINE">Square (Online / Card)</option>
+                      <option value="BANK_TRANSFER">
+                        Bank Transfer (Verified)
+                      </option>
                       <option value="CASH_TO_COMPANY">
                         Cash Paid to Company
                       </option>
@@ -938,6 +1268,7 @@ export default async function FinancePage({
                             className="px-2 py-1 text-xs border border-slate-300 rounded bg-white"
                           >
                             <option value="ONLINE">ONLINE</option>
+                            <option value="BANK_TRANSFER">BANK TRANSFER</option>
                             <option value="CASH_TO_COMPANY">
                               CASH TO COMPANY
                             </option>
@@ -1145,6 +1476,9 @@ export default async function FinancePage({
                                 className="px-2 py-1 text-xs border border-slate-300 rounded bg-white"
                               >
                                 <option value="ONLINE">ONLINE</option>
+                                <option value="BANK_TRANSFER">
+                                  BANK TRANSFER
+                                </option>
                                 <option value="CASH_TO_COMPANY">
                                   CASH TO COMPANY
                                 </option>

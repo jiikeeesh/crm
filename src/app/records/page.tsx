@@ -230,7 +230,8 @@ export default async function OperationsRecordsPage() {
                 </h2>
                 <p className="text-[11px] text-slate-500">
                   Sender <span className="font-mono font-semibold text-slate-700">61420141070</span> •{" "}
-                  A$0.065 per SMS segment • Live CRM usage counter
+                  A$0.065 per SMS segment • Live CRM usage counter • Auto-alerts Admin at{" "}
+                  <strong>≤ 150 SMS left</strong> (with <strong>Noticed</strong> button → 5-day Dev escalation)
                 </p>
               </div>
             </div>

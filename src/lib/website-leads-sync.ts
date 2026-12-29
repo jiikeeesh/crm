@@ -19,6 +19,7 @@ import {
 import { buildLeadInquiryThankYouEmail } from "@/lib/titan-smtp";
 import { maybeAutoSendLeadQuote } from "@/lib/auto-quote";
 import { sendLeadThankYouSms } from "@/lib/sms-automation";
+import { parseCalendarDateIso } from "@/lib/format";
 
 interface RawWebsiteQuoteLead {
   id: number | string;
@@ -37,6 +38,9 @@ interface RawWebsiteQuoteLead {
   van_parking?: string | null;
   when_needed?: string | null;
   preferred_date?: string | null;
+  service_date?: string | null;
+  booking_date?: string | null;
+  date?: string | null;
   additional_info?: string | null;
   notes?: string | null;
   total_incl_gst?: number | string | null;
@@ -336,8 +340,21 @@ export async function syncWebsiteLeads(db: Database): Promise<{
         : 0;
     const leadSource =
       (row.source || "").trim() || "Website Quote Calculator";
-    const preferredDate = (row.preferred_date || "").trim() || null;
-    const notes = buildQuoteNotes(row) || null;
+    const preferredDate =
+      parseCalendarDateIso(row.preferred_date) ||
+      parseCalendarDateIso(row.service_date) ||
+      parseCalendarDateIso(row.booking_date) ||
+      parseCalendarDateIso(row.date) ||
+      parseCalendarDateIso(row.when_needed) ||
+      parseCalendarDateIso(row.notes) ||
+      parseCalendarDateIso(row.additional_info) ||
+      (row.preferred_date || row.service_date || row.booking_date || "").trim() ||
+      null;
+    const rawNotes = buildQuoteNotes(row) || "";
+    const notes =
+      preferredDate && !rawNotes.includes(preferredDate)
+        ? [rawNotes, `Preferred Date: ${preferredDate}`].filter(Boolean).join(" | ")
+        : rawNotes || null;
 
     await db.insert(leads).values({
       id: leadId,

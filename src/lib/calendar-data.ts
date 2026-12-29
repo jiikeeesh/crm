@@ -2,7 +2,11 @@ import { inArray, eq } from "drizzle-orm";
 import type { Database } from "@/db";
 import { cleaners, jobs, leads, subscriptions, users, webSeoTasks } from "@/db/schema";
 import { hasPermission, type AuthUser } from "@/lib/rbac";
-import { getSydneyTodayIso, normalizeJobStatus } from "@/lib/format";
+import {
+  getSydneyTodayIso,
+  normalizeJobStatus,
+  parseCalendarDateIso,
+} from "@/lib/format";
 
 export type CalendarEventType = "JOB" | "LEAD" | "FOLLOW_UP" | "DESIGN" | "SUBSCRIPTION";
 
@@ -36,11 +40,9 @@ export interface CalendarAnalyticsSummary {
 
 function toIsoDate(raw?: string | null): string | null {
   if (!raw) return null;
-  const trimmed = raw.trim();
-  if (/^\d{4}-\d{2}-\d{2}/.test(trimmed)) {
-    return trimmed.slice(0, 10);
-  }
-  const parsed = new Date(trimmed);
+  const exact = parseCalendarDateIso(raw);
+  if (exact) return exact;
+  const parsed = new Date(raw.trim());
   if (Number.isNaN(parsed.getTime())) return null;
   return parsed.toLocaleDateString("en-CA", { timeZone: "Australia/Sydney" });
 }

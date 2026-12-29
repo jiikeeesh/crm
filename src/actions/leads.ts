@@ -28,6 +28,11 @@ import { maybeAutoSendLeadQuote } from "@/lib/auto-quote";
 import { sendLeadThankYouSms, sendQuoteSentSms } from "@/lib/sms-automation";
 import { fetchStripeInvoiceById } from "@/lib/stripe-invoices";
 import {
+  extractPreferredDateIso,
+  getSydneyTodayIso,
+  parseCalendarDateIso,
+} from "@/lib/format";
+import {
   getAllowedShiftOptions,
   getDefaultShiftOption,
   isDeveloperUser,
@@ -606,12 +611,16 @@ export async function verifyDepositAndBookAction(formData: FormData) {
     .where(eq(leads.id, leadId));
 
   // 2. Generate Job (One record, one ID: JOB-001)
+  const resolvedScheduledDate =
+    parseCalendarDateIso(scheduledDate) ||
+    extractPreferredDateIso(existing.preferredDate, existing.notes) ||
+    getSydneyTodayIso();
   const jobId = await nextRecordId(db, "JOB");
   await db.insert(jobs).values({
     id: jobId,
     leadId,
     cleanerId: null,
-    scheduledDate: scheduledDate || existing.preferredDate || now.slice(0, 10),
+    scheduledDate: resolvedScheduledDate,
     scheduledTime,
     serviceAddress: existing.address,
     serviceType: existing.serviceType,
@@ -773,12 +782,16 @@ export async function approveDepositExceptionAndBookAction(formData: FormData) {
     })
     .where(eq(leads.id, leadId));
 
+  const resolvedScheduledDate =
+    parseCalendarDateIso(scheduledDate) ||
+    extractPreferredDateIso(existing.preferredDate, existing.notes) ||
+    getSydneyTodayIso();
   const jobId = await nextRecordId(db, "JOB");
   await db.insert(jobs).values({
     id: jobId,
     leadId,
     cleanerId: null,
-    scheduledDate: scheduledDate || existing.preferredDate || now.slice(0, 10),
+    scheduledDate: resolvedScheduledDate,
     scheduledTime,
     serviceAddress: existing.address,
     serviceType: existing.serviceType,

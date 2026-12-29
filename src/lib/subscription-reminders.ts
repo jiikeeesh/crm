@@ -1,6 +1,6 @@
 import { eq, inArray } from "drizzle-orm";
 import type { Database } from "@/db";
-import { subscriptions, userGroups, users } from "@/db/schema";
+import { notifications, subscriptions, userGroups, users } from "@/db/schema";
 import { getSydneyTodayIso } from "@/lib/format";
 import { sendNotification } from "@/lib/notifications";
 import {
@@ -11,6 +11,20 @@ import {
 
 const ONE_MONTH_DAYS = 30;
 const ESCALATION_DAYS_MS = 5 * 24 * 60 * 60 * 1000;
+export const SMS_BUNDLE_CREDITS = 1000;
+export const SMS_BUNDLE_COST_AUD = 65;
+export const SMS_LOW_CREDIT_THRESHOLD = 150; // Alert Admin when <= 150 SMS credits remain (85%+ used)
+
+function isSmsBundleSubscription(sub: {
+  id: string;
+  category: string;
+  name: string;
+}): boolean {
+  return (
+    sub.id === "SUB-SMS-1000" ||
+    (sub.category === "PHONE_SMS" && /sms/i.test(sub.name))
+  );
+}
 
 function getAppBaseUrl(): string {
   return (
@@ -58,11 +72,47 @@ export async function runSubscriptionReminderSweep(
   const nowMs = now.getTime();
   const baseUrl = getAppBaseUrl();
 
+  // Compute live SMS bundle usage only if an active SMS bundle subscription exists
+  const hasSmsSub = activeSubs.some((s) => isSmsBundleSubscription(s));
+  let smsCreditsUsed = 0;
+  let smsCreditsRemaining = SMS_BUNDLE_CREDITS;
+  let smsUsageSummary: string | null = null;
+  if (hasSmsSub) {
+    const smsRows = await db
+      .select({
+        status: notifications.status,
+        eventType: notifications.eventType,
+        message: notifications.message,
+      })
+      .from(notifications)
+      .where(eq(notifications.channel, "SMS"));
+
+    const sentOutbound = smsRows.filter(
+      (r) => r.status === "SENT" && r.eventType !== "INBOUND_SMS_REPLY"
+    );
+    smsCreditsUsed = sentOutbound.reduce(
+      (sum, r) => sum + Math.max(1, Math.ceil((r.message || "").length / 160)),
+      0
+    );
+    smsCreditsRemaining = Math.max(0, SMS_BUNDLE_CREDITS - smsCreditsUsed);
+    const usedPct = Math.min(
+      100,
+      Number(((smsCreditsUsed / SMS_BUNDLE_CREDITS) * 100).toFixed(1))
+    );
+    const costUsed = Number(
+      ((smsCreditsUsed * SMS_BUNDLE_COST_AUD) / SMS_BUNDLE_CREDITS).toFixed(2)
+    );
+    smsUsageSummary = `SMS Credits Near Finishing: ${smsCreditsUsed.toLocaleString()} / ${SMS_BUNDLE_CREDITS.toLocaleString()} used (${usedPct}%) • ${smsCreditsRemaining.toLocaleString()} SMS remaining • A$${costUsed.toFixed(2)} of A$${SMS_BUNDLE_COST_AUD.toFixed(2)} bundle used • Sender 61420141070.`;
+  }
+
   // Identify candidates before querying users
   const needAdminReminder = activeSubs.filter((s) => {
     if (s.adminRemindedAt || s.adminNoticedAt) return false;
     const daysLeft = diffDaysFromToday(s.endDate, todayIso);
-    return daysLeft <= ONE_MONTH_DAYS;
+    const lowSmsCredits =
+      isSmsBundleSubscription(s) &&
+      smsCreditsRemaining <= SMS_LOW_CREDIT_THRESHOLD;
+    return daysLeft <= ONE_MONTH_DAYS || lowSmsCredits;
   });
 
   const needDevEscalation = activeSubs.filter((s) => {
@@ -119,9 +169,12 @@ export async function runSubscriptionReminderSweep(
   let adminRemindersSent = 0;
   let developerEscalationsSent = 0;
 
-  // 1. Send 1-Month Admin Renewal Reminders
+  // 1. Send 1-Month Admin Renewal Reminders (or Low SMS Credits Alert)
   for (const sub of needAdminReminder) {
     const daysLeft = diffDaysFromToday(sub.endDate, todayIso);
+    const isLowSms =
+      isSmsBundleSubscription(sub) &&
+      smsCreditsRemaining <= SMS_LOW_CREDIT_THRESHOLD;
     const noticeUrl = `${baseUrl}/api/subscriptions/notice/${encodeURIComponent(sub.noticeToken)}`;
     const recordsUrl = `${baseUrl}/records`;
 
@@ -131,9 +184,18 @@ export async function runSubscriptionReminderSweep(
     const finalRecipients =
       recipients.length > 0 ? [...new Set(recipients)] : ["info@squeakykleaners.com.au"];
 
+    const combinedNotes = [
+      isLowSms && smsUsageSummary ? smsUsageSummary : "",
+      sub.notes || "",
+    ]
+      .filter(Boolean)
+      .join(" | ");
+
     const mail = buildSubscriptionAdminReminderEmail({
       subscriptionId: sub.id,
-      name: sub.name,
+      name: isLowSms
+        ? `${sub.name} (${smsCreditsRemaining} SMS Left)`
+        : sub.name,
       provider: sub.provider,
       category: sub.category,
       billingCycle: sub.billingCycle,
@@ -141,7 +203,7 @@ export async function runSubscriptionReminderSweep(
       endDate: sub.endDate,
       daysLeft,
       autoRenew: sub.autoRenew,
-      notes: sub.notes,
+      notes: combinedNotes || null,
       noticeUrl,
       recordsUrl,
     });
@@ -169,8 +231,12 @@ export async function runSubscriptionReminderSweep(
         eventType: "SUBSCRIPTION_EXPIRING_ADMIN",
         entityType: "SUBSCRIPTION",
         entityId: sub.id,
-        title: `Subscription ending soon: ${sub.name}`,
-        message: `Ends on ${sub.endDate} (${daysLeft <= 0 ? "overdue/today" : `${daysLeft} days left`}). Click "Noticed" in Operations → Records or email within 5 days.`,
+        title: isLowSms
+          ? `SMS Bundle Low (${smsCreditsRemaining} SMS Left): ${sub.name}`
+          : `Subscription ending soon: ${sub.name}`,
+        message: isLowSms
+          ? `${smsUsageSummary} Click "Noticed" in Operations → Subscriptions or email within 5 days.`
+          : `Ends on ${sub.endDate} (${daysLeft <= 0 ? "overdue/today" : `${daysLeft} days left`}). Click "Noticed" in Operations → Subscriptions or email within 5 days.`,
       });
     }
 
@@ -186,6 +252,9 @@ export async function runSubscriptionReminderSweep(
   // 2. Send 5-Day Escalation Alerts to Developers
   for (const sub of needDevEscalation) {
     const daysLeft = diffDaysFromToday(sub.endDate, todayIso);
+    const isLowSms =
+      isSmsBundleSubscription(sub) &&
+      smsCreditsRemaining <= SMS_LOW_CREDIT_THRESHOLD;
     const noticeUrl = `${baseUrl}/api/subscriptions/notice/${encodeURIComponent(sub.noticeToken)}`;
     const recordsUrl = `${baseUrl}/records`;
 
@@ -195,7 +264,9 @@ export async function runSubscriptionReminderSweep(
 
     const mail = buildSubscriptionDeveloperEscalationEmail({
       subscriptionId: sub.id,
-      name: sub.name,
+      name: isLowSms
+        ? `${sub.name} (${smsCreditsRemaining} SMS Left)`
+        : sub.name,
       provider: sub.provider,
       category: sub.category,
       billingCycle: sub.billingCycle,
@@ -230,8 +301,12 @@ export async function runSubscriptionReminderSweep(
         eventType: "SUBSCRIPTION_ESCALATED_DEVELOPER",
         entityType: "SUBSCRIPTION",
         entityId: sub.id,
-        title: `Escalation: Admin hasn't noticed ${sub.name}`,
-        message: `Subscription ends ${sub.endDate}. Admin was alerted 5+ days ago and has not clicked "Noticed".`,
+        title: isLowSms
+          ? `Escalation: Admin hasn't noticed Low SMS (${smsCreditsRemaining} left)`
+          : `Escalation: Admin hasn't noticed ${sub.name}`,
+        message: isLowSms
+          ? `${smsUsageSummary} Admin was alerted 5+ days ago and has not clicked "Noticed".`
+          : `Subscription ends ${sub.endDate}. Admin was alerted 5+ days ago and has not clicked "Noticed".`,
       });
     }
 

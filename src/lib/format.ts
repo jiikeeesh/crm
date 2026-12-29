@@ -53,6 +53,96 @@ export function getSydneyTodayIso(date: Date = new Date()): string {
   return date.toISOString().slice(0, 10);
 }
 
+const MONTH_NAME_MAP: Record<string, string> = {
+  jan: "01",
+  january: "01",
+  feb: "02",
+  february: "02",
+  mar: "03",
+  march: "03",
+  apr: "04",
+  april: "04",
+  may: "05",
+  jun: "06",
+  june: "06",
+  jul: "07",
+  july: "07",
+  aug: "08",
+  august: "08",
+  sep: "09",
+  sept: "09",
+  september: "09",
+  oct: "10",
+  october: "10",
+  nov: "11",
+  november: "11",
+  dec: "12",
+  december: "12",
+};
+
+/**
+ * Parses a calendar date string (e.g. "2027-01-07", "Thu, 7 Jan 2027", "7 January 2027",
+ * "Jan 7, 2027", "07/01/2027", or "2027-01-07 • Morning") into a pure YYYY-MM-DD string
+ * with ZERO UTC/timezone day-shifting.
+ */
+export function parseCalendarDateIso(raw?: string | null): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+
+  // 1. ISO date anywhere in string: YYYY-MM-DD
+  const isoMatch = trimmed.match(/\b(\d{4})-(\d{2})-(\d{2})\b/);
+  if (isoMatch) {
+    return `${isoMatch[1]}-${isoMatch[2]}-${isoMatch[3]}`;
+  }
+
+  // 2. Day Month Year (e.g. "Thu, 7 Jan 2027" or "07 January 2027")
+  const dmyTextMatch = trimmed.match(
+    /\b(\d{1,2})\s+(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+(\d{4})\b/i
+  );
+  if (dmyTextMatch) {
+    const day = dmyTextMatch[1].padStart(2, "0");
+    const month = MONTH_NAME_MAP[dmyTextMatch[2].toLowerCase()];
+    const year = dmyTextMatch[3];
+    if (month) return `${year}-${month}-${day}`;
+  }
+
+  // 3. Month Day, Year (e.g. "Jan 7, 2027")
+  const mdyTextMatch = trimmed.match(
+    /\b(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+(\d{1,2}),?\s+(\d{4})\b/i
+  );
+  if (mdyTextMatch) {
+    const month = MONTH_NAME_MAP[mdyTextMatch[1].toLowerCase()];
+    const day = mdyTextMatch[2].padStart(2, "0");
+    const year = mdyTextMatch[3];
+    if (month) return `${year}-${month}-${day}`;
+  }
+
+  // 4. Australian DD/MM/YYYY
+  const slashMatch = trimmed.match(/\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/);
+  if (slashMatch) {
+    const day = slashMatch[1].padStart(2, "0");
+    const month = slashMatch[2].padStart(2, "0");
+    const year = slashMatch[3];
+    if (Number(month) >= 1 && Number(month) <= 12 && Number(day) >= 1 && Number(day) <= 31) {
+      return `${year}-${month}-${day}`;
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Resolves a lead's preferred service date into YYYY-MM-DD by checking `preferredDate` first
+ * and then falling back to any date embedded in `notes` / `when_needed` (e.g. "Timing: 2027-01-07 • Morning").
+ */
+export function extractPreferredDateIso(
+  preferredDate?: string | null,
+  notes?: string | null
+): string | null {
+  return parseCalendarDateIso(preferredDate) || parseCalendarDateIso(notes);
+}
+
 export function isOverdue(iso: string | null | undefined): boolean {
   if (!iso) return false;
   const trimmed = iso.trim();

@@ -20,6 +20,7 @@ import {
 import { buildPaymentInvoiceAttachment } from "@/lib/quote-pdf";
 import { maybeSendJobReviewEmail } from "@/lib/job-review";
 import { isSquareSandboxMode } from "@/lib/square-mode";
+import { extractPreferredDateIso, getSydneyTodayIso } from "@/lib/format";
 
 export const PAYMENT_LINK_TTL_MS = 30 * 60 * 1000; // 30 minutes
 export const DEPOSIT_BASE_AUD = 100;
@@ -623,7 +624,8 @@ export async function syncStripePaymentLinkStatus(
           } else {
             const newJobId = await nextRecordId(db, "JOB");
             const scheduledDate =
-              leadRow.preferredDate || new Date().toISOString().slice(0, 10);
+              extractPreferredDateIso(leadRow.preferredDate, leadRow.notes) ||
+              getSydneyTodayIso();
             await db.insert(jobs).values({
               id: newJobId,
               leadId: leadRow.id,
