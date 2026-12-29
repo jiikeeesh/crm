@@ -11,7 +11,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import {
-  WEBSITE_SERVICE_CATALOG,
+  WEBSITE_SERVICE_CATEGORIES,
   lookupWebsiteItemPriceExGst,
 } from "@/lib/website-price-catalog";
 import { cleanerAddJobServiceAction } from "@/actions/jobs";
@@ -31,13 +31,18 @@ interface CleanerAddServicePanelProps {
   existingExtras: CleanerExtraServiceItem[];
 }
 
+const CUSTOM_CATEGORY_VALUE = "__NEW_CUSTOM_SERVICE__";
+const CUSTOM_SUB_VALUE = "__CUSTOM_SUB_SERVICE__";
+
 export function CleanerAddServicePanel({
   jobId,
   existingExtras,
 }: CleanerAddServicePanelProps) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [serviceName, setServiceName] = useState("");
+  const [selectedCategory, setSelectedCategory] = useState<string>("");
+  const [selectedSubService, setSelectedSubService] = useState<string>("");
+  const [customServiceName, setCustomServiceName] = useState<string>("");
   const [qty, setQty] = useState("1");
   const [notes, setNotes] = useState("");
   const [feedback, setFeedback] = useState<{
@@ -46,27 +51,62 @@ export function CleanerAddServicePanel({
   } | null>(null);
   const [isPending, startTransition] = useTransition();
 
-  const qtyNum = Math.max(1, Math.min(99, Math.round(Number(qty) || 1)));
-  const matchedPriceExGst = useMemo(
-    () => (serviceName.trim() ? lookupWebsiteItemPriceExGst(serviceName) : null),
-    [serviceName]
+  const currentCategoryGroup = useMemo(
+    () =>
+      WEBSITE_SERVICE_CATEGORIES.find((c) => c.category === selectedCategory) ||
+      null,
+    [selectedCategory]
   );
+
+  const isCustomMode =
+    selectedCategory === CUSTOM_CATEGORY_VALUE ||
+    selectedSubService === CUSTOM_SUB_VALUE;
+
+  const effectiveServiceName = useMemo(() => {
+    if (isCustomMode) {
+      return customServiceName.trim();
+    }
+    return selectedSubService.trim();
+  }, [isCustomMode, customServiceName, selectedSubService]);
+
+  const qtyNum = Math.max(1, Math.min(99, Math.round(Number(qty) || 1)));
+
+  const matchedPriceExGst = useMemo(
+    () =>
+      effectiveServiceName
+        ? lookupWebsiteItemPriceExGst(effectiveServiceName)
+        : null,
+    [effectiveServiceName]
+  );
+
   const previewInclGst =
     matchedPriceExGst !== null
       ? Number((matchedPriceExGst * qtyNum * 1.1).toFixed(2))
       : null;
 
-  const listId = `sk-website-services-${jobId}`;
+  const handleCategoryChange = (val: string) => {
+    setSelectedCategory(val);
+    setSelectedSubService("");
+    setCustomServiceName("");
+    setFeedback(null);
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!serviceName.trim()) return;
+    if (!effectiveServiceName) return;
     setFeedback(null);
+
+    const finalLabel =
+      isCustomMode &&
+      selectedCategory &&
+      selectedCategory !== CUSTOM_CATEGORY_VALUE
+        ? `${selectedCategory} — ${effectiveServiceName}`
+        : effectiveServiceName;
 
     startTransition(async () => {
       const res = await cleanerAddJobServiceAction({
         jobId,
-        serviceName: serviceName.trim(),
+        serviceName: finalLabel,
         qty: qtyNum,
         notes: notes.trim() || undefined,
       });
@@ -83,7 +123,9 @@ export function CleanerAddServicePanel({
         type: res.status === "AUTO_PRICED" ? "success" : "pending",
         text: res.message || "Extra service saved.",
       });
-      setServiceName("");
+      setSelectedCategory("");
+      setSelectedSubService("");
+      setCustomServiceName("");
       setQty("1");
       setNotes("");
       setOpen(false);
@@ -179,34 +221,80 @@ export function CleanerAddServicePanel({
         </div>
       )}
 
-      {/* Add Service Form */}
+      {/* 2-Step Service -> Sub-Service (or Create New Service) Form */}
       {open && (
         <form
           onSubmit={handleSubmit}
           className="bg-white border border-slate-200 rounded-xl p-3 space-y-2.5"
         >
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
-            <div className="sm:col-span-3">
+          {/* Step 1: Select Main Service Category or Create New Service */}
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+              1. Service Category *
+            </label>
+            <select
+              required
+              value={selectedCategory}
+              onChange={(e) => handleCategoryChange(e.target.value)}
+              className="w-full px-2.5 py-2 text-xs border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-[#0a6c7a]/25 focus:border-[#0a6c7a]"
+            >
+              <option value="">— Select a Service —</option>
+              {WEBSITE_SERVICE_CATEGORIES.map((group) => (
+                <option key={group.category} value={group.category}>
+                  {group.category} ({group.items.length})
+                </option>
+              ))}
+              <option value={CUSTOM_CATEGORY_VALUE}>
+                + Create New Custom Service (Not on Website)
+              </option>
+            </select>
+          </div>
+
+          {/* Step 2: Select Sub-Service inside the chosen Service */}
+          {currentCategoryGroup && (
+            <div>
               <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                Service Name (pick from Squeaky Kleaners site or type custom) *
+                2. Sub-Service (Website Price List) *
+              </label>
+              <select
+                required
+                value={selectedSubService}
+                onChange={(e) => setSelectedSubService(e.target.value)}
+                className="w-full px-2.5 py-2 text-xs border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-[#0a6c7a]/25 focus:border-[#0a6c7a]"
+              >
+                <option value="">— Select Sub-Service —</option>
+                {currentCategoryGroup.items.map((item) => (
+                  <option key={item.name} value={item.name}>
+                    {item.name} — A${item.priceExGst.toFixed(2)} ex. GST
+                  </option>
+                ))}
+                <option value={CUSTOM_SUB_VALUE}>
+                  + Other / Custom Sub-Service (Request Price)
+                </option>
+              </select>
+            </div>
+          )}
+
+          {/* Custom / New Service Name Input */}
+          {isCustomMode && (
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                {selectedCategory === CUSTOM_CATEGORY_VALUE
+                  ? "New Service Name *"
+                  : "Custom Sub-Service Name *"}
               </label>
               <input
                 type="text"
-                list={listId}
                 required
-                value={serviceName}
-                onChange={(e) => setServiceName(e.target.value)}
-                placeholder="e.g. Oven Heavy-Duty Detail, Balcony Patio Scrub, or custom..."
-                className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0a6c7a]/25 focus:border-[#0a6c7a]"
+                value={customServiceName}
+                onChange={(e) => setCustomServiceName(e.target.value)}
+                placeholder="e.g. Chandelier cleaning, High ceiling cobweb detail..."
+                className="w-full px-2.5 py-2 text-xs border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0a6c7a]/25 focus:border-[#0a6c7a]"
               />
-              <datalist id={listId}>
-                {WEBSITE_SERVICE_CATALOG.map((svc) => (
-                  <option key={svc.name} value={svc.name}>
-                    A${svc.priceExGst.toFixed(2)} ex. GST
-                  </option>
-                ))}
-              </datalist>
             </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
             <div>
               <label className="block text-[11px] font-semibold text-slate-600 mb-1">
                 Qty
@@ -220,23 +308,22 @@ export function CleanerAddServicePanel({
                 className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg"
               />
             </div>
-          </div>
-
-          <div>
-            <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-              On-Site Note (optional)
-            </label>
-            <input
-              type="text"
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="e.g. Customer requested extra oven & wall marks removal on site"
-              className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg"
-            />
+            <div className="sm:col-span-3">
+              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                On-Site Note (optional)
+              </label>
+              <input
+                type="text"
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder="e.g. Customer requested extra oven & wall marks removal on site"
+                className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg"
+              />
+            </div>
           </div>
 
           {/* Live Website Price Detection Preview */}
-          {serviceName.trim() && (
+          {effectiveServiceName && (
             <div
               className={`rounded-lg px-2.5 py-2 text-[11px] border ${
                 matchedPriceExGst !== null
@@ -273,7 +360,7 @@ export function CleanerAddServicePanel({
             </button>
             <button
               type="submit"
-              disabled={isPending || !serviceName.trim()}
+              disabled={isPending || !effectiveServiceName}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0a6c7a] hover:bg-[#085a66] disabled:opacity-50 text-white text-xs font-semibold cursor-pointer"
             >
               {matchedPriceExGst !== null ? (

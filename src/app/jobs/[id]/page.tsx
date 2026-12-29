@@ -42,6 +42,8 @@ import {
 } from "@/components/RefundPaymentButton";
 import { FinalInvoiceComposerCard } from "@/components/FinalInvoiceComposerCard";
 import { JobExtraServicesCard } from "@/components/JobExtraServicesCard";
+import { BankTransferVerifyCard } from "@/components/BankTransferVerifyCard";
+import { getBankTransferDetails } from "@/lib/titan-smtp";
 import {
   buildItemizedQuoteRows,
   parseQuoteScopeDetails,
@@ -782,6 +784,23 @@ export default async function JobDetailPage({
                 />
               </div>
             )}
+
+            {/* Check & Verify Bank Transfer Received (Admin / Manager / Finance) */}
+            {balanceRemaining > 0 &&
+              (canFinance || canManage || hasPermission(user, "deposit:verify")) && (() => {
+                const bank = getBankTransferDetails();
+                return (
+                  <div className="pt-3 border-t border-slate-100">
+                    <BankTransferVerifyCard
+                      jobId={job.id}
+                      remainingBalance={balanceRemaining}
+                      bankAccountName={bank.accountName}
+                      bankBsb={bank.bsb}
+                      bankAccountNumber={bank.accountNumber}
+                    />
+                  </div>
+                );
+              })()}
 
             <div className="pt-3 border-t border-slate-100 space-y-2">
               <div className="text-xs font-semibold text-slate-700 flex items-center gap-1">

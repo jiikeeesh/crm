@@ -807,7 +807,9 @@ export async function generatePaymentInvoicePdf(params: {
       ? "Hand Cash (Paid to Cleaner)"
       : params.paymentMethod === "CASH_TO_COMPANY"
         ? "Hand Cash (Paid to Company)"
-        : "Square Online Payment";
+        : params.paymentMethod === "BANK_TRANSFER"
+          ? "Bank Transfer (Verified)"
+          : "Square Online Payment";
 
   const scope = parseQuoteScopeDetails(params.notes);
   const subParts = [

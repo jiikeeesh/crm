@@ -1901,3 +1901,219 @@ export async function sendBankTransferFinalInvoiceAction(input: {
     };
   }
 }
+
+/**
+ * Staff verifies that a customer's Bank Transfer has landed in the company bank account.
+ * Records a locked VERIFIED BANK_TRANSFER payment, updates job paymentStatus, expires pending
+ * Square links, emails the customer a Paid Tax Invoice receipt, and notifies the cleaner.
+ */
+export async function verifyBankTransferPaymentAction(input: {
+  jobId: string;
+  amount: number;
+  bankReference: string;
+  notes?: string;
+}): Promise<{ ok: boolean; paymentId?: string; message?: string; error?: string }> {
+  try {
+    const actor = await requireUser();
+    const canVerify =
+      hasPermission(actor, "finance:view") ||
+      hasPermission(actor, "jobs:manage") ||
+      hasPermission(actor, "deposit:verify");
+    if (!canVerify) {
+      return {
+        ok: false,
+        error: "You do not have permission to verify bank transfers.",
+      };
+    }
+
+    const db = await getDb();
+    const jobId = String(input.jobId || "").trim();
+    const amount = Number(input.amount);
+    const bankReference = String(input.bankReference || "").trim();
+    const notes = String(input.notes || "").trim();
+
+    if (!jobId) return { ok: false, error: "Job ID is required." };
+    if (!Number.isFinite(amount) || amount <= 0) {
+      return { ok: false, error: "Enter a valid bank transfer amount greater than 0." };
+    }
+    if (!bankReference) {
+      return {
+        ok: false,
+        error: "Please enter the Bank Transfer / Osko reference number.",
+      };
+    }
+
+    const job = (
+      await db.select().from(jobs).where(eq(jobs.id, jobId)).limit(1)
+    )[0];
+    if (!job) return { ok: false, error: "Job not found." };
+
+    const existingPayments = await db
+      .select()
+      .from(payments)
+      .where(
+        job.leadId
+          ? or(eq(payments.jobId, job.id), eq(payments.leadId, job.leadId))
+          : eq(payments.jobId, job.id)
+      );
+
+    const alreadyPaid = existingPayments.reduce(
+      (sum, p) => sum + Number(p.amount || 0),
+      0
+    );
+    const newTotalPaid = Number((alreadyPaid + amount).toFixed(2));
+    const isFullyPaid = newTotalPaid + 0.01 >= job.totalAmount;
+
+    const now = new Date().toISOString();
+    const payId = await nextRecordId(db, "PAYMENT");
+
+    await db.insert(payments).values({
+      id: payId,
+      jobId: job.id,
+      leadId: job.leadId,
+      kind: job.paymentStatus === "UNPAID" ? "DEPOSIT" : "BALANCE",
+      method: "BANK_TRANSFER",
+      amount: Number(amount.toFixed(2)),
+      status: "VERIFIED",
+      reference: bankReference,
+      notes:
+        notes ||
+        `Bank transfer verified by ${actor.name} (Ref: ${bankReference}).`,
+      isLocked: true,
+      recordedById: actor.id,
+      recordedAt: now,
+    });
+
+    const nextPaymentStatus = isFullyPaid ? "FULLY_PAID" : "DEPOSIT_PAID";
+    await db
+      .update(jobs)
+      .set({
+        paymentStatus: nextPaymentStatus,
+        updatedAt: now,
+      })
+      .where(eq(jobs.id, job.id));
+
+    await syncJobCommissions(db, job.id);
+
+    if (isFullyPaid) {
+      await expirePendingPaymentLinksForEntity(db, {
+        jobId: job.id,
+        purpose: "BALANCE",
+      });
+    }
+
+    await logAudit(db, {
+      actorId: actor.id,
+      action: "BANK_TRANSFER_VERIFIED",
+      entityType: "PAYMENT",
+      entityId: payId,
+      details: {
+        jobId: job.id,
+        amount: Number(amount.toFixed(2)),
+        bankReference,
+        newTotalPaid,
+        paymentStatus: nextPaymentStatus,
+      },
+    });
+
+    // Notify assigned cleaner in-app so they know final payment is cleared
+    if (job.cleanerId) {
+      const assignedCleaner = (
+        await db
+          .select({ userId: cleaners.userId })
+          .from(cleaners)
+          .where(eq(cleaners.id, job.cleanerId))
+          .limit(1)
+      )[0];
+      if (assignedCleaner?.userId && assignedCleaner.userId !== actor.id) {
+        await sendNotification(db, {
+          channel: "IN_APP",
+          recipientUserId: assignedCleaner.userId,
+          eventType: "PAYMENT_RECEIVED",
+          title: `Bank Transfer Verified (${job.id}) — A$${amount.toFixed(2)}`,
+          message: `${actor.name} confirmed bank transfer (Ref: ${bankReference}) of A$${amount.toFixed(2)} for ${job.id}.${isFullyPaid ? " Balance is now $0.00 — ready to finish job!" : ""}`,
+          entityType: "JOB",
+          entityId: job.id,
+        });
+      }
+    }
+
+    // Email customer confirming bank transfer received + Paid Tax Invoice PDF (non-fatal)
+    try {
+      const lead = job.leadId
+        ? (
+            await db
+              .select()
+              .from(leads)
+              .where(eq(leads.id, job.leadId))
+              .limit(1)
+          )[0]
+        : null;
+      if (lead?.email) {
+        const emailContent = buildPaymentReceivedEmail({
+          customerName: lead.customerName,
+          jobId: job.id,
+          leadId: job.leadId,
+          serviceType: job.serviceType,
+          notes: lead.notes,
+          amount: Number(amount.toFixed(2)),
+          jobTotal: job.totalAmount,
+          paymentKind: job.paymentStatus === "UNPAID" ? "DEPOSIT" : "BALANCE",
+          paymentMethod: "BANK_TRANSFER",
+          reference: bankReference,
+        });
+        const attachments = await buildPaymentInvoiceAttachment({
+          invoiceNumber: `INV-${payId}`,
+          customerName: lead.customerName,
+          customerEmail: lead.email,
+          customerPhone: lead.phone,
+          serviceType: job.serviceType,
+          serviceAddress: job.serviceAddress,
+          notes: lead.notes,
+          jobId: job.id,
+          leadId: job.leadId,
+          amountPaid: Number(amount.toFixed(2)),
+          jobTotal: job.totalAmount,
+          paymentKind: job.paymentStatus === "UNPAID" ? "DEPOSIT" : "BALANCE",
+          paymentMethod: "BANK_TRANSFER",
+          reference: bankReference,
+          paidAt: now,
+        });
+        await sendNotification(db, {
+          channel: "EMAIL",
+          recipientContact: lead.email,
+          eventType: "PAYMENT_RECEIVED_EMAIL",
+          title: emailContent.subject,
+          message: emailContent.text,
+          html: emailContent.html,
+          entityType: "PAYMENT",
+          entityId: payId,
+          senderProfile: "SALES",
+          attachments,
+        });
+      }
+    } catch {
+      // Non-fatal: payment is already verified and recorded
+    }
+
+    revalidatePath(`/jobs/${job.id}`);
+    revalidatePath("/jobs");
+    revalidatePath("/finance");
+    revalidatePath("/cleaner");
+    revalidatePath("/notifications");
+
+    return {
+      ok: true,
+      paymentId: payId,
+      message: `Bank transfer of A$${amount.toFixed(2)} (Ref: ${bankReference}) verified and recorded as ${payId}.`,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      error:
+        err instanceof Error
+          ? err.message
+          : "Could not verify bank transfer.",
+    };
+  }
+}

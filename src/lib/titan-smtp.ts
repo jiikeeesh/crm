@@ -1033,7 +1033,9 @@ export function buildPaymentRequestEmail(params: {
         ? "Hand Cash (to Cleaner)"
         : p.method === "CASH_TO_COMPANY"
           ? "Cash (to Company)"
-          : "Square Online / QR";
+          : p.method === "BANK_TRANSFER"
+            ? "Bank Transfer (Verified)"
+            : "Square Online / QR";
     return `${k} (${m})`;
   };
 
@@ -1807,7 +1809,9 @@ export function buildFinalJobInvoiceEmail(params: {
         ? "Hand Cash (to Cleaner)"
         : p.method === "CASH_TO_COMPANY"
           ? "Cash (to Company)"
-          : "Square Online / QR";
+          : p.method === "BANK_TRANSFER"
+            ? "Bank Transfer (Verified)"
+            : "Square Online / QR";
     return `${k} (${m})`;
   };
 
