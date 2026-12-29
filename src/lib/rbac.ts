@@ -224,7 +224,7 @@ export const PERMISSION_SECTIONS: {
       { key: "jobs:request_dispatch", label: "Request Cleaner Dispatch" },
       { key: "jobs:dispatch", label: "Send Cleaner Job Offers" },
       { key: "websites_seo:manage", label: "Design & Web Tasks" },
-      { key: "subscriptions:manage", label: "Operations → Records (Subscriptions & Renewal Alerts)" },
+      { key: "subscriptions:manage", label: "Operations → Subscriptions (Renewal Alerts)" },
       { key: "staff_mail:send", label: "Staff Mail Broadcasts" },
     ],
   },

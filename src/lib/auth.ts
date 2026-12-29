@@ -15,10 +15,14 @@ export const SESSION_COOKIE_NAME = "crm_session";
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
 
 function getAuthSecret(): string {
-  return (
-    process.env.AUTH_SECRET ||
-    "sk-crm-local-dev-secret-change-in-production-2026"
-  );
+  const secret = (process.env.AUTH_SECRET || "").trim();
+  if (secret) return secret;
+  if (process.env.NODE_ENV === "production") {
+    throw new Error(
+      "AUTH_SECRET environment secret is not configured in production."
+    );
+  }
+  return "sk-crm-local-dev-secret-change-in-production-2026";
 }
 
 function toBase64Url(bytes: Uint8Array): string {

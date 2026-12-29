@@ -225,7 +225,7 @@ export default async function JobsPage({
                   className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-slate-600 hover:text-slate-900 hover:bg-slate-50 text-xs sm:text-sm font-semibold transition whitespace-nowrap"
                 >
                   <FileSpreadsheet className="w-4 h-4" />
-                  Records
+                  Subscriptions
                 </Link>
               )}
               </div>

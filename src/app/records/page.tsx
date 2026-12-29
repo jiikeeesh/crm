@@ -7,8 +7,8 @@ import { requirePagePermission } from "@/lib/auth";
 import { hasPermission } from "@/lib/rbac";
 import { AppShell } from "@/components/AppShell";
 import { ConfirmDeleteFormButton } from "@/components/ConfirmDeleteFormButton";
+import { SubscriptionForm } from "@/components/SubscriptionForm";
 import {
-  createSubscriptionAction,
   deleteSubscriptionAction,
   markSubscriptionNoticedAction,
   triggerSubscriptionAlertsAction,
@@ -43,7 +43,7 @@ const CATEGORIES = [
   "OTHER",
 ] as const;
 
-const CYCLES = ["MONTHLY", "QUARTERLY", "YEARLY", "ONE_TIME"] as const;
+const CYCLES = ["MONTHLY", "QUARTERLY", "HALF_YEARLY", "YEARLY", "ONE_TIME"] as const;
 
 function daysUntil(endDateIso: string, todayIso: string): number {
   const end = new Date(`${endDateIso.slice(0, 10)}T00:00:00Z`).getTime();
@@ -94,7 +94,7 @@ export default async function OperationsRecordsPage() {
           <div className="min-w-0 flex-1">
             <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
               <FileSpreadsheet className="w-6 h-6 text-[#0a6c7a] shrink-0" />
-              Subscription Records
+              Subscriptions
             </h1>
             <p className="text-sm text-slate-500 mt-0.5">
               Admin &amp; Developer subscription tracker. End dates sync to the CRM Calendar,
@@ -159,7 +159,7 @@ export default async function OperationsRecordsPage() {
                 className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#0a6c7a] text-white text-xs sm:text-sm font-semibold shadow-xs transition whitespace-nowrap"
               >
                 <FileSpreadsheet className="w-4 h-4" />
-                Records
+                Subscriptions
               </Link>
             </div>
           </div>
@@ -213,130 +213,9 @@ export default async function OperationsRecordsPage() {
         <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs space-y-4">
           <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
             <Plus className="w-4 h-4 text-[#0a6c7a]" />
-            Add Subscription Record
+            Add Subscription
           </h2>
-          <form
-            action={createSubscriptionAction}
-            className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 items-end"
-          >
-            <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">
-                Subscription Name *
-              </label>
-              <input
-                name="name"
-                required
-                placeholder="e.g. Cloudflare Workers, Titan Email, Domain"
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">
-                Provider / Vendor
-              </label>
-              <input
-                name="provider"
-                placeholder="e.g. Cloudflare, Techom, GoDaddy"
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">
-                Category
-              </label>
-              <select
-                name="category"
-                defaultValue="SOFTWARE"
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
-              >
-                {CATEGORIES.map((c) => (
-                  <option key={c} value={c}>
-                    {c.replaceAll("_", " ")}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">
-                Billing Cycle
-              </label>
-              <select
-                name="billingCycle"
-                defaultValue="YEARLY"
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
-              >
-                {CYCLES.map((c) => (
-                  <option key={c} value={c}>
-                    {c.replaceAll("_", " ")}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">
-                Cost (AUD)
-              </label>
-              <input
-                name="costAmount"
-                type="number"
-                step="0.01"
-                min="0"
-                placeholder="0.00"
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">
-                Start Date
-              </label>
-              <input
-                name="startDate"
-                type="date"
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">
-                End / Renewal Date * (Synced to Calendar)
-              </label>
-              <input
-                name="endDate"
-                type="date"
-                required
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
-              />
-            </div>
-            <div className="flex items-center gap-2 pb-2">
-              <input
-                id="autoRenew"
-                name="autoRenew"
-                type="checkbox"
-                className="w-4 h-4 accent-[#0a6c7a]"
-              />
-              <label htmlFor="autoRenew" className="text-xs font-medium text-slate-700">
-                Auto-Renew Enabled
-              </label>
-            </div>
-            <div className="md:col-span-2 lg:col-span-3">
-              <label className="block text-xs font-medium text-slate-600 mb-1">
-                Notes / Account Email / Renewal Instructions
-              </label>
-              <input
-                name="notes"
-                placeholder="Account login email, card on file, or renewal instructions..."
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
-              />
-            </div>
-            <div>
-              <button
-                type="submit"
-                className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-[#0a6c7a] hover:bg-[#085864] text-white text-sm font-semibold rounded-lg cursor-pointer"
-              >
-                <Plus className="w-4 h-4" />
-                Save Subscription
-              </button>
-            </div>
-          </form>
+          <SubscriptionForm defaultStartDate={todayIso} />
         </div>
 
         {/* Subscription Records List */}

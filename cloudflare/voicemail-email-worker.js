@@ -13,7 +13,7 @@
  *    (or auto-forward Techom voicemail emails to `voicemail@squeakycrm.com`).
  */
 
-export default {
+const voicemailEmailWorker = {
   async email(message, env, ctx) {
     const rawEmail = await new Response(message.raw).text();
     const subject = message.headers.get("subject") || "New Voicemail";
@@ -85,3 +85,5 @@ export default {
     }
   },
 };
+
+export default voicemailEmailWorker;

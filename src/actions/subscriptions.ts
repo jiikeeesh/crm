@@ -32,9 +32,28 @@ export async function createSubscriptionAction(formData: FormData) {
     .toUpperCase();
   const costAmount = Number(formData.get("costAmount") || 0);
   const startDate = String(formData.get("startDate") || "").trim() || null;
-  const endDate = String(formData.get("endDate") || "").trim();
+  let endDate = String(formData.get("endDate") || "").trim();
+  const durationPeriod = String(formData.get("durationPeriod") || "").trim().toUpperCase();
   const autoRenew = formData.get("autoRenew") === "on";
   const notes = String(formData.get("notes") || "").trim() || null;
+
+  if (!endDate && startDate && /^\d{4}-\d{2}-\d{2}$/.test(startDate)) {
+    const monthsByPeriod: Record<string, number> = {
+      "1M": 1,
+      "3M": 3,
+      "6M": 6,
+      "1Y": 12,
+      "2Y": 24,
+    };
+    const addMonths = monthsByPeriod[durationPeriod];
+    if (addMonths) {
+      const [y, m, d] = startDate.split("-").map(Number);
+      const dt = new Date(Date.UTC(y, m - 1 + addMonths, d));
+      const expectedMonth = (m - 1 + addMonths) % 12;
+      if (dt.getUTCMonth() !== (expectedMonth + 12) % 12) dt.setUTCDate(0);
+      endDate = dt.toISOString().slice(0, 10);
+    }
+  }
 
   if (!name || !endDate) {
     throw new Error("Subscription name and end date are required.");
