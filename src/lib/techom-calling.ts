@@ -12,7 +12,7 @@
  * - Directory Contacts: /contacts, /contacts/create, /contacts/update, /contacts/delete
  */
 
-const DEFAULT_BASE_URL = "https://calling.techomsystems.com.au/api/v1";
+const DEFAULT_BASE_URL = "https://cps.hosted-saas.com/api/v1";
 
 export interface TechomPingResult {
   ok: boolean;
