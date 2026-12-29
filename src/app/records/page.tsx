@@ -1,8 +1,8 @@
 import Link from "next/link";
-import { asc } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { ensureSeeded } from "@/db/seed";
-import { subscriptions } from "@/db/schema";
+import { notifications, subscriptions } from "@/db/schema";
 import { requirePagePermission } from "@/lib/auth";
 import { hasPermission } from "@/lib/rbac";
 import { AppShell } from "@/components/AppShell";
@@ -28,6 +28,7 @@ import {
   FileSpreadsheet,
   Globe,
   Mail,
+  MessageSquare,
   PhoneCall,
   Plus,
   Trash2,
@@ -73,10 +74,40 @@ export default async function OperationsRecordsPage() {
   const formatDateTime = await getDateTimeFormatter();
   const todayIso = getSydneyTodayIso();
 
-  const allSubs = await db
-    .select()
-    .from(subscriptions)
-    .orderBy(asc(subscriptions.endDate));
+  const [allSubs, allSmsRows] = await Promise.all([
+    db.select().from(subscriptions).orderBy(asc(subscriptions.endDate)),
+    db
+      .select({
+        id: notifications.id,
+        status: notifications.status,
+        eventType: notifications.eventType,
+        message: notifications.message,
+      })
+      .from(notifications)
+      .where(eq(notifications.channel, "SMS")),
+  ]);
+
+  const SMS_BUNDLE_CREDITS = 1000;
+  const SMS_BUNDLE_COST_AUD = 65;
+  const SMS_UNIT_COST_AUD = SMS_BUNDLE_COST_AUD / SMS_BUNDLE_CREDITS;
+
+  const sentOutboundSms = allSmsRows.filter(
+    (r) => r.status === "SENT" && r.eventType !== "INBOUND_SMS_REPLY"
+  );
+  const smsCreditsUsed = sentOutboundSms.reduce(
+    (sum, r) => sum + Math.max(1, Math.ceil((r.message || "").length / 160)),
+    0
+  );
+  const smsCreditsRemaining = Math.max(0, SMS_BUNDLE_CREDITS - smsCreditsUsed);
+  const smsUsedPct = Math.min(
+    100,
+    Number(((smsCreditsUsed / SMS_BUNDLE_CREDITS) * 100).toFixed(1))
+  );
+  const smsCostUsed = Number((smsCreditsUsed * SMS_UNIT_COST_AUD).toFixed(2));
+  const smsFailedCount = allSmsRows.filter((r) => r.status === "FAILED").length;
+  const smsInboundCount = allSmsRows.filter(
+    (r) => r.eventType === "INBOUND_SMS_REPLY"
+  ).length;
 
   const activeSubs = allSubs.filter((s) => s.status === "ACTIVE");
   const endingSoonSubs = activeSubs.filter((s) => daysUntil(s.endDate, todayIso) <= 30);
@@ -183,6 +214,97 @@ export default async function OperationsRecordsPage() {
           <div className="bg-white border border-rose-200 rounded-2xl p-3.5 sm:p-4 shadow-xs">
             <div className="text-[11px] sm:text-xs font-medium text-rose-700">Escalated to Dev (5d+)</div>
             <div className="text-xl sm:text-2xl font-bold text-rose-700 mt-1">{escalatedCount}</div>
+          </div>
+        </div>
+
+        {/* SMS Bundle Credits & Usage Tracker (A$65 for 1,000 SMS) */}
+        <div className="bg-white border border-teal-200 rounded-2xl p-4 sm:p-5 shadow-xs space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="w-8 h-8 rounded-xl bg-teal-50 border border-teal-200 text-[#0a6c7a] flex items-center justify-center shrink-0">
+                <MessageSquare className="w-4 h-4" />
+              </span>
+              <div>
+                <h2 className="text-sm font-bold text-slate-900">
+                  Techom SMS Bundle — 1,000 SMS ({formatCurrency(SMS_BUNDLE_COST_AUD)})
+                </h2>
+                <p className="text-[11px] text-slate-500">
+                  Sender <span className="font-mono font-semibold text-slate-700">61420141070</span> •{" "}
+                  A$0.065 per SMS segment • Live CRM usage counter
+                </p>
+              </div>
+            </div>
+            <span
+              className={`self-start sm:self-center px-2.5 py-1 rounded-full text-xs font-bold border ${
+                smsCreditsRemaining <= 50
+                  ? "bg-rose-50 text-rose-700 border-rose-200"
+                  : smsCreditsRemaining <= 200
+                    ? "bg-amber-50 text-amber-800 border-amber-200"
+                    : "bg-emerald-50 text-emerald-800 border-emerald-200"
+              }`}
+            >
+              {smsCreditsRemaining.toLocaleString()} SMS Left
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 text-xs">
+            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+              <div className="text-[11px] text-slate-500">Finished (Credits Used)</div>
+              <div className="text-lg font-extrabold text-[#07222b] mt-0.5">
+                {smsCreditsUsed.toLocaleString()}{" "}
+                <span className="text-xs font-medium text-slate-500">/ 1,000</span>
+              </div>
+              <div className="text-[10px] text-slate-500">
+                {sentOutboundSms.length} sent message(s)
+              </div>
+            </div>
+            <div className="p-3 rounded-xl bg-emerald-50/60 border border-emerald-200">
+              <div className="text-[11px] text-emerald-800">Remaining Credits</div>
+              <div className="text-lg font-extrabold text-emerald-700 mt-0.5">
+                {smsCreditsRemaining.toLocaleString()}
+              </div>
+              <div className="text-[10px] text-emerald-700">
+                {(100 - smsUsedPct).toFixed(1)}% remaining
+              </div>
+            </div>
+            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+              <div className="text-[11px] text-slate-500">Value Used / Bundle</div>
+              <div className="text-lg font-extrabold text-slate-900 mt-0.5">
+                {formatCurrency(smsCostUsed)}
+              </div>
+              <div className="text-[10px] text-slate-500">
+                of {formatCurrency(SMS_BUNDLE_COST_AUD)} bundle
+              </div>
+            </div>
+            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+              <div className="text-[11px] text-slate-500">Replies &amp; Failed</div>
+              <div className="text-lg font-extrabold text-slate-900 mt-0.5">
+                {smsInboundCount}{" "}
+                <span className="text-xs font-medium text-slate-500">in</span>
+              </div>
+              <div className="text-[10px] text-slate-500">
+                {smsFailedCount} failed attempt(s)
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-1">
+            <div className="flex justify-between text-[11px] font-semibold text-slate-600">
+              <span>Bundle Usage Progress</span>
+              <span>{smsUsedPct}% used</span>
+            </div>
+            <div className="w-full h-2.5 rounded-full bg-slate-100 overflow-hidden border border-slate-200">
+              <div
+                className={`h-full rounded-full transition-all ${
+                  smsUsedPct >= 95
+                    ? "bg-rose-600"
+                    : smsUsedPct >= 80
+                      ? "bg-amber-500"
+                      : "bg-[#0a6c7a]"
+                }`}
+                style={{ width: `${Math.max(smsUsedPct, smsCreditsUsed > 0 ? 1.5 : 0)}%` }}
+              />
+            </div>
           </div>
         </div>
 

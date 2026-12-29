@@ -38,6 +38,52 @@ export interface TechomSmsResult {
   responseText: string;
   destination: string;
   sender: string;
+  messageId?: string;
+}
+
+export async function checkTechomSmsStatus(messageId: string): Promise<{
+  ok: boolean;
+  status: string;
+  credits?: string;
+  responseText: string;
+}> {
+  const apiKey = (process.env.TECHOM_SMS_API_KEY || "").trim();
+  const baseUrl = (process.env.TECHOM_SMS_BASE_URL || DEFAULT_SMS_BASE_URL)
+    .trim()
+    .replace(/\/+$/, "");
+
+  if (!apiKey || !messageId.trim()) {
+    return { ok: false, status: "UNKNOWN", responseText: "Missing API key or message ID." };
+  }
+
+  try {
+    const res = await fetch(`${baseUrl}/api/status`, {
+      method: "POST",
+      headers: {
+        Authorization: `Token ${apiKey}`,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({ id: messageId.trim() }),
+    });
+    const data = (await res.json().catch(() => ({}))) as {
+      status?: string;
+      credits?: string;
+      response?: string;
+    };
+    return {
+      ok: res.ok,
+      status: String(data.status || "UNKNOWN").toUpperCase(),
+      credits: data.credits,
+      responseText: data.response || `HTTP ${res.status}`,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      status: "ERROR",
+      responseText: err instanceof Error ? err.message : "Status check failed",
+    };
+  }
 }
 
 export async function sendTechomSms(params: {
@@ -70,11 +116,11 @@ export async function sendTechomSms(params: {
       sender,
     };
   }
-  if (!destination || destination.length < 9) {
+  if (!destination || !/^614\d{8}$/.test(destination)) {
     return {
       ok: false,
       httpStatus: 0,
-      responseText: `Invalid SMS destination phone number: "${params.destination}"`,
+      responseText: `Skipped: "${params.destination}" is not a valid Australian mobile number (04XX XXX XXX / +614XX XXX XXX). Prevented credit waste on non-AU/invalid number.`,
       destination,
       sender,
     };
@@ -95,12 +141,20 @@ export async function sendTechomSms(params: {
       }),
     });
     const text = await res.text().catch(() => "");
+    let messageId: string | undefined;
+    try {
+      const parsed = JSON.parse(text) as { id?: string };
+      if (parsed?.id) messageId = parsed.id;
+    } catch {
+      // Non-JSON response
+    }
     return {
       ok: res.ok,
       httpStatus: res.status,
       responseText: text.slice(0, 300) || `HTTP ${res.status}`,
       destination,
       sender,
+      messageId,
     };
   } catch (err) {
     return {

@@ -4,11 +4,14 @@ import { desc, eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { ensureSeeded } from "@/db/seed";
 import {
+  cleaners,
   jobDispatchRequests,
+  jobs,
   leadActivities,
   leads,
   notifications,
   users,
+  webSeoTasks,
 } from "@/db/schema";
 import { requirePagePermission } from "@/lib/auth";
 import { hasPermission } from "@/lib/rbac";
@@ -142,6 +145,43 @@ export default async function SalesDashboardPage() {
   const salesEmailAddress =
     process.env.TITAN_SMTP_USER?.trim() || "sales@squeakykleaners.com.au";
   const canAccessRingotel = hasPermission(user, "ringotel:access");
+
+  const hasDesignRole =
+    user.groups.includes("DESIGN") || hasPermission(user, "websites_seo:manage");
+  const hasCleanerRole = user.groups.includes("CLEANER");
+
+  const [mergedDesignTasks, mergedCleanerJobs] = await Promise.all([
+    hasDesignRole
+      ? db
+          .select()
+          .from(webSeoTasks)
+          .orderBy(desc(webSeoTasks.updatedAt))
+          .limit(8)
+      : Promise.resolve([]),
+    hasCleanerRole
+      ? (async () => {
+          const myCln = (
+            await db
+              .select({ id: cleaners.id })
+              .from(cleaners)
+              .where(eq(cleaners.userId, user.id))
+              .limit(1)
+          )[0];
+          if (!myCln) return [];
+          const allMyJobs = await db
+            .select()
+            .from(jobs)
+            .where(eq(jobs.cleanerId, myCln.id))
+            .orderBy(desc(jobs.updatedAt))
+            .limit(6);
+          return allMyJobs;
+        })()
+      : Promise.resolve([]),
+  ]);
+
+  const openDesignTasks = mergedDesignTasks.filter(
+    (t) => t.status !== "COMPLETED"
+  );
 
   return (
     <AppShell user={user} activePath="/sales">
@@ -596,6 +636,90 @@ export default async function SalesDashboardPage() {
             </div>
           )}
         </div>
+
+        {/* Merged Design & Web Section (when Sales user also holds DESIGN role) */}
+        {hasDesignRole && (
+          <div className="bg-white border border-purple-200 rounded-2xl p-4 sm:p-5 shadow-xs space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-bold text-slate-900">
+                  Design &amp; Web Tasks ({openDesignTasks.length} open)
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Merged from your Design role into your single Dashboard.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <Link
+                  href="/websites-seo"
+                  className="px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-700 text-white text-xs font-semibold"
+                >
+                  Open Design Board →
+                </Link>
+                {hasPermission(user, "seo:hub") && (
+                  <Link
+                    href="/seo"
+                    className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold"
+                  >
+                    SEO Studio
+                  </Link>
+                )}
+              </div>
+            </div>
+            {openDesignTasks.length === 0 ? (
+              <p className="text-xs text-slate-400">
+                All Design &amp; Web tasks are completed.
+              </p>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                {openDesignTasks.slice(0, 4).map((t) => (
+                  <Link
+                    key={t.id}
+                    href="/websites-seo"
+                    className="p-3 rounded-xl bg-purple-50/50 border border-purple-200/80 hover:border-purple-300 transition block"
+                  >
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <span className="font-mono font-bold text-purple-700">
+                        {t.id}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full bg-white border border-purple-200 text-purple-800 font-semibold">
+                        {t.status.replaceAll("_", " ")}
+                      </span>
+                    </div>
+                    <div className="text-xs font-bold text-slate-900 mt-1 truncate">
+                      {t.title}
+                    </div>
+                    {t.dueDate && (
+                      <div className="text-[11px] text-slate-500 mt-0.5">
+                        Due: {t.dueDate}
+                      </div>
+                    )}
+                  </Link>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Merged Cleaner Jobs Section (when Sales user also holds CLEANER role) */}
+        {hasCleanerRole && (
+          <div className="bg-white border border-teal-200 rounded-2xl p-4 sm:p-5 shadow-xs flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-bold text-slate-900">
+                Cleaner Portal ({mergedCleanerJobs.length} assigned job(s))
+              </h2>
+              <p className="text-xs text-slate-500">
+                Merged from your Cleaner role into your single Dashboard.
+              </p>
+            </div>
+            <Link
+              href="/cleaner"
+              className="px-3.5 py-2 rounded-lg bg-[#0a6c7a] hover:bg-[#085864] text-white text-xs font-semibold"
+            >
+              Open My Cleaner Jobs →
+            </Link>
+          </div>
+        )}
 
         {/* My Pending Job Dispatch Requests */}
         {pendingDispatchCount > 0 && (

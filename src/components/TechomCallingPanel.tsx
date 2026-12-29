@@ -43,6 +43,8 @@ export function TechomCallingPanel({
   const [callsLoaded, setCallsLoaded] = useState(false);
   const [savingRecUuid, setSavingRecUuid] = useState<string | null>(null);
   const [savedRecUuids, setSavedRecUuids] = useState<string[]>([]);
+  const [playingUuid, setPlayingUuid] = useState<string | null>(null);
+  const [audioErrorUuid, setAudioErrorUuid] = useState<string | null>(null);
   const [expandedUuid, setExpandedUuid] = useState<string | null>(null);
   const [insightLoading, setInsightLoading] = useState<string | null>(null);
   const [insightsMap, setInsightsMap] = useState<
@@ -526,14 +528,24 @@ export function TechomCallingPanel({
                       <div className="flex flex-wrap items-center gap-1.5">
                         {c.uuid && c.hasRecording && (
                           <>
-                            <a
-                              href={`/api/techom/recording?uuid=${encodeURIComponent(c.uuid)}`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold"
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setAudioErrorUuid(null);
+                                setPlayingUuid((prev) =>
+                                  prev === c.uuid ? null : c.uuid
+                                );
+                              }}
+                              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer ${
+                                playingUuid === c.uuid
+                                  ? "bg-[#0a6c7a] text-white"
+                                  : "bg-slate-100 hover:bg-slate-200 text-slate-700"
+                              }`}
                             >
-                              Recording
-                            </a>
+                              {playingUuid === c.uuid
+                                ? "Hide Audio"
+                                : "Play Recording"}
+                            </button>
                             <button
                               type="button"
                               disabled={
@@ -568,6 +580,25 @@ export function TechomCallingPanel({
                         )}
                       </div>
                     </div>
+
+                    {/* Inline Audio Player (plays right on the same page) */}
+                    {c.uuid && playingUuid === c.uuid && (
+                      <div className="mx-3 mb-3 p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+                        <audio
+                          controls
+                          autoPlay
+                          preload="none"
+                          src={`/api/techom/recording?uuid=${encodeURIComponent(c.uuid)}`}
+                          onError={() => setAudioErrorUuid(c.uuid)}
+                          className="w-full h-9"
+                        />
+                        {audioErrorUuid === c.uuid && (
+                          <div className="text-[11px] text-amber-800 font-medium">
+                            Recording audio is still processing or unavailable on Techom&rsquo;s server for this call.
+                          </div>
+                        )}
+                      </div>
+                    )}
 
                     {/* RBAC-Gated Matched Lead Details Strip */}
                     {c.matchedLead && (

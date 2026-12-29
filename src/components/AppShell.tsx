@@ -199,8 +199,25 @@ export async function AppShell({
   const jobBoardHref = hasLeadsRead ? "/leads" : "/jobs";
   const billingHref = hasFinanceView ? "/finance" : "/contracts";
 
+  // Single merged primary Dashboard href when a user holds 2+ roles
+  // Priority: Management (/dashboard) -> Sales (/sales) -> Design (/designer)
+  const primaryDashboardHref = isManagement
+    ? "/dashboard"
+    : isSales && hasLeadsRead
+      ? "/sales"
+      : isDesigner && hasPermission(user, "websites_seo:manage")
+        ? "/designer"
+        : null;
+
   let effectiveActivePath = activePath;
   if (
+    primaryDashboardHref &&
+    (activePath === "/dashboard" ||
+      activePath === "/sales" ||
+      activePath === "/designer")
+  ) {
+    effectiveActivePath = primaryDashboardHref;
+  } else if (
     hasJobsRead &&
     (activePath === "/jobs" ||
       activePath === "/leads" ||
@@ -219,6 +236,16 @@ export async function AppShell({
   }
 
   const visibleNav = NAV_ITEMS.filter((item) => {
+    // Only ever show ONE unified Dashboard nav item (never 2+ Dashboards for multi-role users)
+    if (
+      item.href === "/dashboard" ||
+      item.href === "/sales" ||
+      item.href === "/designer"
+    ) {
+      return item.href === primaryDashboardHref;
+    }
+    // Avoid duplicating "Design & Web" in sidebar when user already has Operations
+    if (item.href === "/websites-seo" && hasJobsRead) return false;
     if (item.cleanerOnly && !isCleanerOnlyNav) return false;
     if (item.designOnly && !isDesigner) return false;
     if (item.salesOnly && !isSales) return false;

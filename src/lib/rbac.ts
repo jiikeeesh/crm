@@ -18,6 +18,7 @@ export const ALL_PERMISSIONS = [
   "jobs:dispatch",
   "cleaners:read",
   "cleaners:manage",
+  "cleaners:edit_profile",
   "cleaners:edit_rate",
   "cleaner:portal",
   "finance:view",
@@ -102,6 +103,7 @@ export const DEFAULT_GROUP_PERMISSIONS: Record<GroupId, Permission[]> = {
     "jobs:read",
     "jobs:request_dispatch",
     "cleaners:read",
+    "cleaners:edit_profile",
     "delete:request_lead",
     "dashboard:sales",
     "calendar:view",
@@ -274,6 +276,10 @@ export const PERMISSION_SECTIONS: {
     items: [
       { key: "cleaners:read", label: "View Cleaners Directory" },
       { key: "cleaners:manage", label: "Manage Cleaners" },
+      {
+        key: "cleaners:edit_profile",
+        label: "Edit Cleaner Details (Availability, ABN, Contact, Experience & Notes)",
+      },
       { key: "cleaners:edit_rate", label: "Edit Cleaner Rate & Split" },
       { key: "cleaner:portal", label: "Cleaner Portal" },
       { key: "photos:manage", label: "Download & Delete R2 Photos" },

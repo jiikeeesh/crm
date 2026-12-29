@@ -17,6 +17,12 @@ export async function createCleanerAction(formData: FormData) {
   const email = String(formData.get("email") || "").trim() || null;
   const serviceAreas = String(formData.get("serviceAreas") || "").trim();
   const availability = String(formData.get("availability") || "").trim();
+  const abnStatus = String(formData.get("abnStatus") || "NOT_REGISTERED")
+    .trim()
+    .toUpperCase();
+  const abnNumber = String(formData.get("abnNumber") || "").trim() || null;
+  const cleaningExperience =
+    String(formData.get("cleaningExperience") || "").trim() || null;
   const agreedRateRaw = formData.get("agreedRate");
   const agreedRate =
     agreedRateRaw !== null && String(agreedRateRaw).trim() !== ""
@@ -39,6 +45,11 @@ export async function createCleanerAction(formData: FormData) {
     email,
     serviceAreas,
     availability,
+    abnStatus: ["REGISTERED", "PENDING", "NOT_REGISTERED"].includes(abnStatus)
+      ? abnStatus
+      : "NOT_REGISTERED",
+    abnNumber,
+    cleaningExperience,
     agreedRate: Number.isFinite(agreedRate) ? agreedRate : 0,
     rateType,
     isActive: true,
@@ -52,6 +63,86 @@ export async function createCleanerAction(formData: FormData) {
     entityType: "CLEANER",
     entityId: cleanerId,
     details: { name, serviceAreas, agreedRate, rateType },
+  });
+
+  revalidatePath("/cleaners");
+  revalidatePath("/jobs");
+}
+
+/**
+ * Updates a cleaner's operational profile details:
+ * - Availability (days & working hours/shifts)
+ * - ABN registration status & ABN number
+ * - Contact details (phone, email, service areas)
+ * - Cleaning experience (commercial, strata, end-of-lease, etc.)
+ * - Other relevant information / notes
+ *
+ * Accessible to roles with `cleaners:edit_profile` (Developer, Admin/Owner, and Sales Rep).
+ */
+export async function updateCleanerProfileAction(formData: FormData) {
+  const actor = await requirePermission("cleaners:edit_profile");
+  const db = await getDb();
+
+  const cleanerId = String(formData.get("cleanerId") || "").trim();
+  const phone = String(formData.get("phone") || "").trim();
+  const email = String(formData.get("email") || "").trim() || null;
+  const serviceAreas = String(formData.get("serviceAreas") || "").trim();
+  const availability = String(formData.get("availability") || "").trim();
+  const abnStatusRaw = String(formData.get("abnStatus") || "NOT_REGISTERED")
+    .trim()
+    .toUpperCase();
+  const abnStatus = ["REGISTERED", "PENDING", "NOT_REGISTERED"].includes(
+    abnStatusRaw
+  )
+    ? abnStatusRaw
+    : "NOT_REGISTERED";
+  const abnNumber = String(formData.get("abnNumber") || "").trim() || null;
+  const cleaningExperience =
+    String(formData.get("cleaningExperience") || "").trim() || null;
+  const notes = String(formData.get("notes") || "").trim() || null;
+
+  if (!cleanerId) throw new Error("Cleaner ID is required.");
+  if (!phone || !availability) {
+    throw new Error("Contact phone and availability are required.");
+  }
+
+  const existing = (
+    await db
+      .select()
+      .from(cleaners)
+      .where(eq(cleaners.id, cleanerId))
+      .limit(1)
+  )[0];
+  if (!existing) throw new Error("Cleaner not found.");
+
+  await db
+    .update(cleaners)
+    .set({
+      phone,
+      email,
+      ...(serviceAreas ? { serviceAreas } : {}),
+      availability,
+      abnStatus,
+      abnNumber,
+      cleaningExperience,
+      notes,
+    })
+    .where(eq(cleaners.id, cleanerId));
+
+  await logAudit(db, {
+    actorId: actor.id,
+    action: "CLEANER_PROFILE_UPDATED",
+    entityType: "CLEANER",
+    entityId: cleanerId,
+    details: {
+      name: existing.name,
+      phone,
+      email,
+      availability,
+      abnStatus,
+      abnNumber,
+      cleaningExperience,
+    },
   });
 
   revalidatePath("/cleaners");

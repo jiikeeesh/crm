@@ -117,12 +117,46 @@ export function AddCleanerModalButton() {
                 </div>
                 <div className="sm:col-span-2">
                   <label className="block text-xs font-semibold text-slate-600 mb-1">
-                    Availability *
+                    Availability (Days &amp; Working Hours / Shifts) *
                   </label>
                   <input
                     name="availability"
                     required
                     placeholder="Mon–Sat 8:00 AM – 6:00 PM"
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    ABN Registration Status
+                  </label>
+                  <select
+                    name="abnStatus"
+                    defaultValue="NOT_REGISTERED"
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white"
+                  >
+                    <option value="REGISTERED">Registered</option>
+                    <option value="PENDING">Pending</option>
+                    <option value="NOT_REGISTERED">Not Registered</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    ABN Number
+                  </label>
+                  <input
+                    name="abnNumber"
+                    placeholder="XX XXX XXX XXX"
+                    className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-xl"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    Cleaning Experience
+                  </label>
+                  <input
+                    name="cleaningExperience"
+                    placeholder="Commercial, Strata, End-of-Lease, Carpet, Oven..."
                     className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl"
                   />
                 </div>

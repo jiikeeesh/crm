@@ -120,6 +120,9 @@ export const cleaners = sqliteTable("cleaners", {
   email: text("email"),
   serviceAreas: text("service_areas").notNull(),
   availability: text("availability").notNull(),
+  abnStatus: text("abn_status").notNull().default("NOT_REGISTERED"), // REGISTERED | PENDING | NOT_REGISTERED
+  abnNumber: text("abn_number"),
+  cleaningExperience: text("cleaning_experience"), // e.g. Commercial, Strata, End-of-Lease, Carpet
   agreedRate: real("agreed_rate").notNull().default(35),
   rateType: text("rate_type").notNull().default("PERCENTAGE"), // FLAT | HOURLY | PERCENTAGE
   isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),

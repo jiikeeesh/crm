@@ -11,13 +11,17 @@ import { ConfirmDeleteFormButton } from "@/components/ConfirmDeleteFormButton";
 import {
   deleteCleanerAction,
   toggleCleanerActiveAction,
+  updateCleanerProfileAction,
   updateCleanerRateAction,
 } from "@/actions/cleaners";
 import { formatCurrency } from "@/lib/format";
 import {
   Phone,
+  Mail,
   MapPin,
   Calendar,
+  Briefcase,
+  FileBadge2,
   Trash2,
   Sparkles,
   ClipboardCheck,
@@ -27,6 +31,7 @@ export default async function CleanersPage() {
   const user = await requirePagePermission("cleaners:read");
   const canManage = hasPermission(user, "cleaners:manage");
   const canDelete = hasPermission(user, "records:delete");
+  const canEditProfile = hasPermission(user, "cleaners:edit_profile");
   const canEditRate = hasPermission(user, "cleaners:edit_rate");
   const db = await getDb();
   await ensureSeeded(db);
@@ -186,6 +191,17 @@ export default async function CleanersPage() {
                             {cln.phone}
                           </a>
                         </div>
+                        {cln.email && (
+                          <div className="flex items-center gap-2">
+                            <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                            <a
+                              href={`mailto:${cln.email}`}
+                              className="hover:text-[#0a6c7a] truncate"
+                            >
+                              {cln.email}
+                            </a>
+                          </div>
+                        )}
                         <div className="flex items-center gap-2">
                           <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                           <span className="truncate">{cln.serviceAreas}</span>
@@ -194,9 +210,39 @@ export default async function CleanersPage() {
                           <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                           <span className="truncate">{cln.availability}</span>
                         </div>
+                        <div className="flex items-center gap-2">
+                          <FileBadge2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                          <span className="truncate">
+                            ABN:{" "}
+                            <strong
+                              className={
+                                cln.abnStatus === "REGISTERED"
+                                  ? "text-emerald-700"
+                                  : cln.abnStatus === "PENDING"
+                                    ? "text-amber-700"
+                                    : "text-slate-500"
+                              }
+                            >
+                              {cln.abnStatus === "REGISTERED"
+                                ? "Registered"
+                                : cln.abnStatus === "PENDING"
+                                  ? "Pending"
+                                  : "Not Registered"}
+                            </strong>
+                            {cln.abnNumber ? ` (${cln.abnNumber})` : ""}
+                          </span>
+                        </div>
+                        {cln.cleaningExperience && (
+                          <div className="flex items-start gap-2">
+                            <Briefcase className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
+                            <span className="line-clamp-2">
+                              {cln.cleaningExperience}
+                            </span>
+                          </div>
+                        )}
                       </div>
                       {cln.notes && (
-                        <p className="text-xs text-slate-500 mt-3 pt-3 border-t border-slate-100 line-clamp-2">
+                        <p className="text-xs text-slate-500 mt-3 pt-3 border-t border-slate-100 line-clamp-3">
                           {cln.notes}
                         </p>
                       )}
@@ -242,6 +288,130 @@ export default async function CleanersPage() {
                           )}
                         </div>
                       </div>
+
+                      {canEditProfile && (
+                        <details
+                          key={`profile-${cln.id}-${cln.availability}-${cln.abnStatus}-${cln.abnNumber || ""}`}
+                          className="group"
+                        >
+                          <summary className="text-xs font-semibold text-[#0a6c7a] hover:underline cursor-pointer select-none">
+                            Edit Details (Availability, ABN, Experience &amp; Notes)
+                          </summary>
+                          <form
+                            action={updateCleanerProfileAction}
+                            className="mt-2 p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5"
+                          >
+                            <input
+                              type="hidden"
+                              name="cleanerId"
+                              value={cln.id}
+                            />
+                            <div>
+                              <label className="block text-[10px] font-semibold text-slate-600 mb-0.5">
+                                Availability (Days &amp; Working Hours / Shifts) *
+                              </label>
+                              <input
+                                name="availability"
+                                required
+                                defaultValue={cln.availability}
+                                placeholder="e.g. Mon–Sat 8am–5pm (AM/PM)"
+                                className="w-full h-9 px-2.5 text-xs border border-slate-300 rounded-lg bg-white"
+                              />
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                              <div>
+                                <label className="block text-[10px] font-semibold text-slate-600 mb-0.5">
+                                  ABN Registration Status
+                                </label>
+                                <select
+                                  name="abnStatus"
+                                  defaultValue={cln.abnStatus || "NOT_REGISTERED"}
+                                  className="w-full h-9 px-2 text-xs border border-slate-300 rounded-lg bg-white"
+                                >
+                                  <option value="REGISTERED">Registered</option>
+                                  <option value="PENDING">Pending</option>
+                                  <option value="NOT_REGISTERED">Not Registered</option>
+                                </select>
+                              </div>
+                              <div>
+                                <label className="block text-[10px] font-semibold text-slate-600 mb-0.5">
+                                  ABN Number
+                                </label>
+                                <input
+                                  name="abnNumber"
+                                  defaultValue={cln.abnNumber || ""}
+                                  placeholder="XX XXX XXX XXX"
+                                  className="w-full h-9 px-2.5 text-xs font-mono border border-slate-300 rounded-lg bg-white"
+                                />
+                              </div>
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                              <div>
+                                <label className="block text-[10px] font-semibold text-slate-600 mb-0.5">
+                                  Phone *
+                                </label>
+                                <input
+                                  name="phone"
+                                  required
+                                  defaultValue={cln.phone}
+                                  className="w-full h-9 px-2.5 text-xs border border-slate-300 rounded-lg bg-white"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[10px] font-semibold text-slate-600 mb-0.5">
+                                  Email
+                                </label>
+                                <input
+                                  name="email"
+                                  type="email"
+                                  defaultValue={cln.email || ""}
+                                  placeholder="cleaner@email.com"
+                                  className="w-full h-9 px-2.5 text-xs border border-slate-300 rounded-lg bg-white"
+                                />
+                              </div>
+                            </div>
+                            <div>
+                              <label className="block text-[10px] font-semibold text-slate-600 mb-0.5">
+                                Service Areas
+                              </label>
+                              <input
+                                name="serviceAreas"
+                                defaultValue={cln.serviceAreas}
+                                className="w-full h-9 px-2.5 text-xs border border-slate-300 rounded-lg bg-white"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[10px] font-semibold text-slate-600 mb-0.5">
+                                Cleaning Experience (Commercial, Strata, End-of-Lease, etc.)
+                              </label>
+                              <input
+                                name="cleaningExperience"
+                                defaultValue={cln.cleaningExperience || ""}
+                                placeholder="e.g. End-of-Lease, Commercial, Strata, Carpet Steam"
+                                className="w-full h-9 px-2.5 text-xs border border-slate-300 rounded-lg bg-white"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[10px] font-semibold text-slate-600 mb-0.5">
+                                Other Relevant Info / Notes
+                              </label>
+                              <textarea
+                                name="notes"
+                                rows={2}
+                                defaultValue={cln.notes || ""}
+                                placeholder="Equipment, vehicle, preferences, or notes..."
+                                className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                              />
+                            </div>
+                            <button
+                              type="submit"
+                              className="w-full py-2 bg-[#0a6c7a] hover:bg-[#085864] text-white text-xs font-bold rounded-lg cursor-pointer"
+                            >
+                              Save Cleaner Details
+                            </button>
+                          </form>
+                        </details>
+                      )}
 
                       {canEditRate && (
                         <details
