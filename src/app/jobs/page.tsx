@@ -32,7 +32,6 @@ import {
   CheckCircle2,
   XCircle,
   Briefcase,
-  Calendar,
   Globe,
   Mail,
   PhoneCall,
@@ -49,9 +48,6 @@ export default async function JobsPage({
   const canReadLeads = hasPermission(user, "leads:read");
   const filterUnassigned = sp.filter === "unassigned";
   const canDispatch = hasPermission(user, "jobs:dispatch");
-  const showCalendarInOps =
-    hasPermission(user, "calendar:view") &&
-    hasPermission(user, "dashboard:management");
   const canViewCalls = hasPermission(user, "ringotel:call_alerts");
   const canManageWebSeo = hasPermission(user, "websites_seo:manage");
   const isDeveloper = user.groups.includes("DEVELOPER");
@@ -176,16 +172,6 @@ export default async function JobsPage({
                 <Briefcase className="w-4 h-4" />
                 Jobs
               </Link>
-              {showCalendarInOps && (
-                <Link
-                  href="/calendar"
-                  prefetch={true}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-slate-600 hover:text-slate-900 hover:bg-slate-50 text-xs sm:text-sm font-semibold transition whitespace-nowrap"
-                >
-                  <Calendar className="w-4 h-4" />
-                  Calendar
-                </Link>
-              )}
               {canViewCalls && (
                 <Link
                   href="/calls"

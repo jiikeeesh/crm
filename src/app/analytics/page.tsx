@@ -237,44 +237,46 @@ export default async function AnalyticsPage({
   return (
     <AppShell user={user} activePath="/analytics">
       <div className="space-y-6">
-        {/* Job-Board-style Pill Tab Switcher */}
+        {/* Job-Board-style Pill Tab Switcher (fits cleanly on 360px+ phones with zero clipping) */}
         <div className="max-w-full overflow-x-auto no-scrollbar pb-0.5">
-          <div className="inline-flex flex-nowrap items-center gap-1 bg-white border border-slate-200 rounded-full p-1 shadow-xs">
+          <div className="inline-flex w-full sm:w-auto flex-nowrap items-center justify-between sm:justify-start gap-1 bg-white border border-slate-200 rounded-full p-1 shadow-xs">
             <Link
               href="/analytics"
-              className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition ${
+              className={`flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-1.5 sm:py-2 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition ${
                 activeTab === "operations"
                   ? "bg-[#0a6c7a] text-white shadow-xs"
                   : "text-slate-600 hover:text-slate-900 hover:bg-slate-50"
               }`}
             >
-              <BarChart3 className="w-4 h-4 shrink-0" />
-              Operations
+              <BarChart3 className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+              <span>Operations</span>
             </Link>
             {canViewCalendar && (
               <Link
                 href="/analytics?tab=calendar"
-                className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition ${
+                className={`flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-1.5 sm:py-2 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition ${
                   activeTab === "calendar"
                     ? "bg-[#0a6c7a] text-white shadow-xs"
                     : "text-slate-600 hover:text-slate-900 hover:bg-slate-50"
                 }`}
               >
-                <Calendar className="w-4 h-4 shrink-0" />
-                Calendar &amp; Schedule
+                <Calendar className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+                <span className="sm:hidden">Calendar</span>
+                <span className="hidden sm:inline">Calendar &amp; Schedule</span>
               </Link>
             )}
             {canViewSeo && (
               <Link
                 href="/analytics?tab=seo"
-                className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition ${
+                className={`flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-1.5 sm:py-2 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition ${
                   activeTab === "seo"
                     ? "bg-[#0a6c7a] text-white shadow-xs"
                     : "text-slate-600 hover:text-slate-900 hover:bg-slate-50"
                 }`}
               >
-                <Search className="w-4 h-4 shrink-0" />
-                SEO &amp; Search
+                <Search className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+                <span className="sm:hidden">SEO</span>
+                <span className="hidden sm:inline">SEO &amp; Search</span>
               </Link>
             )}
           </div>
@@ -297,12 +299,6 @@ export default async function AnalyticsPage({
                     tasks.
                   </p>
                 </div>
-                <Link
-                  href="/calendar"
-                  className="px-3.5 py-1.5 rounded-xl bg-[#0a6c7a] hover:bg-[#085864] text-white text-xs font-semibold transition"
-                >
-                  Open Operations Calendar →
-                </Link>
               </div>
 
               <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">

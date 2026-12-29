@@ -64,11 +64,12 @@ export async function proxy(request: NextRequest) {
   const isDesignOnly =
     isDesign && !isOwner && !isManager && !isSales && !groups.includes("CLEANER");
 
-  // Cleaners can only access Cleaner Portal, Alerts, and their Photo/Payment/Notification APIs
+  // Cleaners can only access Cleaner Portal, Calendar, Alerts, and their Photo/Payment/Notification APIs
   if (
     isCleanerOnly &&
     pathname !== "/cleaner" &&
     !pathname.startsWith("/cleaner/") &&
+    !pathname.startsWith("/calendar") &&
     !pathname.startsWith("/notifications") &&
     !pathname.startsWith("/api/notifications/") &&
     !pathname.startsWith("/api/jobs/") &&
@@ -78,10 +79,11 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(new URL("/cleaner", request.url));
   }
 
-  // Design role can only access Designer Dashboard, Websites & SEO, SEO, Alerts, and Notification/Attachment/GSC APIs
+  // Design role can only access Designer Dashboard, Calendar, Websites & SEO, SEO, Alerts, and Notification/Attachment/GSC APIs
   if (
     isDesignOnly &&
     !pathname.startsWith("/designer") &&
+    !pathname.startsWith("/calendar") &&
     !pathname.startsWith("/websites-seo") &&
     !pathname.startsWith("/seo") &&
     !pathname.startsWith("/notifications") &&

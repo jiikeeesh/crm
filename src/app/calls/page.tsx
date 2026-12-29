@@ -13,7 +13,6 @@ import { getRingotelConfig, normalizeDialablePhone } from "@/lib/ringotel";
 import { getDateTimeFormatter } from "@/lib/timezone";
 import {
   Briefcase,
-  Calendar,
   ExternalLink,
   Globe,
   Mail,
@@ -41,9 +40,6 @@ export default async function OperationsCallsPage() {
   const user = await requirePagePermission("ringotel:call_alerts");
   const canReadLeads = hasPermission(user, "leads:read");
   const canReadJobs = hasPermission(user, "jobs:read");
-  const showCalendarInOps =
-    hasPermission(user, "calendar:view") &&
-    hasPermission(user, "dashboard:management");
   const canManageWebSeo = hasPermission(user, "websites_seo:manage");
   const canUseStaffMail = hasPermission(user, "staff_mail:send");
   const canDeleteVoicemails = hasPermission(user, "records:delete");
@@ -164,16 +160,6 @@ export default async function OperationsCallsPage() {
                 >
                   <Briefcase className="w-4 h-4" />
                   Jobs
-                </Link>
-              )}
-              {showCalendarInOps && (
-                <Link
-                  href="/calendar"
-                  prefetch={true}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-slate-600 hover:text-slate-900 hover:bg-slate-50 text-xs sm:text-sm font-semibold transition whitespace-nowrap"
-                >
-                  <Calendar className="w-4 h-4" />
-                  Calendar
                 </Link>
               )}
               <Link
