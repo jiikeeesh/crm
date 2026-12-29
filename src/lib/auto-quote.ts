@@ -11,12 +11,13 @@ import { sendQuoteSentSms } from "@/lib/sms-automation";
 
 /**
  * Returns true if the lead's service is End of Lease Cleaning, House Cleaning,
- * Airbnb Cleaning, or Carpet Cleaning (eligible for immediate automatic Quote PDF dispatch).
+ * Airbnb Cleaning, Carpet Cleaning, or Oven / BBQ Cleaning (eligible for immediate
+ * automatic Quote PDF + Email + SMS dispatch).
  */
 export function isAutoQuoteService(serviceType: string | null | undefined): boolean {
   const s = String(serviceType || "").trim().toLowerCase();
   if (!s) return false;
-  return /end\s*of\s*lease|bond\s*clean|vacate\s*clean|house\s*clean|air\s*bnb|airbnb|carpet/.test(s);
+  return /end\s*of\s*lease|bond\s*clean|vacate\s*clean|house\s*clean|air\s*bnb|airbnb|carpet|oven|bbq/.test(s);
 }
 
 function generateQuoteApprovalToken(): string {
