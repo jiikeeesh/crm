@@ -61,7 +61,7 @@ export function SubscriptionForm({ defaultStartDate }: { defaultStartDate: strin
   return (
     <form
       action={createSubscriptionAction}
-      className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 items-end"
+      className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-3.5 items-end"
     >
       <input type="hidden" name="durationPeriod" value={duration} />
       {duration !== "CUSTOM" && (
@@ -138,17 +138,17 @@ export function SubscriptionForm({ defaultStartDate }: { defaultStartDate: strin
       </div>
 
       {/* Time Period OR Custom End Date selector */}
-      <div className="md:col-span-1 lg:col-span-2">
-        <label className="block text-xs font-medium text-slate-600 mb-1">
+      <div className="sm:col-span-2 lg:col-span-2">
+        <label className="block text-xs font-medium text-slate-600 mb-1.5">
           Time Period or Custom End Date *
         </label>
-        <div className="flex flex-wrap gap-1.5">
+        <div className="grid grid-cols-2 xs:grid-cols-3 sm:flex sm:flex-wrap gap-1.5">
           {DURATION_OPTIONS.map((opt) => (
             <button
               key={opt.value}
               type="button"
               onClick={() => handleSelectDuration(opt.value)}
-              className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ${
+              className={`px-2.5 py-2 sm:py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer text-center ${
                 duration === opt.value
                   ? "bg-[#0a6c7a] text-white border-[#0a6c7a] shadow-xs"
                   : "bg-white text-slate-700 border-slate-300 hover:bg-slate-50"
@@ -207,18 +207,44 @@ export function SubscriptionForm({ defaultStartDate }: { defaultStartDate: strin
         </select>
       </div>
 
-      <div className="md:col-span-1 lg:col-span-2">
+      <div>
         <label className="block text-xs font-medium text-slate-600 mb-1">
-          Notes / Account Email / Renewal Instructions
+          Account Email / Login ID
         </label>
         <input
-          name="notes"
-          placeholder="Account login email, card on file, or renewal instructions..."
+          name="accountEmail"
+          type="text"
+          autoComplete="off"
+          placeholder="e.g. billing@squeakykleaners.com.au"
           className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
         />
       </div>
 
-      <div className="flex items-center justify-between gap-3">
+      <div>
+        <label className="block text-xs font-medium text-slate-600 mb-1">
+          Account Password
+        </label>
+        <input
+          name="accountPassword"
+          type="password"
+          autoComplete="new-password"
+          placeholder="Subscription login password"
+          className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+        />
+      </div>
+
+      <div className="sm:col-span-2 lg:col-span-2">
+        <label className="block text-xs font-medium text-slate-600 mb-1">
+          Notes / Renewal Instructions
+        </label>
+        <input
+          name="notes"
+          placeholder="Card on file, billing portal URL, or renewal notes..."
+          className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+        />
+      </div>
+
+      <div className="sm:col-span-2 lg:col-span-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
         <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
           <input
             name="autoRenew"
@@ -230,10 +256,10 @@ export function SubscriptionForm({ defaultStartDate }: { defaultStartDate: strin
         <button
           type="submit"
           disabled={!computedEndDate}
-          className="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-[#0a6c7a] hover:bg-[#085864] disabled:opacity-40 text-white text-sm font-semibold rounded-lg cursor-pointer"
+          className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-5 py-2.5 sm:py-2 bg-[#0a6c7a] hover:bg-[#085864] disabled:opacity-40 text-white text-sm font-semibold rounded-lg cursor-pointer"
         >
           <Plus className="w-4 h-4" />
-          Save
+          Save Subscription
         </button>
       </div>
     </form>

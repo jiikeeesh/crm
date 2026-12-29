@@ -35,6 +35,8 @@ export async function createSubscriptionAction(formData: FormData) {
   let endDate = String(formData.get("endDate") || "").trim();
   const durationPeriod = String(formData.get("durationPeriod") || "").trim().toUpperCase();
   const autoRenew = formData.get("autoRenew") === "on";
+  const accountEmail = String(formData.get("accountEmail") || "").trim() || null;
+  const accountPassword = String(formData.get("accountPassword") || "").trim() || null;
   const notes = String(formData.get("notes") || "").trim() || null;
 
   if (!endDate && startDate && /^\d{4}-\d{2}-\d{2}$/.test(startDate)) {
@@ -73,6 +75,8 @@ export async function createSubscriptionAction(formData: FormData) {
     endDate,
     autoRenew,
     status: "ACTIVE",
+    accountEmail,
+    accountPassword,
     notes,
     noticeToken: makeNoticeToken(),
     createdById: actor.id,
@@ -116,6 +120,8 @@ export async function updateSubscriptionAction(formData: FormData) {
   const endDate = String(formData.get("endDate") || "").trim();
   const status = String(formData.get("status") || "ACTIVE").trim().toUpperCase();
   const autoRenew = formData.get("autoRenew") === "on";
+  const accountEmail = String(formData.get("accountEmail") || "").trim() || null;
+  const accountPassword = String(formData.get("accountPassword") || "").trim() || null;
   const notes = String(formData.get("notes") || "").trim() || null;
 
   if (!id || !name || !endDate) {
@@ -142,6 +148,8 @@ export async function updateSubscriptionAction(formData: FormData) {
       endDate,
       status,
       autoRenew,
+      accountEmail,
+      accountPassword,
       notes,
       // If renewed / end date changed, reset reminder & escalation cycle for the new period
       ...(endDateChanged

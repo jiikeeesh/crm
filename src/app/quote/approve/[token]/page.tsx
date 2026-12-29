@@ -1,15 +1,15 @@
-import { and, desc, eq } from "drizzle-orm";
+import { redirect } from "next/navigation";
 import { getDb } from "@/db";
-import { leads, paymentLinks } from "@/db/schema";
-import {
-  getPaymentLinkExpiresAt,
-  isPaymentLinkExpired,
-} from "@/lib/stripe-checkout";
-import { QuoteApproveClient } from "@/components/QuoteApproveClient";
-import { AlertTriangle } from "lucide-react";
+import { approveQuoteAndGetCheckoutLink } from "@/lib/quote-approval";
+import { AlertTriangle, CheckCircle2 } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
+/**
+ * Direct one-click "Proceed Further" handler:
+ * Immediately approves the quote, generates/reuses the A$110.00 Square Checkout link,
+ * and redirects the customer STRAIGHT to Square Checkout without showing an extra CRM page.
+ */
 export default async function QuoteApprovePage({
   params,
 }: {
@@ -17,49 +17,11 @@ export default async function QuoteApprovePage({
 }) {
   const { token } = await params;
   const db = await getDb();
+  const result = await approveQuoteAndGetCheckoutLink(db, token);
 
-  const lead = (
-    await db
-      .select()
-      .from(leads)
-      .where(eq(leads.quoteApprovalToken, token))
-      .limit(1)
-  )[0];
-
-  let initialDepositLink: {
-    id: string;
-    url: string;
-    amount: number;
-    expiresAt: string;
-    emailedTo: string | null;
-  } | null = null;
-
-  if (lead?.quoteApprovedAt) {
-    const existingLinks = await db
-      .select()
-      .from(paymentLinks)
-      .where(
-        and(
-          eq(paymentLinks.leadId, lead.id),
-          eq(paymentLinks.purpose, "DEPOSIT"),
-          eq(paymentLinks.status, "PENDING")
-        )
-      )
-      .orderBy(desc(paymentLinks.createdAt))
-      .limit(1);
-    const active =
-      existingLinks[0] && !isPaymentLinkExpired(existingLinks[0].createdAt)
-        ? existingLinks[0]
-        : null;
-    if (active) {
-      initialDepositLink = {
-        id: active.id,
-        url: active.url,
-        amount: active.amount,
-        expiresAt: getPaymentLinkExpiresAt(active.createdAt),
-        emailedTo: lead.email || null,
-      };
-    }
+  // Immediately redirect straight to Square Checkout (no intermediate page!)
+  if (result.found && !result.alreadyPaid && result.depositLink?.url) {
+    redirect(result.depositLink.url);
   }
 
   return (
@@ -84,7 +46,7 @@ export default async function QuoteApprovePage({
         </div>
 
         <div className="p-6 space-y-5 text-center">
-          {!lead ? (
+          {!result.found ? (
             <div className="space-y-3">
               <div className="w-12 h-12 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center mx-auto">
                 <AlertTriangle className="w-6 h-6" />
@@ -97,58 +59,34 @@ export default async function QuoteApprovePage({
                 contact our team and we will gladly send a fresh quote.
               </p>
             </div>
+          ) : result.alreadyPaid ? (
+            <div className="space-y-3">
+              <div className="w-12 h-12 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center mx-auto">
+                <CheckCircle2 className="w-6 h-6" />
+              </div>
+              <h1 className="text-lg font-bold text-slate-900">
+                Booking Already Confirmed!
+              </h1>
+              <p className="text-sm text-slate-600">
+                Hi {result.customerName}, your advance deposit for{" "}
+                <strong className="font-mono">{result.leadId}</strong> has
+                already been received and your booking is locked in.
+              </p>
+            </div>
           ) : (
-            <>
-              <div>
-                <h1 className="text-xl font-bold text-slate-900">
-                  Hi {lead.customerName}
-                </h1>
-                <p className="text-xs text-slate-500 mt-1">
-                  Quote Reference: <span className="font-mono font-semibold">{lead.id}</span>
-                </p>
+            <div className="space-y-3">
+              <div className="w-12 h-12 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center mx-auto">
+                <CheckCircle2 className="w-6 h-6" />
               </div>
-
-              <div className="bg-[#f3f8f8] border border-[#cde0e3] rounded-xl p-4 text-left text-xs space-y-2">
-                <div className="flex justify-between gap-2">
-                  <span className="text-slate-500">Service</span>
-                  <span className="font-semibold text-slate-900 text-right">
-                    {lead.serviceType}
-                  </span>
-                </div>
-                <div className="flex justify-between gap-2">
-                  <span className="text-slate-500">Address</span>
-                  <span className="font-semibold text-slate-900 text-right">
-                    {lead.address}
-                  </span>
-                </div>
-                {lead.preferredDate && (
-                  <div className="flex justify-between gap-2">
-                    <span className="text-slate-500">Preferred Date</span>
-                    <span className="font-semibold text-slate-900">
-                      {lead.preferredDate}
-                    </span>
-                  </div>
-                )}
-                <div className="flex justify-between gap-2 pt-2 border-t border-[#cde0e3]">
-                  <span className="font-bold text-[#07222b]">Total Quote</span>
-                  <span className="text-base font-extrabold text-[#0a6c7a]">
-                    A${lead.quotedAmount.toFixed(2)} AUD
-                  </span>
-                </div>
-                <div className="flex justify-between gap-2 pt-1.5 border-t border-[#e2eef0] text-[11px] text-amber-900">
-                  <span className="font-semibold">
-                    Advance Deposit ($100 + 10% GST)
-                  </span>
-                  <span className="font-bold">A$110.00 AUD</span>
-                </div>
-              </div>
-
-              <QuoteApproveClient
-                token={token}
-                initiallyApproved={Boolean(lead.quoteApprovedAt)}
-                initialDepositLink={initialDepositLink}
-              />
-            </>
+              <h1 className="text-lg font-bold text-slate-900">
+                Quote Approved!
+              </h1>
+              <p className="text-sm text-slate-600">
+                Thank you {result.customerName}! Our team has been notified for{" "}
+                <strong className="font-mono">{result.leadId}</strong> and will
+                send your advance deposit payment link shortly.
+              </p>
+            </div>
           )}
 
           <div className="pt-3 border-t border-slate-100 text-xs text-slate-500">
@@ -159,7 +97,6 @@ export default async function QuoteApprovePage({
             >
               sales@squeakykleaners.com.au
             </a>
-            .
           </div>
         </div>
       </div>

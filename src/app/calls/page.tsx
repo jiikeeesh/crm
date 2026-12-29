@@ -9,6 +9,7 @@ import { AppShell } from "@/components/AppShell";
 import { TechomCallingPanel } from "@/components/TechomCallingPanel";
 import { VoicemailsPanel } from "@/components/VoicemailsPanel";
 import { checkTechomCallingHealth } from "@/lib/techom-calling";
+import { isTechomSmsConfigured } from "@/lib/techom-sms";
 import { getRingotelConfig, normalizeDialablePhone } from "@/lib/ringotel";
 import { getDateTimeFormatter } from "@/lib/timezone";
 import {
@@ -284,8 +285,16 @@ export default async function OperationsCallsPage() {
                 Automated SMS Queue &amp; Rules ({recentSmsRows.length})
               </h2>
             </div>
-            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
-              API-Ready • Auto-delivers once SMS API key is added
+            <span
+              className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
+                isTechomSmsConfigured()
+                  ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                  : "bg-amber-50 text-amber-800 border-amber-200"
+              }`}
+            >
+              {isTechomSmsConfigured()
+                ? "Live • Connected to sms.hosted-saas.com"
+                : "API-Ready • Auto-delivers once SMS API key is added"}
             </span>
           </div>
 

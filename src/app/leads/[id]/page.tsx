@@ -33,6 +33,10 @@ import { LeadQuoteInvoiceForm } from "@/components/LeadQuoteInvoiceForm";
 import { GstAmountInput } from "@/components/GstAmountInput";
 import { LeadCallRecordsCard } from "@/components/LeadCallRecordsCard";
 import {
+  LeadSmsPanel,
+  type LeadSmsHistoryItem,
+} from "@/components/LeadSmsPanel";
+import {
   directDeleteRecordAction,
   requestDeletionAction,
 } from "@/actions/deletions";
@@ -88,6 +92,7 @@ export default async function LeadDetailPage({
     linkedJobs,
     leadPaymentLinks,
     integrationRows,
+    recentSmsNotifs,
   ] = await Promise.all([
     db.select().from(leads).where(eq(leads.id, id)).limit(1),
     db
@@ -104,6 +109,12 @@ export default async function LeadDetailPage({
       .where(eq(paymentLinks.leadId, id))
       .orderBy(desc(paymentLinks.createdAt)),
     db.select().from(integrationSettings).limit(1),
+    db
+      .select()
+      .from(notifications)
+      .where(eq(notifications.channel, "SMS"))
+      .orderBy(desc(notifications.createdAt))
+      .limit(120),
   ]);
 
   const salesEligibleUserIds = new Set(
@@ -443,6 +454,82 @@ export default async function LeadDetailPage({
                   customerName={lead.customerName}
                 />
               )}
+
+            {/* Direct Lead SMS Composer (auto company signature) + Old & Automated SMS History */}
+            {lead.phone && (() => {
+              const leadDigits = lead.phone.replace(/\D/g, "").slice(-9);
+              const linkedJobId = linkedJobs[0]?.id || null;
+              const eventLabels: Record<string, string> = {
+                LEAD_THANK_YOU_SMS: "Auto Thank-You SMS",
+                QUOTE_SENT_SMS: "Auto Quote SMS",
+                LEAD_FOLLOW_UP_SMS: "Auto Follow-Up SMS",
+                JOB_COMPLETED_THANK_YOU_SMS: "Job Review SMS",
+                LEAD_MANUAL_SMS: "Manual CRM SMS",
+                PAYMENT_LINK_SENT: "Payment Link SMS",
+                INBOUND_SMS_REPLY: "Inbound Customer SMS",
+              };
+
+              const matchedNotifs = recentSmsNotifs.filter((n) => {
+                if (n.entityId === lead.id) return true;
+                if (linkedJobId && n.entityId === linkedJobId) return true;
+                if (leadDigits.length >= 8 && n.recipientContact) {
+                  return n.recipientContact.replace(/\D/g, "").slice(-9) === leadDigits;
+                }
+                return false;
+              });
+
+              const smsItems: { sortKey: string; item: LeadSmsHistoryItem }[] = [];
+              for (const n of matchedNotifs) {
+                smsItems.push({
+                  sortKey: n.createdAt,
+                  item: {
+                    id: `notif-${n.id}`,
+                    source: "SMS_SYSTEM",
+                    eventLabel:
+                      eventLabels[n.eventType] ||
+                      n.eventType.replaceAll("_", " "),
+                    status: n.status,
+                    message: n.message,
+                    createdAtFormatted: formatDateTime(n.createdAt),
+                  },
+                });
+              }
+
+              // Include older SMS logged in Lead Activities (skip duplicates already in SMS_SYSTEM)
+              for (const a of activities.filter((act) => act.type === "SMS")) {
+                if (a.shiftLabel === "CRM SMS") continue;
+                smsItems.push({
+                  sortKey: a.createdAt,
+                  item: {
+                    id: `act-${a.id}`,
+                    source: "ACTIVITY",
+                    eventLabel: a.shiftLabel || "Logged SMS",
+                    status: "LOGGED",
+                    message: a.summary,
+                    sentBy: userMap.get(a.authorId) || a.authorId,
+                    createdAtFormatted: formatDateTime(a.createdAt),
+                  },
+                });
+              }
+
+              smsItems.sort((a, b) => b.sortKey.localeCompare(a.sortKey));
+
+              return (
+                <LeadSmsPanel
+                  leadId={lead.id}
+                  customerName={lead.customerName}
+                  phone={lead.phone}
+                  dialablePhone={normalizeDialablePhone(lead.phone)}
+                  serviceType={lead.serviceType}
+                  quotedAmount={lead.quotedAmount}
+                  canSend={
+                    hasPermission(user, "ringotel:sms") ||
+                    hasPermission(user, "leads:write")
+                  }
+                  history={smsItems.map((x) => x.item)}
+                />
+              );
+            })()}
 
             {/* Shared Shift Activity & Follow-up Timeline */}
             <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">

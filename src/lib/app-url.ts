@@ -11,7 +11,7 @@ export async function getAppBaseUrl(): Promise<string> {
   try {
     const h = await headers();
     const host = h.get("x-forwarded-host") || h.get("host");
-    if (host) {
+    if (host && !host.toLowerCase().endsWith(".workers.dev")) {
       const isLocal = /^(localhost|127\.|\[::1\])/.test(host);
       const proto = h.get("x-forwarded-proto") || (isLocal ? "http" : "https");
       return `${proto}://${host}`;

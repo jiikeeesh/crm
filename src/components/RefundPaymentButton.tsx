@@ -123,7 +123,7 @@ export function RefundPaymentButton({
           onClick={closeModal}
         >
           <div
-            className="bg-white border border-slate-200 rounded-2xl shadow-xl w-full max-w-md overflow-hidden text-left"
+            className="bg-white border border-slate-200 rounded-2xl shadow-xl w-full max-w-md max-h-[90vh] overflow-y-auto text-left"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="px-5 py-4 bg-amber-50 border-b border-amber-200 flex items-start justify-between gap-3">
@@ -387,7 +387,7 @@ export function ReviewRefundRequestButtons({
           onClick={() => !busy && setOpenApprove(false)}
         >
           <div
-            className="bg-white border border-slate-200 rounded-2xl shadow-xl w-full max-w-md overflow-hidden text-left"
+            className="bg-white border border-slate-200 rounded-2xl shadow-xl w-full max-w-md max-h-[90vh] overflow-y-auto text-left"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="px-5 py-4 bg-emerald-50 border-b border-emerald-200 flex items-start justify-between gap-3">

@@ -80,8 +80,9 @@ export function parseQuoteScopeDetails(rawNotes?: string | null): ParsedQuoteSco
     if (key === "website ref" || key === "ref") {
       result.websiteRef = val;
     } else if (key === "items" || key === "item" || key === "selected items") {
+      // Split on commas EXCEPT commas inside a single item like "3 Bedrooms, 1 Bathroom ($506)" or "Study, Rumpus or Extra Room"
       result.items = val
-        .split(",")
+        .split(/,(?!\s*(?:\d+(?:[-–]\d+)?\s*Bath|Rumpus|Duplex|Patio))/i)
         .map((s) => s.replace(/×/g, "x").trim())
         .filter(Boolean);
     } else if (key === "floor" || key === "access" || key === "stairs") {

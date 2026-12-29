@@ -8,6 +8,7 @@ import { hasPermission } from "@/lib/rbac";
 import { AppShell } from "@/components/AppShell";
 import { ConfirmDeleteFormButton } from "@/components/ConfirmDeleteFormButton";
 import { SubscriptionForm } from "@/components/SubscriptionForm";
+import { SubscriptionCredentialBadge } from "@/components/SubscriptionCredentialBadge";
 import {
   deleteSubscriptionAction,
   markSubscriptionNoticedAction,
@@ -166,42 +167,44 @@ export default async function OperationsRecordsPage() {
         </div>
 
         {/* Summary KPI Strip */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs">
-            <div className="text-xs font-medium text-slate-500">Active Subscriptions</div>
-            <div className="text-2xl font-bold text-slate-900 mt-1">{activeSubs.length}</div>
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 sm:gap-3">
+          <div className="bg-white border border-slate-200 rounded-2xl p-3.5 sm:p-4 shadow-xs">
+            <div className="text-[11px] sm:text-xs font-medium text-slate-500">Active Subscriptions</div>
+            <div className="text-xl sm:text-2xl font-bold text-slate-900 mt-1">{activeSubs.length}</div>
           </div>
-          <div className="bg-white border border-amber-200 rounded-2xl p-4 shadow-xs">
-            <div className="text-xs font-medium text-amber-700">Ending Within 30 Days</div>
-            <div className="text-2xl font-bold text-amber-700 mt-1">{endingSoonSubs.length}</div>
+          <div className="bg-white border border-amber-200 rounded-2xl p-3.5 sm:p-4 shadow-xs">
+            <div className="text-[11px] sm:text-xs font-medium text-amber-700">Ending Within 30 Days</div>
+            <div className="text-xl sm:text-2xl font-bold text-amber-700 mt-1">{endingSoonSubs.length}</div>
           </div>
-          <div className="bg-white border border-indigo-200 rounded-2xl p-4 shadow-xs">
-            <div className="text-xs font-medium text-indigo-700">Awaiting Admin Notice</div>
-            <div className="text-2xl font-bold text-indigo-700 mt-1">{awaitingNoticeCount}</div>
+          <div className="bg-white border border-indigo-200 rounded-2xl p-3.5 sm:p-4 shadow-xs">
+            <div className="text-[11px] sm:text-xs font-medium text-indigo-700">Awaiting Admin Notice</div>
+            <div className="text-xl sm:text-2xl font-bold text-indigo-700 mt-1">{awaitingNoticeCount}</div>
           </div>
-          <div className="bg-white border border-rose-200 rounded-2xl p-4 shadow-xs">
-            <div className="text-xs font-medium text-rose-700">Escalated to Developer (5d+)</div>
-            <div className="text-2xl font-bold text-rose-700 mt-1">{escalatedCount}</div>
+          <div className="bg-white border border-rose-200 rounded-2xl p-3.5 sm:p-4 shadow-xs">
+            <div className="text-[11px] sm:text-xs font-medium text-rose-700">Escalated to Dev (5d+)</div>
+            <div className="text-xl sm:text-2xl font-bold text-rose-700 mt-1">{escalatedCount}</div>
           </div>
         </div>
 
         {/* Quick Actions Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-50 border border-slate-200 rounded-xl px-4 py-3">
-          <div className="text-xs text-slate-600 flex items-center gap-2">
-            <Calendar className="w-4 h-4 text-[#0a6c7a] shrink-0" />
-            All active subscription end dates automatically appear on the{" "}
-            <Link
-              href="/analytics?tab=calendar"
-              className="font-semibold text-[#0a6c7a] hover:underline"
-            >
-              CRM Calendar
-            </Link>
-            .
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-slate-50 border border-slate-200 rounded-xl px-4 py-3">
+          <div className="text-xs text-slate-600 flex items-start sm:items-center gap-2">
+            <Calendar className="w-4 h-4 text-[#0a6c7a] shrink-0 mt-0.5 sm:mt-0" />
+            <span>
+              All active subscription end dates automatically appear on the{" "}
+              <Link
+                href="/analytics?tab=calendar"
+                className="font-semibold text-[#0a6c7a] hover:underline"
+              >
+                CRM Calendar
+              </Link>
+              .
+            </span>
           </div>
-          <form action={triggerSubscriptionAlertsAction}>
+          <form action={triggerSubscriptionAlertsAction} className="w-full sm:w-auto">
             <button
               type="submit"
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-white hover:bg-slate-100 border border-slate-300 text-slate-800 text-xs font-semibold rounded-lg cursor-pointer"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2 sm:py-1.5 bg-white hover:bg-slate-100 border border-slate-300 text-slate-800 text-xs font-semibold rounded-lg cursor-pointer"
             >
               <BellRing className="w-3.5 h-3.5 text-[#0a6c7a]" />
               Check &amp; Send Due Alerts Now
@@ -210,7 +213,7 @@ export default async function OperationsRecordsPage() {
         </div>
 
         {/* Add Subscription Form */}
-        <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs space-y-4">
+        <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-xs space-y-4">
           <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
             <Plus className="w-4 h-4 text-[#0a6c7a]" />
             Add Subscription
@@ -254,7 +257,7 @@ export default async function OperationsRecordsPage() {
               return (
                 <div
                   key={sub.id}
-                  className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs space-y-3"
+                  className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-xs space-y-3 overflow-hidden"
                 >
                   <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                     <div className="space-y-1 min-w-0">
@@ -299,61 +302,74 @@ export default async function OperationsRecordsPage() {
                         </span>
                       </div>
 
+                      <SubscriptionCredentialBadge
+                        accountEmail={sub.accountEmail}
+                        accountPassword={sub.accountPassword}
+                      />
+
                       {sub.notes && (
                         <p className="text-xs text-slate-500">{sub.notes}</p>
                       )}
                     </div>
 
                     {/* Alert / Escalation Status + Quick Actions */}
-                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 lg:shrink-0 w-full lg:w-auto pt-2 lg:pt-0 border-t lg:border-t-0 border-slate-100">
                       {sub.adminNoticedAt ? (
-                        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold">
-                          <CheckCircle2 className="w-3.5 h-3.5" />
-                          Noticed by {sub.adminNoticedBy || "Admin"} (
-                          {formatDateTime(sub.adminNoticedAt)})
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold break-words">
+                          <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                          <span>
+                            Noticed by {sub.adminNoticedBy || "Admin"} (
+                            {formatDateTime(sub.adminNoticedAt)})
+                          </span>
                         </span>
                       ) : sub.developerEscalatedAt ? (
-                        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold">
-                          <AlertTriangle className="w-3.5 h-3.5" />
-                          Escalated to Developer ({formatDateTime(sub.developerEscalatedAt)})
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold break-words">
+                          <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                          <span>
+                            Escalated to Developer ({formatDateTime(sub.developerEscalatedAt)})
+                          </span>
                         </span>
                       ) : sub.adminRemindedAt ? (
-                        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold">
-                          <Clock className="w-3.5 h-3.5" />
-                          Admin Emailed ({formatDateTime(sub.adminRemindedAt)}) • 5d Escalation
-                          Armed
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold break-words">
+                          <Clock className="w-3.5 h-3.5 shrink-0" />
+                          <span>
+                            Admin Emailed ({formatDateTime(sub.adminRemindedAt)}) • 5d Escalation
+                            Armed
+                          </span>
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-600 text-xs font-medium">
-                          <Clock className="w-3.5 h-3.5" />
+                          <Clock className="w-3.5 h-3.5 shrink-0" />
                           Alert scheduled 30d before end
                         </span>
                       )}
 
-                      {sub.status === "ACTIVE" && !sub.adminNoticedAt && (
-                        <form action={markSubscriptionNoticedAction}>
-                          <input type="hidden" name="id" value={sub.id} />
-                          <button
-                            type="submit"
-                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg cursor-pointer"
-                          >
-                            <CheckCircle2 className="w-3.5 h-3.5" />
-                            Noticed
-                          </button>
-                        </form>
-                      )}
+                      <div className="flex items-center gap-2">
+                        {sub.status === "ACTIVE" && !sub.adminNoticedAt && (
+                          <form action={markSubscriptionNoticedAction} className="flex-1 sm:flex-none">
+                            <input type="hidden" name="id" value={sub.id} />
+                            <button
+                              type="submit"
+                              className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2 sm:py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg cursor-pointer"
+                            >
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              Noticed
+                            </button>
+                          </form>
+                        )}
 
-                      <ConfirmDeleteFormButton
-                        action={deleteSubscriptionAction}
-                        hiddenFields={{ id: sub.id }}
-                        title={`Delete Subscription "${sub.name}"?`}
-                        description={`This permanently removes ${sub.id} (${sub.name}) from Operations Records and the Calendar.`}
-                        confirmLabel="Yes, Delete"
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-50 rounded-lg cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                        Delete
-                      </ConfirmDeleteFormButton>
+                        <ConfirmDeleteFormButton
+                          action={deleteSubscriptionAction}
+                          hiddenFields={{ id: sub.id }}
+                          title={`Delete Subscription "${sub.name}"?`}
+                          description={`This permanently removes ${sub.id} (${sub.name}) from Operations Subscriptions and the Calendar.`}
+                          confirmLabel="Yes, Delete"
+                          className="inline-flex items-center justify-center gap-1 px-3 py-2 sm:py-1.5 text-xs font-semibold text-rose-600 bg-rose-50/70 sm:bg-transparent hover:bg-rose-50 rounded-lg cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          Delete
+                        </ConfirmDeleteFormButton>
+                      </div>
                     </div>
                   </div>
 
@@ -364,7 +380,7 @@ export default async function OperationsRecordsPage() {
                     </summary>
                     <form
                       action={updateSubscriptionAction}
-                      className="mt-3 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 items-end"
+                      className="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end"
                     >
                       <input type="hidden" name="id" value={sub.id} />
                       <div>
@@ -469,6 +485,30 @@ export default async function OperationsRecordsPage() {
                           <option value="RENEWED">RENEWED</option>
                           <option value="CANCELLED">CANCELLED</option>
                         </select>
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                          Account Email / Login ID
+                        </label>
+                        <input
+                          name="accountEmail"
+                          defaultValue={sub.accountEmail || ""}
+                          placeholder="Account email or ID"
+                          className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                          Account Password
+                        </label>
+                        <input
+                          name="accountPassword"
+                          type="password"
+                          autoComplete="new-password"
+                          defaultValue={sub.accountPassword || ""}
+                          placeholder="Account password"
+                          className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg"
+                        />
                       </div>
                       <div className="md:col-span-2">
                         <label className="block text-[11px] font-medium text-slate-600 mb-1">

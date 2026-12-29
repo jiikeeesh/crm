@@ -9,6 +9,7 @@ import {
   type TitanEmailAttachment,
   type TitanSenderProfile,
 } from "@/lib/titan-smtp";
+import { isTechomSmsConfigured, sendTechomSms } from "@/lib/techom-sms";
 
 const EMPLOYEE_NOREPLY_EVENTS = new Set([
   "USER_TEMP_PASSWORD",
@@ -94,6 +95,17 @@ export async function sendNotification(
       const fromId = cfg?.messagingFrom || process.env.TWILIO_FROM_NUMBER;
 
       if (
+        channel === "SMS" &&
+        isTechomSmsConfigured() &&
+        params.recipientContact
+      ) {
+        const smsRes = await sendTechomSms({
+          destination: params.recipientContact,
+          message: params.message,
+        });
+        status = smsRes.ok ? "SENT" : "FAILED";
+        providerResponse = `Techom SMS (${smsRes.sender} -> ${smsRes.destination}) HTTP ${smsRes.httpStatus}: ${smsRes.responseText}`;
+      } else if (
         (provider === "WEBHOOK" || (!cfg && webhookUrl)) &&
         webhookUrl
       ) {

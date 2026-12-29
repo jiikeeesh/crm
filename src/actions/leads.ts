@@ -6,7 +6,8 @@ import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { nextRecordId } from "@/db/ids";
 import { jobs, leadActivities, leads, payments, userGroups, users } from "@/db/schema";
-import { requirePermission } from "@/lib/auth";
+import { requirePermission, requireUser } from "@/lib/auth";
+import { hasPermission } from "@/lib/rbac";
 import { logAudit } from "@/lib/audit";
 import { syncJobCommissions } from "@/lib/commissions";
 import {
@@ -1109,4 +1110,102 @@ export async function logRingotelActivityAction(formData: FormData) {
 
   revalidatePath(`/leads/${leadId}`);
   revalidatePath("/leads");
+}
+
+const COMPANY_SMS_SIGNATURE =
+  "— Squeaky Kleaners Pty Ltd | 02 9070 3139 | squeakykleaners.com.au";
+
+/**
+ * Composes and sends (or queues for SMS API) a custom SMS directly to a lead's phone number.
+ * Automatically appends official Squeaky Kleaners company details so staff only type the message.
+ */
+export async function sendLeadCustomSmsAction(formData: FormData): Promise<{
+  ok: boolean;
+  fullMessage?: string;
+  error?: string;
+}> {
+  try {
+    const actor = await requireUser();
+    if (
+      !hasPermission(actor, "ringotel:sms") &&
+      !hasPermission(actor, "leads:write")
+    ) {
+      return { ok: false, error: "You do not have permission to send SMS." };
+    }
+
+    const db = await getDb();
+    const leadId = String(formData.get("leadId") || "").trim();
+    const rawMessage = String(formData.get("message") || "").trim();
+
+    if (!leadId) return { ok: false, error: "Lead ID is required." };
+    if (!rawMessage) return { ok: false, error: "Please type an SMS message first." };
+
+    const existing = (
+      await db.select().from(leads).where(eq(leads.id, leadId)).limit(1)
+    )[0];
+    if (!existing) return { ok: false, error: "Lead not found." };
+    if (!existing.phone?.trim()) {
+      return { ok: false, error: "This lead does not have a phone number." };
+    }
+
+    const alreadyHasCompany =
+      /squeaky\s*kleaners/i.test(rawMessage) && /02\s*9070\s*3139/.test(rawMessage);
+    const fullMessage = alreadyHasCompany
+      ? rawMessage
+      : `${rawMessage}\n\n${COMPANY_SMS_SIGNATURE}`;
+
+    const normalizedPhone =
+      existing.phone.replace(/[^\d+]/g, "").trim() || existing.phone.trim();
+
+    await sendNotification(db, {
+      channel: "SMS",
+      recipientContact: normalizedPhone,
+      eventType: "LEAD_MANUAL_SMS",
+      title: `SMS to ${existing.customerName} (${existing.id})`,
+      message: fullMessage,
+      entityType: "LEAD",
+      entityId: existing.id,
+    });
+
+    const now = new Date().toISOString();
+    const actId = await nextRecordId(db, "ACTIVITY");
+    await db.insert(leadActivities).values({
+      id: actId,
+      leadId: existing.id,
+      authorId: actor.id,
+      type: "SMS",
+      summary: `SMS to ${existing.phone}: ${fullMessage}`,
+      shiftLabel: "CRM SMS",
+      createdAt: now,
+    });
+
+    if (existing.status === "NEW") {
+      await db
+        .update(leads)
+        .set({ status: "CONTACTED", updatedAt: now })
+        .where(eq(leads.id, existing.id));
+    }
+
+    await logAudit(db, {
+      actorId: actor.id,
+      action: "LEAD_SMS_SENT",
+      entityType: "LEAD",
+      entityId: existing.id,
+      details: {
+        phone: existing.phone,
+        length: fullMessage.length,
+      },
+    });
+
+    revalidatePath(`/leads/${existing.id}`);
+    revalidatePath("/leads");
+    revalidatePath("/calls");
+
+    return { ok: true, fullMessage };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Could not send SMS.",
+    };
+  }
 }

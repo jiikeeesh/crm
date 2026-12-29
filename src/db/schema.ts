@@ -455,6 +455,8 @@ export const subscriptions = sqliteTable("subscriptions", {
   endDate: text("end_date").notNull(), // YYYY-MM-DD (shown on Calendar + triggers 1-month alert)
   autoRenew: integer("auto_renew", { mode: "boolean" }).notNull().default(false),
   status: text("status").notNull().default("ACTIVE"), // ACTIVE | RENEWED | CANCELLED
+  accountEmail: text("account_email"), // Subscription login email / account ID (Admin & Dev only)
+  accountPassword: text("account_password"), // Subscription login password (Admin & Dev only, masked in UI)
   notes: text("notes"),
   noticeToken: text("notice_token").notNull().unique(), // One-click "Noticed" button token
   adminRemindedAt: text("admin_reminded_at"), // ISO timestamp when 1-month Admin email was sent
