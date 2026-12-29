@@ -32,6 +32,7 @@ import {
   Briefcase,
   Globe,
   Mail,
+  PhoneCall,
 } from "lucide-react";
 import { SERVICE_CATEGORIES } from "@/lib/services";
 import {
@@ -289,6 +290,7 @@ export default async function LeadsPage({
   const allowedShiftOptions = getAllowedShiftOptions(user);
   const shiftRoutingHint = getShiftRoutingHint(user);
   const canReadJobs = hasPermission(user, "jobs:read");
+  const canViewCalls = hasPermission(user, "ringotel:call_alerts");
   const canManageWebSeo = hasPermission(user, "websites_seo:manage");
   const canUseStaffMail = hasPermission(user, "staff_mail:send");
 
@@ -324,6 +326,16 @@ export default async function LeadsPage({
                 <Briefcase className="w-4 h-4" />
                 Jobs
               </Link>
+              {canViewCalls && (
+                <Link
+                  href="/calls"
+                  prefetch={true}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-slate-600 hover:text-slate-900 hover:bg-slate-50 text-xs sm:text-sm font-semibold transition whitespace-nowrap"
+                >
+                  <PhoneCall className="w-4 h-4" />
+                  Calls
+                </Link>
+              )}
               {canManageWebSeo && (
                 <Link
                   href="/websites-seo"

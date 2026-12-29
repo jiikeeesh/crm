@@ -221,7 +221,7 @@ export const PERMISSION_SECTIONS: {
       { key: "ringotel:access", label: "Ringotel Credentials & Techom Portal Access" },
       { key: "ringotel:call", label: "Ringotel Click-to-Call & Call Logging" },
       { key: "ringotel:sms", label: "Ringotel SMS Composer & SMS Logging" },
-      { key: "ringotel:call_alerts", label: "Receive Techom Call Alerts & AI Analysis" },
+      { key: "ringotel:call_alerts", label: "Operations → Calls & Techom AI Call Alerts" },
     ],
   },
   {
