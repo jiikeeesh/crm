@@ -7,6 +7,7 @@ import {
   cleaners,
   integrationSettings,
   jobDispatchRequests,
+  jobExtraServices,
   jobPhotos,
   jobs,
   leads,
@@ -39,6 +40,12 @@ import {
   RefundPaymentButton,
   ReviewRefundRequestButtons,
 } from "@/components/RefundPaymentButton";
+import { FinalInvoiceComposerCard } from "@/components/FinalInvoiceComposerCard";
+import { JobExtraServicesCard } from "@/components/JobExtraServicesCard";
+import {
+  buildItemizedQuoteRows,
+  parseQuoteScopeDetails,
+} from "@/lib/quote-scope";
 import {
   DEPOSIT_TOTAL_AUD,
   getPaymentLinkExpiresAt,
@@ -95,6 +102,7 @@ export default async function JobDetailPage({
     integrationRows,
     photosForJob,
     jobRefundRequests,
+    extraServicesForJob,
   ] = await Promise.all([
     db.select().from(leads).where(eq(leads.id, job.leadId)).limit(1),
     db.select().from(cleaners),
@@ -135,6 +143,12 @@ export default async function JobDetailPage({
         )
       )
       .orderBy(desc(refundRequests.requestedAt)),
+    db
+      .select()
+      .from(jobExtraServices)
+      .where(eq(jobExtraServices.jobId, job.id))
+      .orderBy(desc(jobExtraServices.createdAt))
+      .catch(() => []),
   ]);
 
   const paymentCfg = integrationRows[0];
@@ -252,6 +266,28 @@ export default async function JobDetailPage({
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Left 2 Columns: Cleaner Offer / Sales Dispatch Request / Lifecycle */}
           <div className="lg:col-span-2 space-y-6">
+            {/* Cleaner-Added Extra Services & Pending Price Requests */}
+            <JobExtraServicesCard
+              jobId={job.id}
+              items={extraServicesForJob.map((ex) => ({
+                id: ex.id,
+                serviceName: ex.serviceName,
+                qty: ex.qty,
+                unitPriceExGst: ex.unitPriceExGst,
+                totalInclGst: ex.totalInclGst,
+                status: ex.status,
+                notes: ex.notes,
+                requestedByName: ex.requestedByName,
+                createdAt: ex.createdAt,
+              }))}
+              canPrice={
+                canManage ||
+                canFinance ||
+                hasPermission(user, "leads:write") ||
+                hasPermission(user, "invoices:manage")
+              }
+            />
+
             {/* Cleaner Offer Status Banner */}
             {job.offerStatus !== "NONE" && (
               <div
@@ -426,6 +462,33 @@ export default async function JobDetailPage({
                 ))}
               </div>
             )}
+
+            {/* Editable Final Tax Invoice Composer (Adjust Work Done / Excluded Items) */}
+            {(canManage || canFinance || hasPermission(user, "invoices:manage")) && (() => {
+              const scope = parseQuoteScopeDetails(lead?.notes || job.notes || null);
+              const initialLineItems = buildItemizedQuoteRows({
+                serviceTitle: job.serviceType,
+                serviceAddress: job.serviceAddress,
+                totalInclGst: job.totalAmount,
+                scope,
+              }).map((li) => {
+                const qtyNum = Math.max(1, Number(li.qty) || 1);
+                return {
+                  description: li.title,
+                  subtitle: li.subtitle,
+                  qty: qtyNum,
+                  rateExGst: Number((li.unitExGst / qtyNum).toFixed(2)),
+                };
+              });
+              return (
+                <FinalInvoiceComposerCard
+                  jobId={job.id}
+                  customerEmail={lead?.email}
+                  initialItems={initialLineItems}
+                  totalPaid={totalCollected}
+                />
+              );
+            })()}
 
             {/* Direct Assignment & Manual Notification Log (Manager / Owner) */}
             {canManage && (

@@ -24,7 +24,8 @@ export type SequenceKey =
   | "WEB_SEO_TASK"
   | "WEB_SEO_COMMENT"
   | "WEB_SEO_ATTACHMENT"
-  | "CONTRACT";
+  | "CONTRACT"
+  | "JOB_EXTRA_SERVICE";
 
 const PREFIX_MAP: Record<SequenceKey, { prefix: string; includeDate: boolean }> = {
   USER: { prefix: "USR", includeDate: true },
@@ -51,6 +52,7 @@ const PREFIX_MAP: Record<SequenceKey, { prefix: string; includeDate: boolean }> 
   WEB_SEO_COMMENT: { prefix: "WCM", includeDate: true },
   WEB_SEO_ATTACHMENT: { prefix: "WAT", includeDate: true },
   CONTRACT: { prefix: "CTR", includeDate: true },
+  JOB_EXTRA_SERVICE: { prefix: "EXT", includeDate: true },
 };
 
 // Unambiguous uppercase alphabet (omits 0, O, 1, I)

@@ -5,6 +5,7 @@ import { getDb } from "@/db";
 import { ensureSeeded } from "@/db/seed";
 import {
   cleaners,
+  jobExtraServices,
   jobPhotos,
   jobs,
   leads,
@@ -19,6 +20,10 @@ import { CleanerJobPhotos } from "@/components/CleanerJobPhotos";
 import { CleanerFinishJobPanel } from "@/components/CleanerFinishJobPanel";
 import { CleanerJobCardButton } from "@/components/CleanerJobCardModal";
 import { CleanerAcceptJobButton } from "@/components/CleanerAcceptJobButton";
+import {
+  CleanerAddServicePanel,
+  type CleanerExtraServiceItem,
+} from "@/components/CleanerAddServicePanel";
 import { TimeGreeting } from "@/components/TimeGreeting";
 import { getPaymentLinkExpiresAt } from "@/lib/stripe-checkout";
 import {
@@ -88,7 +93,7 @@ export default async function CleanerPortalPage() {
   const myJobIds = myJobs.map((j) => j.id);
   const myLeadIds = Array.from(new Set(myJobs.map((j) => j.leadId)));
   const jobIdByLeadId = new Map(myJobs.map((j) => [j.leadId, j.id]));
-  const [myJobPayments, myJobPhotos, myJobPaymentLinks] =
+  const [myJobPayments, myJobPhotos, myJobPaymentLinks, myJobExtras] =
     myJobIds.length > 0
       ? await Promise.all([
           db
@@ -112,8 +117,29 @@ export default async function CleanerPortalPage() {
             .from(paymentLinks)
             .where(inArray(paymentLinks.jobId, myJobIds))
             .orderBy(desc(paymentLinks.createdAt)),
+          db
+            .select()
+            .from(jobExtraServices)
+            .where(inArray(jobExtraServices.jobId, myJobIds))
+            .orderBy(desc(jobExtraServices.createdAt))
+            .catch(() => []),
         ])
-      : [[], [], []];
+      : [[], [], [], []];
+
+  const extrasByJobMap = new Map<string, CleanerExtraServiceItem[]>();
+  for (const ex of myJobExtras) {
+    const arr = extrasByJobMap.get(ex.jobId) || [];
+    arr.push({
+      id: ex.id,
+      serviceName: ex.serviceName,
+      qty: ex.qty,
+      unitPriceExGst: ex.unitPriceExGst,
+      totalInclGst: ex.totalInclGst,
+      status: ex.status,
+      notes: ex.notes,
+    });
+    extrasByJobMap.set(ex.jobId, arr);
+  }
 
   const latestLinkByJobMap = new Map<
     string,
@@ -615,6 +641,12 @@ export default async function CleanerPortalPage() {
                     />
                   )}
 
+                  {/* Add Extra On-Site Service (auto-priced from website or requests Sales/Admin price) */}
+                  <CleanerAddServicePanel
+                    jobId={job.id}
+                    existingExtras={extrasByJobMap.get(job.id) || []}
+                  />
+
                   {/* Mandatory Payment Verification Gate (locked until After Cleaning photo is uploaded) */}
                   {stage === "CLEANING_IN_PROGRESS" && (
                     <CleanerFinishJobPanel
@@ -816,6 +848,12 @@ export default async function CleanerPortalPage() {
                               />
                             </div>
                           )}
+                          <div className="w-full max-w-md pt-1">
+                            <CleanerAddServicePanel
+                              jobId={job.id}
+                              existingExtras={extrasByJobMap.get(job.id) || []}
+                            />
+                          </div>
                         </div>
                       </td>
                       <td className="px-4 py-3 font-bold text-emerald-700">

@@ -1,16 +1,18 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { and, eq, or } from "drizzle-orm";
+import { and, eq, inArray, or, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { nextRecordId } from "@/db/ids";
 import {
   cleaners,
   jobDispatchRequests,
+  jobExtraServices,
   jobPhotos,
   jobs,
   leads,
   payments,
+  userGroups,
   users,
 } from "@/db/schema";
 import { requirePermission, requireUser } from "@/lib/auth";
@@ -24,11 +26,17 @@ import {
 } from "@/lib/notifications";
 import {
   buildCleanerAssignedEmail,
+  buildFinalJobInvoiceEmail,
   buildPaymentReceivedEmail,
 } from "@/lib/titan-smtp";
-import { buildPaymentInvoiceAttachment } from "@/lib/quote-pdf";
+import {
+  buildFinalJobInvoiceAttachment,
+  buildPaymentInvoiceAttachment,
+  type FinalInvoiceCustomItem,
+} from "@/lib/quote-pdf";
 import { maybeSendJobReviewEmail } from "@/lib/job-review";
 import { expirePendingPaymentLinksForEntity } from "@/lib/stripe-checkout";
+import { lookupWebsiteItemPriceExGst } from "@/lib/website-price-catalog";
 
 const VALID_JOB_STATUSES = [
   "BOOKING_CONFIRMED",
@@ -1038,6 +1046,682 @@ export async function cleanerFinishJobSafeAction(
       ok: false,
       error:
         err instanceof Error ? err.message : "Could not complete job.",
+    };
+  }
+}
+
+/**
+ * Sends (or resends) a customized Final Tax Invoice PDF + email for a job,
+ * allowing staff to edit/remove line items for work not done, add Excluded items,
+ * and include the client condition acknowledgement disclaimer.
+ */
+export async function sendCustomFinalJobInvoiceAction(
+  formData: FormData
+): Promise<{ ok: boolean; message?: string; error?: string }> {
+  try {
+    const actor = await requireUser();
+    if (
+      !hasPermission(actor, "jobs:manage") &&
+      !hasPermission(actor, "finance:view") &&
+      !hasPermission(actor, "invoices:manage")
+    ) {
+      return {
+        ok: false,
+        error: "You do not have permission to send Final Tax Invoices.",
+      };
+    }
+
+    const db = await getDb();
+    const jobId = String(formData.get("jobId") || "").trim();
+    const itemsJson = String(formData.get("itemsJson") || "[]");
+    const excludedText = String(formData.get("excludedText") || "");
+    const clientDisclaimer = String(formData.get("clientDisclaimer") || "").trim();
+
+    if (!jobId) return { ok: false, error: "Job ID is required." };
+
+    const job = (
+      await db.select().from(jobs).where(eq(jobs.id, jobId)).limit(1)
+    )[0];
+    if (!job) return { ok: false, error: "Job not found." };
+
+    const lead = (
+      await db.select().from(leads).where(eq(leads.id, job.leadId)).limit(1)
+    )[0];
+    const customerEmail = (lead?.email || "").trim();
+    if (!customerEmail || !customerEmail.includes("@")) {
+      return {
+        ok: false,
+        error: "Customer email address is missing on the linked lead.",
+      };
+    }
+
+    let customLineItems: FinalInvoiceCustomItem[] = [];
+    try {
+      const parsed = JSON.parse(itemsJson) as FinalInvoiceCustomItem[];
+      if (Array.isArray(parsed)) {
+        customLineItems = parsed
+          .filter((it) => it && typeof it.description === "string" && it.description.trim())
+          .map((it) => ({
+            description: it.description.trim(),
+            subtitle: it.subtitle?.trim() || undefined,
+            qty: Math.max(1, Number(it.qty) || 1),
+            rateExGst: Number((Number(it.rateExGst) || 0).toFixed(2)),
+          }));
+      }
+    } catch {
+      return { ok: false, error: "Invalid line items payload." };
+    }
+
+    if (customLineItems.length === 0) {
+      return { ok: false, error: "At least one service line item is required." };
+    }
+
+    const excludedItems = excludedText
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+
+    const subTotalEx = Number(
+      customLineItems
+        .reduce((sum, ci) => sum + (ci.qty || 1) * ci.rateExGst, 0)
+        .toFixed(2)
+    );
+    const totalIncl = Number((subTotalEx * 1.1).toFixed(2));
+
+    const jobPayments = await db
+      .select()
+      .from(payments)
+      .where(
+        job.leadId
+          ? or(eq(payments.jobId, job.id), eq(payments.leadId, job.leadId))
+          : eq(payments.jobId, job.id)
+      );
+
+    const paymentLines = jobPayments
+      .filter((p) => p.amount > 0 && p.kind !== "REFUND")
+      .map((p) => ({
+        kind: p.kind,
+        method: p.method,
+        amount: p.amount,
+        paidAt: p.recordedAt,
+        reference: p.reference,
+      }));
+
+    const now = new Date().toISOString();
+    const invoiceNumber = `INV-${job.id}`;
+
+    // Sync job totalAmount if edited on the final invoice
+    if (totalIncl > 0 && Math.abs(totalIncl - job.totalAmount) > 0.01) {
+      await db
+        .update(jobs)
+        .set({ totalAmount: totalIncl, updatedAt: now })
+        .where(eq(jobs.id, job.id));
+    }
+
+    const emailContent = buildFinalJobInvoiceEmail({
+      customerName: lead?.customerName || "Valued Customer",
+      invoiceNumber,
+      jobId: job.id,
+      serviceType: job.serviceType,
+      serviceAddress: job.serviceAddress,
+      notes: lead?.notes || job.notes || null,
+      jobTotal: totalIncl,
+      payments: paymentLines,
+      customLineItems,
+      excludedItems,
+      clientDisclaimer: clientDisclaimer || null,
+    });
+
+    const attachments = await buildFinalJobInvoiceAttachment({
+      invoiceNumber,
+      jobId: job.id,
+      leadId: job.leadId,
+      customerName: lead?.customerName || "Valued Customer",
+      customerEmail,
+      customerPhone: lead?.phone || null,
+      serviceType: job.serviceType,
+      serviceAddress: job.serviceAddress,
+      scheduledDate: job.scheduledDate,
+      notes: lead?.notes || job.notes || null,
+      jobTotal: totalIncl,
+      payments: paymentLines,
+      issuedAt: now,
+      customLineItems,
+      excludedItems,
+      clientDisclaimer: clientDisclaimer || null,
+    });
+
+    await sendNotification(db, {
+      channel: "EMAIL",
+      recipientContact: customerEmail,
+      eventType: "JOB_FINAL_INVOICE_EMAIL",
+      title: emailContent.subject,
+      message: emailContent.text,
+      html: emailContent.html,
+      entityType: "JOB",
+      entityId: job.id,
+      senderProfile: "SALES",
+      attachments,
+    });
+
+    await logAudit(db, {
+      actorId: actor.id,
+      action: "CUSTOM_FINAL_INVOICE_SENT",
+      entityType: "JOB",
+      entityId: job.id,
+      details: {
+        invoiceNumber,
+        customerEmail,
+        totalIncl,
+        itemCount: customLineItems.length,
+        excludedCount: excludedItems.length,
+      },
+    });
+
+    revalidatePath(`/jobs/${job.id}`);
+    revalidatePath("/jobs");
+    revalidatePath("/finance");
+
+    return {
+      ok: true,
+      message: `Final Tax Invoice ${invoiceNumber} (A$${totalIncl.toFixed(2)} incl. GST) emailed to ${customerEmail}.`,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      error:
+        err instanceof Error
+          ? err.message
+          : "Could not send Final Tax Invoice.",
+    };
+  }
+}
+
+export async function cleanerAddJobServiceAction(input: {
+  jobId: string;
+  serviceName: string;
+  qty: number;
+  notes?: string;
+}): Promise<{
+  ok: boolean;
+  status?: "AUTO_PRICED" | "PENDING_PRICE";
+  message?: string;
+  error?: string;
+}> {
+  try {
+    const actor = await requireUser();
+    const canManage = hasPermission(actor, "jobs:manage");
+    if (!hasPermission(actor, "cleaner:portal") && !canManage) {
+      return { ok: false, error: "Not authorized to add services to jobs." };
+    }
+
+    const db = await getDb();
+    await db.run(sql`
+      CREATE TABLE IF NOT EXISTS job_extra_services (
+        id TEXT PRIMARY KEY NOT NULL,
+        job_id TEXT NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+        service_name TEXT NOT NULL,
+        qty INTEGER NOT NULL DEFAULT 1,
+        unit_price_ex_gst REAL,
+        total_incl_gst REAL,
+        status TEXT NOT NULL DEFAULT 'PENDING_PRICE',
+        notes TEXT,
+        requested_by_user_id TEXT NOT NULL REFERENCES users(id),
+        requested_by_name TEXT NOT NULL,
+        priced_by_user_id TEXT REFERENCES users(id),
+        priced_at TEXT,
+        created_at TEXT NOT NULL
+      )
+    `);
+    const jobId = String(input.jobId || "").trim();
+    const serviceName = String(input.serviceName || "").trim();
+    const qty = Math.max(1, Math.min(99, Math.round(Number(input.qty) || 1)));
+    const notes = String(input.notes || "").trim() || null;
+
+    if (!jobId) return { ok: false, error: "Job ID is required." };
+    if (!serviceName) {
+      return { ok: false, error: "Please select or enter a service name." };
+    }
+
+    const job = (
+      await db.select().from(jobs).where(eq(jobs.id, jobId)).limit(1)
+    )[0];
+    if (!job) return { ok: false, error: "Job not found." };
+
+    // Verify cleaner owns this job (unless manager/admin/developer)
+    if (!canManage) {
+      const cln = (
+        await db
+          .select()
+          .from(cleaners)
+          .where(eq(cleaners.userId, actor.id))
+          .limit(1)
+      )[0];
+      if (!cln || job.cleanerId !== cln.id) {
+        return {
+          ok: false,
+          error: "Only the assigned cleaner can add extra services to this job.",
+        };
+      }
+    }
+
+    const lead = job.leadId
+      ? (
+          await db
+            .select()
+            .from(leads)
+            .where(eq(leads.id, job.leadId))
+            .limit(1)
+        )[0]
+      : null;
+
+    // Look up official Squeaky Kleaners website price (Excl. GST)
+    const sitePriceExGst = lookupWebsiteItemPriceExGst(serviceName);
+    const id = await nextRecordId(db, "JOB_EXTRA_SERVICE");
+    const now = new Date().toISOString();
+
+    if (sitePriceExGst !== null && sitePriceExGst > 0) {
+      const totalExGst = Number((sitePriceExGst * qty).toFixed(2));
+      const totalInclGst = Number((totalExGst * 1.1).toFixed(2));
+      const nextJobTotal = Number((job.totalAmount + totalInclGst).toFixed(2));
+
+      // Recalculate percentage-based cleaner payout if applicable
+      let nextPayout = job.cleanerPayoutAmount;
+      if (job.cleanerId) {
+        const assignedCleaner = (
+          await db
+            .select()
+            .from(cleaners)
+            .where(eq(cleaners.id, job.cleanerId))
+            .limit(1)
+        )[0];
+        if (assignedCleaner && assignedCleaner.rateType === "PERCENTAGE") {
+          nextPayout = Number(
+            ((nextJobTotal * assignedCleaner.agreedRate) / 100).toFixed(2)
+          );
+        }
+      }
+
+      await db.insert(jobExtraServices).values({
+        id,
+        jobId: job.id,
+        serviceName,
+        qty,
+        unitPriceExGst: sitePriceExGst,
+        totalInclGst,
+        status: "AUTO_PRICED",
+        notes,
+        requestedByUserId: actor.id,
+        requestedByName: actor.name,
+        pricedByUserId: null,
+        pricedAt: now,
+        createdAt: now,
+      });
+
+      await db
+        .update(jobs)
+        .set({
+          totalAmount: nextJobTotal,
+          cleanerPayoutAmount: nextPayout,
+          updatedAt: now,
+        })
+        .where(eq(jobs.id, job.id));
+
+      await logAudit(db, {
+        actorId: actor.id,
+        action: "JOB_EXTRA_SERVICE_AUTO_ADDED",
+        entityType: "JOB",
+        entityId: job.id,
+        details: {
+          extraServiceId: id,
+          serviceName,
+          qty,
+          unitPriceExGst: sitePriceExGst,
+          totalInclGst,
+          newJobTotal: nextJobTotal,
+        },
+      });
+
+      // Notify Sales & Admin in-app that an auto-priced extra service was added
+      await notifyManagersAndOwners(db, {
+        eventType: "JOB_EXTRA_SERVICE_ADDED",
+        title: `Extra Service Added (${job.id}): ${qty}x ${serviceName}`,
+        message: `${actor.name} added ${qty}x ${serviceName} at official website rate A$${sitePriceExGst.toFixed(2)} ex. GST (+A$${totalInclGst.toFixed(2)} incl. GST). Updated job total: A$${nextJobTotal.toFixed(2)}.`,
+        entityType: "JOB",
+        entityId: job.id,
+        excludeUserId: actor.id,
+      });
+      if (lead?.leadOwnerId && lead.leadOwnerId !== actor.id) {
+        await sendNotification(db, {
+          channel: "IN_APP",
+          recipientUserId: lead.leadOwnerId,
+          eventType: "JOB_EXTRA_SERVICE_ADDED",
+          title: `Extra Service Added (${job.id}): ${qty}x ${serviceName}`,
+          message: `${actor.name} added ${qty}x ${serviceName} (+A$${totalInclGst.toFixed(2)} incl. GST from website price list). New job total: A$${nextJobTotal.toFixed(2)}.`,
+          entityType: "JOB",
+          entityId: job.id,
+        });
+      }
+
+      revalidatePath("/cleaner");
+      revalidatePath(`/jobs/${job.id}`);
+      revalidatePath("/jobs");
+      revalidatePath("/notifications");
+
+      return {
+        ok: true,
+        status: "AUTO_PRICED",
+        message: `Added ${qty}× ${serviceName} automatically at A$${sitePriceExGst.toFixed(2)} ex. GST (+A$${totalInclGst.toFixed(2)} incl. GST). New job total: A$${nextJobTotal.toFixed(2)}.`,
+      };
+    }
+
+    // Price NOT found on website -> save as PENDING_PRICE and alert Sales + Admin (In-App + Email)
+    await db.insert(jobExtraServices).values({
+      id,
+      jobId: job.id,
+      serviceName,
+      qty,
+      unitPriceExGst: null,
+      totalInclGst: null,
+      status: "PENDING_PRICE",
+      notes,
+      requestedByUserId: actor.id,
+      requestedByName: actor.name,
+      pricedByUserId: null,
+      pricedAt: null,
+      createdAt: now,
+    });
+
+    await logAudit(db, {
+      actorId: actor.id,
+      action: "JOB_EXTRA_SERVICE_PRICE_REQUESTED",
+      entityType: "JOB",
+      entityId: job.id,
+      details: { extraServiceId: id, serviceName, qty, notes },
+    });
+
+    // Collect Sales Rep (assigned sales rep, or all active SALES_REP if unassigned) + Admin/Owner/Manager
+    const staffGroupRows = await db
+      .select({ userId: userGroups.userId, groupId: userGroups.groupId })
+      .from(userGroups)
+      .where(
+        inArray(userGroups.groupId, ["OWNER", "MANAGER", "SALES_REP"])
+      );
+
+    const adminAndManagerIds = new Set<string>();
+    const allSalesIds = new Set<string>();
+    for (const r of staffGroupRows) {
+      if (r.groupId === "OWNER" || r.groupId === "MANAGER") {
+        adminAndManagerIds.add(r.userId);
+      } else if (r.groupId === "SALES_REP") {
+        allSalesIds.add(r.userId);
+      }
+    }
+
+    const targetSalesIds = new Set<string>();
+    if (lead?.leadOwnerId) {
+      targetSalesIds.add(lead.leadOwnerId);
+    }
+    if (lead?.convertedById) {
+      targetSalesIds.add(lead.convertedById);
+    }
+    if (targetSalesIds.size === 0) {
+      for (const sid of allSalesIds) targetSalesIds.add(sid);
+    }
+
+    const allNotifyUserIds = Array.from(
+      new Set([...adminAndManagerIds, ...targetSalesIds])
+    ).filter((uid) => uid !== actor.id);
+
+    const customerLabel = lead?.customerName || "Customer";
+    const summaryText = `Cleaner ${actor.name} added an extra on-site service on ${job.id} (${customerLabel} • ${job.serviceAddress}): ${qty}× ${serviceName}${notes ? ` — Note: ${notes}` : ""}. This service is not on the website price list — please open the job and enter the updated Excl. GST price.`;
+
+    // 1. Send in-app notifications to Sales + Admin/Managers
+    for (const uid of allNotifyUserIds) {
+      await sendNotification(db, {
+        channel: "IN_APP",
+        recipientUserId: uid,
+        eventType: "JOB_EXTRA_PRICE_REQUEST",
+        title: `Price Needed (${job.id}): ${qty}× ${serviceName}`,
+        message: summaryText,
+        entityType: "JOB",
+        entityId: job.id,
+      });
+    }
+
+    // 2. Email Sales Rep & Admin/Owner so they can provide the updated price right away
+    for (const uid of allNotifyUserIds) {
+      await sendStaffTaskAssignedEmail(db, {
+        recipientUserId: uid,
+        taskType: "Extra Service Price Needed",
+        taskTitle: `${qty}× ${serviceName} on ${job.id}`,
+        taskRef: job.id,
+        summary: summaryText,
+        scheduleOrDue: `${job.scheduledDate} ${job.scheduledTime || ""}`.trim(),
+        assignedBy: actor.name,
+        directPath: `/jobs/${job.id}`,
+        ctaLabel: "Set Updated Price",
+        entityType: "JOB",
+        entityId: job.id,
+      });
+    }
+
+    revalidatePath("/cleaner");
+    revalidatePath(`/jobs/${job.id}`);
+    revalidatePath("/jobs");
+    revalidatePath("/notifications");
+
+    return {
+      ok: true,
+      status: "PENDING_PRICE",
+      message: `"${serviceName}" is not in the website price list. Request sent to Sales & Admin (in-app + email) to provide the updated price.`,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      error:
+        err instanceof Error ? err.message : "Could not add extra service.",
+    };
+  }
+}
+
+export async function staffPriceJobExtraServiceAction(input: {
+  extraServiceId: string;
+  unitPriceExGst: number;
+}): Promise<{ ok: boolean; message?: string; error?: string }> {
+  try {
+    const actor = await requireUser();
+    const canPrice =
+      hasPermission(actor, "jobs:manage") ||
+      hasPermission(actor, "leads:write") ||
+      hasPermission(actor, "finance:view") ||
+      hasPermission(actor, "invoices:manage");
+    if (!canPrice) {
+      return { ok: false, error: "Not authorized to price extra services." };
+    }
+
+    const db = await getDb();
+    const unitPriceExGst = Number(input.unitPriceExGst);
+    if (!Number.isFinite(unitPriceExGst) || unitPriceExGst <= 0) {
+      return { ok: false, error: "Enter a valid Excl. GST price greater than 0." };
+    }
+
+    const extra = (
+      await db
+        .select()
+        .from(jobExtraServices)
+        .where(eq(jobExtraServices.id, input.extraServiceId))
+        .limit(1)
+    )[0];
+    if (!extra) return { ok: false, error: "Extra service request not found." };
+
+    const job = (
+      await db.select().from(jobs).where(eq(jobs.id, extra.jobId)).limit(1)
+    )[0];
+    if (!job) return { ok: false, error: "Job not found." };
+
+    const prevInclGst = Number(extra.totalInclGst || 0);
+    const totalExGst = Number((unitPriceExGst * extra.qty).toFixed(2));
+    const totalInclGst = Number((totalExGst * 1.1).toFixed(2));
+    const deltaIncl = Number((totalInclGst - prevInclGst).toFixed(2));
+    const nextJobTotal = Math.max(
+      0,
+      Number((job.totalAmount + deltaIncl).toFixed(2))
+    );
+
+    let nextPayout = job.cleanerPayoutAmount;
+    let cleanerUserId: string | null = null;
+    if (job.cleanerId) {
+      const assignedCleaner = (
+        await db
+          .select()
+          .from(cleaners)
+          .where(eq(cleaners.id, job.cleanerId))
+          .limit(1)
+      )[0];
+      if (assignedCleaner) {
+        cleanerUserId = assignedCleaner.userId;
+        if (assignedCleaner.rateType === "PERCENTAGE") {
+          nextPayout = Number(
+            ((nextJobTotal * assignedCleaner.agreedRate) / 100).toFixed(2)
+          );
+        }
+      }
+    }
+
+    const now = new Date().toISOString();
+    await db
+      .update(jobExtraServices)
+      .set({
+        unitPriceExGst,
+        totalInclGst,
+        status: "PRICED_BY_STAFF",
+        pricedByUserId: actor.id,
+        pricedAt: now,
+      })
+      .where(eq(jobExtraServices.id, extra.id));
+
+    await db
+      .update(jobs)
+      .set({
+        totalAmount: nextJobTotal,
+        cleanerPayoutAmount: nextPayout,
+        updatedAt: now,
+      })
+      .where(eq(jobs.id, job.id));
+
+    await logAudit(db, {
+      actorId: actor.id,
+      action: "JOB_EXTRA_SERVICE_PRICED",
+      entityType: "JOB",
+      entityId: job.id,
+      details: {
+        extraServiceId: extra.id,
+        serviceName: extra.serviceName,
+        qty: extra.qty,
+        unitPriceExGst,
+        totalInclGst,
+        newJobTotal: nextJobTotal,
+      },
+    });
+
+    // Notify cleaner in-app so they see the updated price & balance right away
+    const notifyTarget = cleanerUserId || extra.requestedByUserId;
+    if (notifyTarget && notifyTarget !== actor.id) {
+      await sendNotification(db, {
+        channel: "IN_APP",
+        recipientUserId: notifyTarget,
+        eventType: "JOB_EXTRA_PRICE_UPDATED",
+        title: `Price Updated (${job.id}): ${extra.qty}× ${extra.serviceName}`,
+        message: `${actor.name} set the price for ${extra.qty}× ${extra.serviceName} to A$${unitPriceExGst.toFixed(2)} ex. GST (A$${totalInclGst.toFixed(2)} incl. GST). Updated job total: A$${nextJobTotal.toFixed(2)}.`,
+        entityType: "JOB",
+        entityId: job.id,
+      });
+    }
+
+    revalidatePath(`/jobs/${job.id}`);
+    revalidatePath("/cleaner");
+    revalidatePath("/jobs");
+    revalidatePath("/notifications");
+
+    return {
+      ok: true,
+      message: `Updated "${extra.serviceName}" to A$${unitPriceExGst.toFixed(2)} ex. GST (+A$${totalInclGst.toFixed(2)} incl. GST). Job total is now A$${nextJobTotal.toFixed(2)}.`,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      error:
+        err instanceof Error ? err.message : "Could not update service price.",
+    };
+  }
+}
+
+export async function removeJobExtraServiceAction(
+  extraServiceId: string
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const actor = await requireUser();
+    const canRemove =
+      hasPermission(actor, "jobs:manage") ||
+      hasPermission(actor, "leads:write") ||
+      hasPermission(actor, "finance:view");
+    if (!canRemove) {
+      return { ok: false, error: "Not authorized to remove extra services." };
+    }
+
+    const db = await getDb();
+    const extra = (
+      await db
+        .select()
+        .from(jobExtraServices)
+        .where(eq(jobExtraServices.id, extraServiceId))
+        .limit(1)
+    )[0];
+    if (!extra) return { ok: false, error: "Extra service not found." };
+
+    const job = (
+      await db.select().from(jobs).where(eq(jobs.id, extra.jobId)).limit(1)
+    )[0];
+
+    const now = new Date().toISOString();
+    await db
+      .delete(jobExtraServices)
+      .where(eq(jobExtraServices.id, extra.id));
+
+    if (job && extra.totalInclGst && extra.totalInclGst > 0) {
+      const nextJobTotal = Math.max(
+        0,
+        Number((job.totalAmount - extra.totalInclGst).toFixed(2))
+      );
+      await db
+        .update(jobs)
+        .set({ totalAmount: nextJobTotal, updatedAt: now })
+        .where(eq(jobs.id, job.id));
+    }
+
+    await logAudit(db, {
+      actorId: actor.id,
+      action: "JOB_EXTRA_SERVICE_REMOVED",
+      entityType: "JOB",
+      entityId: extra.jobId,
+      details: {
+        extraServiceId: extra.id,
+        serviceName: extra.serviceName,
+        revertedInclGst: extra.totalInclGst || 0,
+      },
+    });
+
+    revalidatePath(`/jobs/${extra.jobId}`);
+    revalidatePath("/cleaner");
+    revalidatePath("/jobs");
+
+    return { ok: true };
+  } catch (err) {
+    return {
+      ok: false,
+      error:
+        err instanceof Error ? err.message : "Could not remove extra service.",
     };
   }
 }

@@ -496,3 +496,23 @@ export const refundRequests = sqliteTable("refund_requests", {
   refundPaymentId: text("refund_payment_id"),
   providerRefundId: text("provider_refund_id"),
 });
+
+export const jobExtraServices = sqliteTable("job_extra_services", {
+  id: text("id").primaryKey(), // EXT-YYMM-XXXXXX
+  jobId: text("job_id")
+    .notNull()
+    .references(() => jobs.id, { onDelete: "cascade" }),
+  serviceName: text("service_name").notNull(),
+  qty: integer("qty").notNull().default(1),
+  unitPriceExGst: real("unit_price_ex_gst"), // null when awaiting Sales/Admin price
+  totalInclGst: real("total_incl_gst"), // null when awaiting Sales/Admin price
+  status: text("status").notNull().default("PENDING_PRICE"), // AUTO_PRICED | PENDING_PRICE | PRICED_BY_STAFF
+  notes: text("notes"),
+  requestedByUserId: text("requested_by_user_id")
+    .notNull()
+    .references(() => users.id),
+  requestedByName: text("requested_by_name").notNull(),
+  pricedByUserId: text("priced_by_user_id").references(() => users.id),
+  pricedAt: text("priced_at"),
+  createdAt: text("created_at").notNull(),
+});

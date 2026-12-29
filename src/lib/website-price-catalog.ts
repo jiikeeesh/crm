@@ -178,6 +178,21 @@ for (const [k, v] of Object.entries(RAW_WEBSITE_ITEM_PRICES_EX_GST)) {
   NORMALIZED_PRICE_MAP.set(normalizeCatalogKey(k), v);
 }
 
+export interface WebsiteServiceCatalogItem {
+  name: string;
+  priceExGst: number;
+}
+
+/**
+ * Sorted list of all official Squeaky Kleaners website services & add-ons with Excl. GST pricing.
+ * Used by Cleaner Portal ("Add Extra Service") and invoice pickers.
+ */
+export const WEBSITE_SERVICE_CATALOG: WebsiteServiceCatalogItem[] = Object.entries(
+  RAW_WEBSITE_ITEM_PRICES_EX_GST
+)
+  .map(([name, priceExGst]) => ({ name, priceExGst }))
+  .sort((a, b) => a.name.localeCompare(b.name));
+
 /**
  * Looks up the official Squeaky Kleaners Excl. GST unit price (AUD) for a website quote item label.
  * Also supports inline price hints like "Balcony Patio Scrub ($70/balcony)" or "Custom Item ($85)".
