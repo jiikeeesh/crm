@@ -3,6 +3,7 @@ import type { Database } from "@/db";
 import { notifications, subscriptions, userGroups, users } from "@/db/schema";
 import { getSydneyTodayIso } from "@/lib/format";
 import { sendNotification } from "@/lib/notifications";
+import { extractTechomBilledCredits } from "@/lib/techom-sms";
 import {
   buildSubscriptionAdminReminderEmail,
   buildSubscriptionDeveloperEscalationEmail,
@@ -82,7 +83,7 @@ export async function runSubscriptionReminderSweep(
       .select({
         status: notifications.status,
         eventType: notifications.eventType,
-        message: notifications.message,
+        providerResponse: notifications.providerResponse,
       })
       .from(notifications)
       .where(eq(notifications.channel, "SMS"));
@@ -91,7 +92,7 @@ export async function runSubscriptionReminderSweep(
       (r) => r.status === "SENT" && r.eventType !== "INBOUND_SMS_REPLY"
     );
     smsCreditsUsed = sentOutbound.reduce(
-      (sum, r) => sum + Math.max(1, Math.ceil((r.message || "").length / 160)),
+      (sum, r) => sum + extractTechomBilledCredits(r.providerResponse),
       0
     );
     smsCreditsRemaining = Math.max(0, SMS_BUNDLE_CREDITS - smsCreditsUsed);

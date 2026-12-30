@@ -14,6 +14,23 @@ export function isTechomSmsConfigured(): boolean {
 }
 
 /**
+ * Extracts the exact `credits` number billed by Techom's API from a stored
+ * `notifications.provider_response` string (e.g. `..."credits":1...`).
+ * Falls back to 1 credit per sent SMS if not present.
+ */
+export function extractTechomBilledCredits(
+  providerResponse: string | null | undefined
+): number {
+  const raw = String(providerResponse || "");
+  const m = raw.match(/"credits"\s*:\s*"?(\d+(?:\.\d+)?)"?/i);
+  if (m && m[1]) {
+    const n = Number(m[1]);
+    if (Number.isFinite(n) && n > 0) return n;
+  }
+  return 1;
+}
+
+/**
  * Formats an Australian mobile/phone number into the exact digit-only format
  * expected by `sms.hosted-saas.com` (e.g. `61400123456`, no leading `+`).
  */

@@ -16,6 +16,7 @@ import {
   updateSubscriptionAction,
 } from "@/actions/subscriptions";
 import { runSubscriptionReminderSweep } from "@/lib/subscription-reminders";
+import { extractTechomBilledCredits } from "@/lib/techom-sms";
 import { formatCurrency, getSydneyTodayIso } from "@/lib/format";
 import { getDateTimeFormatter } from "@/lib/timezone";
 import {
@@ -81,7 +82,7 @@ export default async function OperationsRecordsPage() {
         id: notifications.id,
         status: notifications.status,
         eventType: notifications.eventType,
-        message: notifications.message,
+        providerResponse: notifications.providerResponse,
       })
       .from(notifications)
       .where(eq(notifications.channel, "SMS")),
@@ -95,7 +96,7 @@ export default async function OperationsRecordsPage() {
     (r) => r.status === "SENT" && r.eventType !== "INBOUND_SMS_REPLY"
   );
   const smsCreditsUsed = sentOutboundSms.reduce(
-    (sum, r) => sum + Math.max(1, Math.ceil((r.message || "").length / 160)),
+    (sum, r) => sum + extractTechomBilledCredits(r.providerResponse),
     0
   );
   const smsCreditsRemaining = Math.max(0, SMS_BUNDLE_CREDITS - smsCreditsUsed);
