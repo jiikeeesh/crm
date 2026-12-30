@@ -11,9 +11,13 @@ import {
   Search,
   Send,
   Star,
+  Trash2,
   XCircle,
 } from "lucide-react";
-import { reviewJobFeedbackAction } from "@/actions/reviews";
+import {
+  deleteJobReviewAction,
+  reviewJobFeedbackAction,
+} from "@/actions/reviews";
 
 export interface AnalyticsReviewItem {
   id: string;
@@ -38,10 +42,16 @@ export interface AnalyticsReviewItem {
 interface Props {
   reviews: AnalyticsReviewItem[];
   canApprove: boolean;
+  canDelete?: boolean;
   appBaseUrl: string;
 }
 
-export function AnalyticsReviewsHub({ reviews, canApprove, appBaseUrl }: Props) {
+export function AnalyticsReviewsHub({
+  reviews,
+  canApprove,
+  canDelete = false,
+  appBaseUrl,
+}: Props) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [query, setQuery] = useState("");
@@ -97,6 +107,33 @@ export function AnalyticsReviewsHub({ reviews, canApprove, appBaseUrl }: Props) 
         setFeedback({
           type: "err",
           text: res.error || "Could not update review status.",
+        });
+      }
+    });
+  }
+
+  function handleDelete(r: AnalyticsReviewItem) {
+    if (
+      typeof window !== "undefined" &&
+      !window.confirm(
+        `Delete review ${r.id} for ${r.customerName} (${r.jobId})? This cannot be undone.`
+      )
+    ) {
+      return;
+    }
+    setFeedback(null);
+    startTransition(async () => {
+      const res = await deleteJobReviewAction({ reviewId: r.id });
+      if (res.ok) {
+        setFeedback({
+          type: "ok",
+          text: res.message || `Review ${r.id} deleted.`,
+        });
+        router.refresh();
+      } else {
+        setFeedback({
+          type: "err",
+          text: res.error || "Could not delete review.",
         });
       }
     });
@@ -348,28 +385,42 @@ export function AnalyticsReviewsHub({ reviews, canApprove, appBaseUrl }: Props) 
                 </button>
               </div>
 
-              {canApprove && r.status === "SUBMITTED" && (
-                <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {canApprove && r.status === "SUBMITTED" && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={isPending}
+                      onClick={() => handleDecision(r.id, "DECLINE")}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold cursor-pointer disabled:opacity-50"
+                    >
+                      <XCircle className="w-3.5 h-3.5" />
+                      Keep Internal Only
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isPending}
+                      onClick={() => handleDecision(r.id, "APPROVE")}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                    >
+                      <Send className="w-3.5 h-3.5" />
+                      Approve &amp; Send Google Review Link
+                    </button>
+                  </>
+                )}
+                {canDelete && (
                   <button
                     type="button"
                     disabled={isPending}
-                    onClick={() => handleDecision(r.id, "DECLINE")}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold cursor-pointer disabled:opacity-50"
+                    onClick={() => handleDelete(r)}
+                    title="Delete this review"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold cursor-pointer disabled:opacity-50"
                   >
-                    <XCircle className="w-3.5 h-3.5" />
-                    Keep Internal Only
+                    <Trash2 className="w-3.5 h-3.5" />
+                    Delete
                   </button>
-                  <button
-                    type="button"
-                    disabled={isPending}
-                    onClick={() => handleDecision(r.id, "APPROVE")}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
-                  >
-                    <Send className="w-3.5 h-3.5" />
-                    Approve &amp; Send Google Review Link
-                  </button>
-                </div>
-              )}
+                )}
+              </div>
             </div>
           </div>
         ))}

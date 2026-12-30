@@ -354,6 +354,12 @@ export default async function AnalyticsPage({
           <AnalyticsReviewsHub
             reviews={serializedReviews}
             canApprove={canApproveReviews}
+            canDelete={
+              hasPermission(user, "records:delete") ||
+              hasPermission(user, "admin:manage") ||
+              user.groups.includes("OWNER") ||
+              isDeveloper
+            }
             appBaseUrl={appBaseUrl}
           />
         ) : activeTab === "calendar" && calendarBundle ? (

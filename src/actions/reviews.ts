@@ -149,6 +149,7 @@ export async function reviewJobFeedbackAction(input: {
 
     revalidatePath(`/jobs/${review.jobId}`);
     revalidatePath("/jobs");
+    revalidatePath("/analytics");
     revalidatePath("/notifications");
 
     return {
@@ -163,6 +164,65 @@ export async function reviewJobFeedbackAction(input: {
       ok: false,
       error:
         err instanceof Error ? err.message : "Could not process review approval.",
+    };
+  }
+}
+
+export async function deleteJobReviewAction(input: {
+  reviewId: string;
+}): Promise<{ ok: boolean; message?: string; error?: string }> {
+  try {
+    const actor = await requireUser();
+    const canDelete =
+      hasPermission(actor, "records:delete") ||
+      hasPermission(actor, "admin:manage") ||
+      actor.groups.includes("OWNER") ||
+      actor.groups.includes("DEVELOPER");
+    if (!canDelete) {
+      return {
+        ok: false,
+        error: "Only Admin / Owner or Developer can delete customer reviews.",
+      };
+    }
+
+    const db = await getDb();
+    const review = (
+      await db
+        .select()
+        .from(jobReviews)
+        .where(eq(jobReviews.id, input.reviewId))
+        .limit(1)
+    )[0];
+    if (!review) {
+      return { ok: false, error: "Review not found." };
+    }
+
+    await db.delete(jobReviews).where(eq(jobReviews.id, review.id));
+
+    await logAudit(db, {
+      actorId: actor.id,
+      action: "JOB_REVIEW_DELETED",
+      entityType: "JOB",
+      entityId: review.jobId,
+      details: {
+        reviewId: review.id,
+        customerName: review.customerName,
+        rating: review.rating,
+        status: review.status,
+      },
+    });
+
+    revalidatePath(`/jobs/${review.jobId}`);
+    revalidatePath("/analytics");
+
+    return {
+      ok: true,
+      message: `Review ${review.id} (${review.customerName}) deleted.`,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Could not delete review.",
     };
   }
 }
