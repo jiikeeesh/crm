@@ -3,8 +3,8 @@ import { notFound, redirect } from "next/navigation";
 import { and, desc, eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { ensureSeeded } from "@/db/seed";
+import { getCachedIntegrationSettings } from "@/lib/cache";
 import {
-  integrationSettings,
   jobs,
   leadActivities,
   leads,
@@ -116,7 +116,7 @@ export default async function LeadDetailPage({
       .from(paymentLinks)
       .where(eq(paymentLinks.leadId, id))
       .orderBy(desc(paymentLinks.createdAt)),
-    db.select().from(integrationSettings).limit(1),
+    getCachedIntegrationSettings(db),
     db
       .select()
       .from(notifications)
@@ -148,7 +148,7 @@ export default async function LeadDetailPage({
   );
   const salesStaff = allUsers.filter((u) => salesEligibleUserIds.has(u.id));
 
-  const paymentCfg = integrationRows[0];
+  const paymentCfg = integrationRows;
   const paymentLinksEnabled = Boolean(
     paymentCfg?.paymentProviderApproved &&
       paymentCfg.paymentProvider !== "NONE"

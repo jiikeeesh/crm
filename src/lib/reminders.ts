@@ -1,4 +1,4 @@
-import { and, gte, inArray } from "drizzle-orm";
+import { and, gte, inArray, isNull, ne, notInArray } from "drizzle-orm";
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 import type { Database } from "@/db";
 import { jobs, leads, notifications, payments } from "@/db/schema";
@@ -176,28 +176,43 @@ export async function runReminderSweep(db: Database): Promise<{
 
   const now = Date.now();
   const twelveHoursAgoIso = new Date(now - 12 * 3600_000).toISOString();
-  const [allLeads, allJobs, allPayments, recentReminders] = await Promise.all([
-    db.select().from(leads),
-    db.select().from(jobs),
-    db.select().from(payments),
-    db
-      .select({
-        eventType: notifications.eventType,
-        entityId: notifications.entityId,
-      })
-      .from(notifications)
-      .where(
-        and(
-          inArray(notifications.eventType, [
-            "FOLLOW_UP_REMINDER",
-            "DEPOSIT_REMINDER",
-            "UNASSIGNED_JOB_REMINDER",
-            "CASH_HANDOVER_REMINDER",
-          ]),
-          gte(notifications.createdAt, twelveHoursAgoIso)
-        )
-      ),
-  ]);
+  const [openLeads, unassignedOpenJobs, cashHeldPayments, recentReminders] =
+    await Promise.all([
+      db
+        .select()
+        .from(leads)
+        .where(notInArray(leads.status, ["BOOKED", "LOST"])),
+      db
+        .select()
+        .from(jobs)
+        .where(and(isNull(jobs.cleanerId), ne(jobs.status, "JOB_CLOSED"))),
+      db
+        .select()
+        .from(payments)
+        .where(
+          inArray(payments.status, [
+            "CASH_HELD_BY_CLEANER",
+            "REMITTANCE_PENDING",
+          ])
+        ),
+      db
+        .select({
+          eventType: notifications.eventType,
+          entityId: notifications.entityId,
+        })
+        .from(notifications)
+        .where(
+          and(
+            inArray(notifications.eventType, [
+              "FOLLOW_UP_REMINDER",
+              "DEPOSIT_REMINDER",
+              "UNASSIGNED_JOB_REMINDER",
+              "CASH_HANDOVER_REMINDER",
+            ]),
+            gte(notifications.createdAt, twelveHoursAgoIso)
+          )
+        ),
+    ]);
 
   const recentReminderKeys = new Set(
     recentReminders.map((r) => `${r.eventType}:${r.entityId || ""}`)
@@ -208,10 +223,8 @@ export async function runReminderSweep(db: Database): Promise<{
   let createdCount = 0;
 
   // 1. Overdue Lead Follow-Ups -> Remind Lead Owner
-  const overdueLeads = allLeads.filter(
+  const overdueLeads = openLeads.filter(
     (l) =>
-      l.status !== "BOOKED" &&
-      l.status !== "LOST" &&
       l.nextFollowUpAt &&
       new Date(l.nextFollowUpAt).getTime() < now
   );
@@ -232,7 +245,7 @@ export async function runReminderSweep(db: Database): Promise<{
   }
 
   // 2. Pending $100 Deposit Verifications -> Remind Managers/Owners
-  const pendingDeposits = allLeads.filter(
+  const pendingDeposits = openLeads.filter(
     (l) => l.status === "DEPOSIT_PENDING" || l.depositStatus === "SUBMITTED"
   );
   for (const l of pendingDeposits) {
@@ -250,9 +263,7 @@ export async function runReminderSweep(db: Database): Promise<{
   }
 
   // 3. Unassigned Confirmed Jobs -> Remind Managers/Owners
-  const unassignedJobs = allJobs.filter(
-    (j) => !j.cleanerId && j.status !== "JOB_CLOSED"
-  );
+  const unassignedJobs = unassignedOpenJobs;
   for (const j of unassignedJobs) {
     if (!wasReminded("UNASSIGNED_JOB_REMINDER", j.id)) {
       await notifyManagersAndOwners(db, {
@@ -268,10 +279,7 @@ export async function runReminderSweep(db: Database): Promise<{
   }
 
   // 4. Cash Held by Cleaners -> Remind Managers/Owners for Daily Handover
-  const cashHeld = allPayments.filter(
-    (p) =>
-      p.status === "CASH_HELD_BY_CLEANER" || p.status === "REMITTANCE_PENDING"
-  );
+  const cashHeld = cashHeldPayments;
   for (const p of cashHeld) {
     if (!wasReminded("CASH_HANDOVER_REMINDER", p.id)) {
       await notifyManagersAndOwners(db, {
@@ -287,7 +295,7 @@ export async function runReminderSweep(db: Database): Promise<{
 
   // 5. Automated 2-day client follow-up emails from info@squeakykleaners.com.au (Leads only)
   const [leadFollowUpEmailsSent, paymentSync] = await Promise.all([
-    runLeadTwoDayFollowUps(db, allLeads),
+    runLeadTwoDayFollowUps(db, openLeads),
     syncAllPendingPaymentLinks(db).catch(() => ({ checked: 0, newlyPaid: 0 })),
   ]);
   createdCount += leadFollowUpEmailsSent;

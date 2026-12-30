@@ -15,6 +15,7 @@ import {
 } from "@/db/schema";
 import { hashPassword, requirePermission } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
+import { invalidateServiceTypesCache } from "@/lib/cache";
 import { generateTemporaryPassword } from "@/lib/password";
 import { sendNotification } from "@/lib/notifications";
 import { buildTemporaryPasswordEmail } from "@/lib/titan-smtp";
@@ -592,6 +593,7 @@ export async function createServiceTypeAction(formData: FormData) {
     details: { category, name, description },
   });
 
+  invalidateServiceTypesCache();
   revalidatePath("/admin");
   revalidatePath("/leads");
 }
@@ -620,6 +622,7 @@ export async function toggleServiceTypeActiveAction(formData: FormData) {
     details: { name: existing.name, isActive: nextActive },
   });
 
+  invalidateServiceTypesCache();
   revalidatePath("/admin");
   revalidatePath("/leads");
 }

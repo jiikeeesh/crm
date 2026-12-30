@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { getDb } from "@/db";
 import { integrationSettings } from "@/db/schema";
+import { invalidateIntegrationSettingsCache } from "@/lib/cache";
 import { requirePermission, requireUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/rbac";
 import { logAudit } from "@/lib/audit";
@@ -84,6 +85,7 @@ export async function updateIntegrationsAction(formData: FormData) {
     },
   });
 
+  invalidateIntegrationSettingsCache();
   revalidatePath("/admin");
   revalidatePath("/leads");
   revalidatePath("/jobs");

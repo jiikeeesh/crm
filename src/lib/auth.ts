@@ -4,7 +4,8 @@ import { redirect } from "next/navigation";
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
-import { groupPermissions, userGroups, users } from "@/db/schema";
+import { userGroups, users } from "@/db/schema";
+import { getCachedPermissionsForGroups } from "@/lib/cache";
 import {
   hasPermission,
   type AuthUser,
@@ -185,19 +186,11 @@ export const getCurrentUser = cache(async (): Promise<AuthUser | null> => {
   if (!session) return null;
 
   const db = await getDb();
-  const [userRows, ugRows, gpRows] = await Promise.all([
+  const [userRows, ugRows] = await Promise.all([
     db.select().from(users).where(eq(users.id, session.userId)).limit(1),
     db
       .select({ groupId: userGroups.groupId })
       .from(userGroups)
-      .where(eq(userGroups.userId, session.userId)),
-    db
-      .select({ permission: groupPermissions.permission })
-      .from(groupPermissions)
-      .innerJoin(
-        userGroups,
-        eq(groupPermissions.groupId, userGroups.groupId)
-      )
       .where(eq(userGroups.userId, session.userId)),
   ]);
 
@@ -205,9 +198,7 @@ export const getCurrentUser = cache(async (): Promise<AuthUser | null> => {
   if (!user || !user.isActive) return null;
 
   const groupIds = ugRows.map((r) => r.groupId as GroupId);
-  const perms = Array.from(
-    new Set(gpRows.map((r) => r.permission as Permission))
-  );
+  const perms = await getCachedPermissionsForGroups(db, groupIds);
 
   return {
     id: user.id,

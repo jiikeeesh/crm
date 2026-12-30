@@ -4,6 +4,7 @@ import { getDb } from "@/db";
 import { groupPermissions, groups, userGroups } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
 import { ALL_PERMISSIONS } from "@/lib/rbac";
+import { invalidatePermissionsCache } from "@/lib/cache";
 
 const PROTECTED_SYSTEM_ROLES = new Set([
   "DEVELOPER",
@@ -47,6 +48,8 @@ export async function POST(request: Request) {
 
     const action = body.action;
     const db = await getDb();
+    // Invalidate 60s RBAC permission cache on any role/permission mutation
+    invalidatePermissionsCache();
 
     if (action === "SET_PERMISSIONS") {
       const groupId = String(body.groupId || "").trim().toUpperCase();

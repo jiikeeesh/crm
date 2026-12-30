@@ -3,9 +3,9 @@ import { notFound } from "next/navigation";
 import { and, desc, eq, isNull, or } from "drizzle-orm";
 import { getDb } from "@/db";
 import { ensureSeeded } from "@/db/seed";
+import { getCachedIntegrationSettings } from "@/lib/cache";
 import {
   cleaners,
-  integrationSettings,
   jobDispatchRequests,
   jobExtraServices,
   jobPhotos,
@@ -131,7 +131,7 @@ export default async function JobDetailPage({
       .from(paymentLinks)
       .where(eq(paymentLinks.jobId, job.id))
       .orderBy(desc(paymentLinks.createdAt)),
-    db.select().from(integrationSettings).limit(1),
+    getCachedIntegrationSettings(db),
     db
       .select()
       .from(jobPhotos)
@@ -155,7 +155,7 @@ export default async function JobDetailPage({
       .catch(() => []),
   ]);
 
-  const paymentCfg = integrationRows[0];
+  const paymentCfg = integrationRows;
   const paymentLinksEnabled = Boolean(
     paymentCfg?.paymentProviderApproved &&
       paymentCfg.paymentProvider !== "NONE"

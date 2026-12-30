@@ -2,11 +2,11 @@ import Link from "next/link";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { getDb } from "@/db";
 import { ensureSeeded } from "@/db/seed";
+import { getCachedServiceTypes } from "@/lib/cache";
 import {
   leadActivities,
   leads,
   notifications,
-  serviceTypes,
   userGroups,
   users,
 } from "@/db/schema";
@@ -105,10 +105,7 @@ export default async function LeadsPage({
       .from(leadActivities)
       .orderBy(desc(leadActivities.createdAt))
       .limit(120),
-    db
-      .select()
-      .from(serviceTypes)
-      .where(eq(serviceTypes.isActive, true)),
+    getCachedServiceTypes(db).then((rows) => rows.filter((st) => st.isActive)),
     canViewAllLeads
       ? Promise.resolve([])
       : db

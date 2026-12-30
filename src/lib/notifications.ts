@@ -1,7 +1,8 @@
 import { eq, inArray } from "drizzle-orm";
 import type { Database } from "@/db";
 import { nextRecordId } from "@/db/ids";
-import { integrationSettings, notifications, userGroups, users } from "@/db/schema";
+import { notifications, userGroups, users } from "@/db/schema";
+import { getCachedIntegrationSettings } from "@/lib/cache";
 import {
   buildStaffTaskAssignedEmail,
   isTitanSmtpConfigured,
@@ -66,14 +67,8 @@ export async function sendNotification(
   const channel = params.channel ?? "IN_APP";
   const now = new Date().toISOString();
 
-  // Load admin-configured messaging settings
-  const cfg = (
-    await db
-      .select()
-      .from(integrationSettings)
-      .where(eq(integrationSettings.id, "DEFAULT"))
-      .limit(1)
-  )[0];
+  // Load admin-configured messaging settings (60s in-memory cache)
+  const cfg = await getCachedIntegrationSettings(db);
 
   let status: "SENT" | "QUEUED" | "FAILED" = "SENT";
   let providerResponse: string | null = null;
