@@ -1,0 +1,584 @@
+import { NextResponse } from "next/server";
+import { getCurrentUser } from "@/lib/auth";
+import { hasPermission } from "@/lib/rbac";
+
+export interface ExtractedKeyword {
+  term: string;
+  count: number;
+  densityPct: number;
+  inTitle: boolean;
+  inH1: boolean;
+  inHeadings: boolean;
+}
+
+export interface TargetKeywordCheck {
+  keyword: string;
+  inTitle: boolean;
+  inH1: boolean;
+  inHeadings: boolean;
+  inMeta: boolean;
+  bodyCount: number;
+  status: "STRONG" | "PARTIAL" | "MISSING";
+  source: "USER_INPUT" | "COMPETITOR";
+}
+
+export interface KeywordHowToUsePlan {
+  model: string;
+  summary: string;
+  recommendedTitle: string;
+  recommendedMeta: string;
+  recommendedH1: string;
+  recommendedH2s: string[];
+  placementGuide: {
+    keyword: string;
+    intent: string;
+    whereToPlace: string;
+    exampleUsage: string;
+  }[];
+  faqIdeas: { question: string; answerTip: string }[];
+}
+
+export interface SeoKeywordAnalysisResponse {
+  myPage: {
+    url: string;
+    title: string;
+    metaDescription: string;
+    h1: string;
+    h2s: string[];
+    wordCount: number;
+    topSingleKeywords: ExtractedKeyword[];
+    topPhraseKeywords: ExtractedKeyword[];
+  };
+  competitorPage: {
+    url: string;
+    title: string;
+    h1: string;
+    wordCount: number;
+    topPhraseKeywords: ExtractedKeyword[];
+    missingOnMyPage: string[];
+  } | null;
+  targetChecks: TargetKeywordCheck[];
+  howToUsePlan: KeywordHowToUsePlan | null;
+  aiWarning?: string;
+  analyzedAt: string;
+}
+
+const STOP_WORDS = new Set([
+  "the", "and", "for", "that", "this", "with", "from", "your", "our", "are",
+  "was", "were", "will", "have", "has", "had", "not", "but", "you", "all",
+  "can", "her", "his", "one", "out", "day", "get", "use", "man", "new",
+  "now", "way", "may", "say", "who", "its", "let", "put", "too", "old",
+  "any", "same", "tell", "does", "set", "three", "want", "well", "also",
+  "more", "than", "into", "over", "such", "only", "most", "very", "just",
+  "when", "what", "which", "where", "there", "their", "they", "them", "then",
+  "about", "after", "before", "being", "between", "both", "could", "each",
+  "every", "first", "found", "great", "here", "home", "how", "including",
+  "like", "make", "many", "much", "need", "next", "other", "page", "please",
+  "read", "right", "should", "since", "some", "still", "take", "through",
+  "time", "under", "using", "while", "within", "without", "would", "years",
+  "per", "via", "com", "www", "http", "https", "html", "nbsp", "amp",
+  "click", "view", "menu", "skip", "content", "privacy", "policy", "terms",
+]);
+
+function isSafePublicUrl(raw: string): URL | null {
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
+    const host = parsed.hostname.toLowerCase();
+    if (
+      host === "localhost" ||
+      host === "127.0.0.1" ||
+      host === "0.0.0.0" ||
+      host.startsWith("10.") ||
+      host.startsWith("192.168.") ||
+      host.startsWith("172.16.") ||
+      host.endsWith(".local") ||
+      host.endsWith(".internal")
+    ) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function decodeEntities(input: string): string {
+  return input
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function stripTags(html: string): string {
+  return decodeEntities(html.replace(/<[^>]+>/g, " "));
+}
+
+interface ParsedPage {
+  url: string;
+  title: string;
+  metaDescription: string;
+  h1: string;
+  h2s: string[];
+  bodyText: string;
+  wordCount: number;
+  topSingleKeywords: ExtractedKeyword[];
+  topPhraseKeywords: ExtractedKeyword[];
+}
+
+function countOccurrences(haystackLower: string, needleLower: string): number {
+  const clean = needleLower.trim();
+  if (!clean) return 0;
+  const escaped = clean.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const re = new RegExp(`\\b${escaped}\\b`, "gi");
+  const matches = haystackLower.match(re);
+  return matches ? matches.length : 0;
+}
+
+async function fetchAndExtractPage(rawUrl: string): Promise<ParsedPage> {
+  const parsed = isSafePublicUrl(rawUrl);
+  if (!parsed) {
+    throw new Error(`Invalid public URL: ${rawUrl}`);
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 9000);
+  const res = await fetch(parsed.toString(), {
+    redirect: "follow",
+    signal: controller.signal,
+    headers: {
+      "User-Agent":
+        "Mozilla/5.0 (compatible; SqueakyKleanersKeywordAnalyzer/1.0; +https://squeakykleaners.com.au)",
+      Accept: "text/html,application/xhtml+xml",
+    },
+  });
+  clearTimeout(timer);
+
+  if (!res.ok) {
+    throw new Error(`Could not fetch ${parsed.hostname} (HTTP ${res.status}).`);
+  }
+
+  const html = await res.text();
+  const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+  const title = titleMatch ? stripTags(titleMatch[1]) : "";
+
+  const metaMatch =
+    html.match(
+      /<meta[^>]+name=["']description["'][^>]+content=["']([\s\S]*?)["'][^>]*>/i
+    ) ||
+    html.match(
+      /<meta[^>]+content=["']([\s\S]*?)["'][^>]+name=["']description["'][^>]*>/i
+    );
+  const metaDescription = metaMatch ? decodeEntities(metaMatch[1]) : "";
+
+  const h1Matches = Array.from(html.matchAll(/<h1[^>]*>([\s\S]*?)<\/h1>/gi));
+  const h1 = h1Matches[0] ? stripTags(h1Matches[0][1]) : "";
+
+  const h2Matches = Array.from(html.matchAll(/<h[23][^>]*>([\s\S]*?)<\/h[23]>/gi));
+  const h2s = h2Matches
+    .map((m) => stripTags(m[1]))
+    .filter((s) => s.length >= 2 && s.length <= 140)
+    .slice(0, 25);
+
+  const cleanedBodyHtml = html
+    .replace(/<script[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<noscript[\s\S]*?<\/noscript>/gi, " ")
+    .replace(/<svg[\s\S]*?<\/svg>/gi, " ");
+  const bodyText = stripTags(cleanedBodyHtml);
+
+  const rawTokens = bodyText
+    .toLowerCase()
+    .replace(/[^a-z0-9\s-]/g, " ")
+    .split(/\s+/)
+    .map((w) => w.replace(/^-+|-+$/g, ""))
+    .filter((w) => w.length >= 3 && !/^\d+$/.test(w));
+
+  const wordCount = rawTokens.length;
+  const titleLower = title.toLowerCase();
+  const h1Lower = h1.toLowerCase();
+  const headingsLower = h2s.join(" ").toLowerCase();
+
+  // 1-word keyword frequencies
+  const unigrams = new Map<string, number>();
+  for (const w of rawTokens) {
+    if (STOP_WORDS.has(w)) continue;
+    unigrams.set(w, (unigrams.get(w) || 0) + 1);
+  }
+
+  // 2-word and 3-word phrase frequencies
+  const phrases = new Map<string, number>();
+  for (let i = 0; i < rawTokens.length; i++) {
+    const w1 = rawTokens[i];
+    if (STOP_WORDS.has(w1)) continue;
+
+    if (i + 1 < rawTokens.length) {
+      const w2 = rawTokens[i + 1];
+      if (!STOP_WORDS.has(w2) && w1 !== w2) {
+        const bi = `${w1} ${w2}`;
+        phrases.set(bi, (phrases.get(bi) || 0) + 1);
+      }
+    }
+    if (i + 2 < rawTokens.length) {
+      const w2 = rawTokens[i + 1];
+      const w3 = rawTokens[i + 2];
+      if (!STOP_WORDS.has(w3) && w1 !== w3) {
+        const tri = `${w1} ${w2} ${w3}`;
+        phrases.set(tri, (phrases.get(tri) || 0) + 1);
+      }
+    }
+  }
+
+  const toList = (
+    map: Map<string, number>,
+    minCount: number,
+    limit: number
+  ): ExtractedKeyword[] =>
+    Array.from(map.entries())
+      .filter(([, count]) => count >= minCount)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, limit)
+      .map(([term, count]) => ({
+        term,
+        count,
+        densityPct:
+          wordCount > 0 ? Number(((count / wordCount) * 100).toFixed(2)) : 0,
+        inTitle: titleLower.includes(term),
+        inH1: h1Lower.includes(term),
+        inHeadings: headingsLower.includes(term),
+      }));
+
+  const topSingleKeywords = toList(unigrams, 2, 18);
+  const topPhraseKeywords = toList(phrases, 2, 22);
+
+  return {
+    url: res.url || parsed.toString(),
+    title,
+    metaDescription,
+    h1,
+    h2s,
+    bodyText,
+    wordCount,
+    topSingleKeywords,
+    topPhraseKeywords,
+  };
+}
+
+function extractJsonBlock(text: string): Record<string, unknown> | null {
+  const cleaned = text
+    .replace(/^```json\s*/i, "")
+    .replace(/^```\s*/i, "")
+    .replace(/\s*```$/i, "")
+    .trim();
+  try {
+    return JSON.parse(cleaned) as Record<string, unknown>;
+  } catch {
+    const start = cleaned.indexOf("{");
+    const end = cleaned.lastIndexOf("}");
+    if (start >= 0 && end > start) {
+      try {
+        return JSON.parse(cleaned.slice(start, end + 1)) as Record<
+          string,
+          unknown
+        >;
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  }
+}
+
+async function generateHowToUsePlan(params: {
+  myPage: ParsedPage;
+  competitorPage: ParsedPage | null;
+  targetChecks: TargetKeywordCheck[];
+}): Promise<{ plan: KeywordHowToUsePlan | null; warning?: string }> {
+  const apiKey = (process.env.GEMINI_API_KEY || "").trim();
+  if (!apiKey) {
+    return {
+      plan: null,
+      warning: "GEMINI_API_KEY is not configured — showing live keyword scan without AI action plan.",
+    };
+  }
+
+  const prompt = [
+    `You are a Senior Local SEO Strategist for Squeaky Kleaners Pty Ltd (Greater Sydney, NSW, Australia — squeakykleaners.com.au).`,
+    `Analyze the current page keywords, competitor keywords (if any), and target keywords pasted by the user, and produce a clear, practical "How to Use These Keywords" guide.`,
+    ``,
+    `MY PAGE: ${params.myPage.url}`,
+    `Current Title: ${params.myPage.title || "(missing)"}`,
+    `Current Meta: ${params.myPage.metaDescription || "(missing)"}`,
+    `Current H1: ${params.myPage.h1 || "(missing)"}`,
+    `Current H2/H3s: ${params.myPage.h2s.slice(0, 12).join(" | ") || "(none)"}`,
+    `Top Keywords Already on My Page: ${params.myPage.topPhraseKeywords.slice(0, 12).map((k) => `${k.term} (${k.count}x)`).join(", ")}`,
+    ...(params.competitorPage
+      ? [
+          ``,
+          `COMPETITOR / OTHER SITE: ${params.competitorPage.url}`,
+          `Competitor Title: ${params.competitorPage.title}`,
+          `Competitor H1: ${params.competitorPage.h1}`,
+          `Competitor Top Phrases: ${params.competitorPage.topPhraseKeywords.slice(0, 12).map((k) => `${k.term} (${k.count}x)`).join(", ")}`,
+        ]
+      : []),
+    ``,
+    `TARGET / GAP KEYWORDS TO ANALYZE:`,
+    params.targetChecks
+      .slice(0, 20)
+      .map(
+        (t) =>
+          `- "${t.keyword}" [${t.status}] (Title:${t.inTitle ? "Y" : "N"}, H1:${t.inH1 ? "Y" : "N"}, H2:${t.inHeadings ? "Y" : "N"}, Meta:${t.inMeta ? "Y" : "N"}, Body:${t.bodyCount}x)`
+      )
+      .join("\n") || "(None pasted — base recommendations on current page & Sydney local SEO)",
+    ``,
+    `Return ONLY valid JSON matching this exact structure (no markdown fences):`,
+    `{`,
+    `  "summary": "2-3 sentence executive summary of keyword coverage and biggest ranking opportunity.",`,
+    `  "recommendedTitle": "Optimized SEO Title under 60 chars using primary keywords",`,
+    `  "recommendedMeta": "Optimized Meta Description under 155 chars with CTA",`,
+    `  "recommendedH1": "Natural, high-converting H1 heading",`,
+    `  "recommendedH2s": ["H2 suggestion 1", "H2 suggestion 2", "H2 suggestion 3", "H2 suggestion 4"],`,
+    `  "placementGuide": [`,
+    `    { "keyword": "exact keyword", "intent": "Commercial / Local / Informational", "whereToPlace": "Exact placement (e.g. Title + Hero H1 + 1st paragraph)", "exampleUsage": "Natural 1-sentence copy example for Squeaky Kleaners Sydney" }`,
+    `  ],`,
+    `  "faqIdeas": [`,
+    `    { "question": "Customer FAQ using target keyword?", "answerTip": "Concise 1-2 sentence answer tip" }`,
+    `  ]`,
+    `}`,
+  ].join("\n");
+
+  const models = Array.from(
+    new Set([
+      ...(process.env.GEMINI_MODEL ? [process.env.GEMINI_MODEL.trim()] : []),
+      "gemini-flash-lite-latest",
+      "gemini-flash-latest",
+    ])
+  );
+
+  for (const model of models) {
+    try {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{ role: "user", parts: [{ text: prompt }] }],
+            generationConfig: {
+              temperature: 0.35,
+              maxOutputTokens: 1600,
+              responseMimeType: "application/json",
+            },
+          }),
+        }
+      );
+      if (!res.ok) continue;
+      const payload = (await res.json()) as {
+        candidates?: { content?: { parts?: { text?: string }[] } }[];
+      };
+      const rawText =
+        payload.candidates?.[0]?.content?.parts
+          ?.map((p) => p.text || "")
+          .join("\n") || "";
+      const json = extractJsonBlock(rawText);
+      if (!json) continue;
+
+      return {
+        plan: {
+          model,
+          summary: String(json.summary || ""),
+          recommendedTitle: String(json.recommendedTitle || ""),
+          recommendedMeta: String(json.recommendedMeta || ""),
+          recommendedH1: String(json.recommendedH1 || ""),
+          recommendedH2s: Array.isArray(json.recommendedH2s)
+            ? json.recommendedH2s.map(String).filter(Boolean).slice(0, 8)
+            : [],
+          placementGuide: Array.isArray(json.placementGuide)
+            ? json.placementGuide
+                .map((item) => {
+                  const obj = item as Record<string, unknown>;
+                  return {
+                    keyword: String(obj.keyword || ""),
+                    intent: String(obj.intent || "Local / Commercial"),
+                    whereToPlace: String(obj.whereToPlace || ""),
+                    exampleUsage: String(obj.exampleUsage || ""),
+                  };
+                })
+                .filter((x) => x.keyword)
+                .slice(0, 12)
+            : [],
+          faqIdeas: Array.isArray(json.faqIdeas)
+            ? json.faqIdeas
+                .map((item) => {
+                  const obj = item as Record<string, unknown>;
+                  return {
+                    question: String(obj.question || ""),
+                    answerTip: String(obj.answerTip || ""),
+                  };
+                })
+                .filter((x) => x.question)
+                .slice(0, 6)
+            : [],
+        },
+      };
+    } catch {
+      continue;
+    }
+  }
+
+  return {
+    plan: null,
+    warning: "AI advisor was temporarily busy — live keyword scan completed.",
+  };
+}
+
+export async function POST(request: Request) {
+  const user = await getCurrentUser();
+  if (!user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  if (
+    !hasPermission(user, "seo:hub") &&
+    !hasPermission(user, "seo:search_console") &&
+    !hasPermission(user, "analytics:view") &&
+    !hasPermission(user, "admin:manage")
+  ) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+
+  try {
+    const body = (await request.json()) as {
+      myPageUrl?: string;
+      competitorUrl?: string;
+      targetKeywords?: string;
+    };
+
+    const myPageUrl = (
+      body.myPageUrl || "https://squeakykleaners.com.au/"
+    ).trim();
+    const competitorUrl = (body.competitorUrl || "").trim();
+    const rawKeywords = (body.targetKeywords || "").trim();
+
+    const myPage = await fetchAndExtractPage(myPageUrl);
+
+    let competitorPage: ParsedPage | null = null;
+    if (competitorUrl) {
+      competitorPage = await fetchAndExtractPage(competitorUrl);
+    }
+
+    // Parse user-pasted keywords (newline or comma separated)
+    const userKeywords = Array.from(
+      new Set(
+        rawKeywords
+          .split(/[\n,;]+/)
+          .map((k) => k.trim())
+          .filter((k) => k.length >= 2 && k.length <= 90)
+      )
+    ).slice(0, 30);
+
+    const myBodyLower = myPage.bodyText.toLowerCase();
+    const myTitleLower = myPage.title.toLowerCase();
+    const myH1Lower = myPage.h1.toLowerCase();
+    const myHeadingsLower = myPage.h2s.join(" ").toLowerCase();
+    const myMetaLower = myPage.metaDescription.toLowerCase();
+
+    const evaluateKeyword = (
+      kw: string,
+      source: "USER_INPUT" | "COMPETITOR"
+    ): TargetKeywordCheck => {
+      const lower = kw.toLowerCase();
+      const inTitle = myTitleLower.includes(lower);
+      const inH1 = myH1Lower.includes(lower);
+      const inHeadings = myHeadingsLower.includes(lower);
+      const inMeta = myMetaLower.includes(lower);
+      const bodyCount = countOccurrences(myBodyLower, lower);
+      const placements = [inTitle, inH1, inHeadings, inMeta].filter(Boolean).length;
+      const status: "STRONG" | "PARTIAL" | "MISSING" =
+        bodyCount === 0 && placements === 0
+          ? "MISSING"
+          : (inTitle || inH1) && bodyCount >= 2
+            ? "STRONG"
+            : "PARTIAL";
+      return {
+        keyword: kw,
+        inTitle,
+        inH1,
+        inHeadings,
+        inMeta,
+        bodyCount,
+        status,
+        source,
+      };
+    };
+
+    const targetChecks: TargetKeywordCheck[] = userKeywords.map((k) =>
+      evaluateKeyword(k, "USER_INPUT")
+    );
+
+    const missingOnMyPage: string[] = [];
+    if (competitorPage) {
+      const existingSet = new Set(userKeywords.map((k) => k.toLowerCase()));
+      for (const ck of competitorPage.topPhraseKeywords.slice(0, 15)) {
+        const bodyCount = countOccurrences(myBodyLower, ck.term);
+        if (bodyCount === 0) {
+          missingOnMyPage.push(ck.term);
+        }
+        if (!existingSet.has(ck.term.toLowerCase()) && targetChecks.length < 30) {
+          existingSet.add(ck.term.toLowerCase());
+          targetChecks.push(evaluateKeyword(ck.term, "COMPETITOR"));
+        }
+      }
+    }
+
+    const ai = await generateHowToUsePlan({
+      myPage,
+      competitorPage,
+      targetChecks,
+    });
+
+    const response: SeoKeywordAnalysisResponse = {
+      myPage: {
+        url: myPage.url,
+        title: myPage.title,
+        metaDescription: myPage.metaDescription,
+        h1: myPage.h1,
+        h2s: myPage.h2s,
+        wordCount: myPage.wordCount,
+        topSingleKeywords: myPage.topSingleKeywords,
+        topPhraseKeywords: myPage.topPhraseKeywords,
+      },
+      competitorPage: competitorPage
+        ? {
+            url: competitorPage.url,
+            title: competitorPage.title,
+            h1: competitorPage.h1,
+            wordCount: competitorPage.wordCount,
+            topPhraseKeywords: competitorPage.topPhraseKeywords,
+            missingOnMyPage,
+          }
+        : null,
+      targetChecks,
+      howToUsePlan: ai.plan,
+      aiWarning: ai.warning,
+      analyzedAt: new Date().toISOString(),
+    };
+
+    return NextResponse.json(response);
+  } catch (err) {
+    return NextResponse.json(
+      {
+        error:
+          err instanceof Error
+            ? err.message
+            : "Could not complete keyword analysis.",
+      },
+      { status: 500 }
+    );
+  }
+}

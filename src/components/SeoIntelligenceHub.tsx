@@ -6,6 +6,7 @@ import type { SeoPageAuditResult } from "@/app/api/seo/audit/route";
 import type { GeminiSeoAnalysisResponse } from "@/app/api/seo/gemini/route";
 import type { SavedSeoRecord } from "@/app/api/seo/records/route";
 import { ConfirmModal } from "@/components/ConfirmModal";
+import { SeoKeywordAnalyzerCard } from "@/components/SeoKeywordAnalyzerCard";
 import {
   AlertCircle,
   BarChart3,
@@ -1966,6 +1967,12 @@ export function SeoIntelligenceHub({
           )}
         </div>
       </div>
+
+      {/* Keyword Scanner, Competitor Gap & How-to-Use Analyzer */}
+      <SeoKeywordAnalyzerCard
+        sitemapUrls={sitemapUrls}
+        defaultUrl={auditUrl || DEFAULT_AUDIT_URLS[0]}
+      />
 
       <ConfirmModal
         open={Boolean(confirmDeleteSeo)}
