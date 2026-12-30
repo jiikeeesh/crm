@@ -516,3 +516,24 @@ export const jobExtraServices = sqliteTable("job_extra_services", {
   pricedAt: text("priced_at"),
   createdAt: text("created_at").notNull(),
 });
+
+export const jobReviews = sqliteTable("job_reviews", {
+  id: text("id").primaryKey(), // REV-YYMM-XXXXXX
+  jobId: text("job_id")
+    .notNull()
+    .references(() => jobs.id, { onDelete: "cascade" }),
+  leadId: text("lead_id").references(() => leads.id, { onDelete: "set null" }),
+  token: text("token").notNull().unique(),
+  customerName: text("customer_name").notNull(),
+  customerEmail: text("customer_email"),
+  customerPhone: text("customer_phone"),
+  serviceType: text("service_type").notNull(),
+  rating: integer("rating"), // 1..5 once submitted
+  comment: text("comment"),
+  status: text("status").notNull().default("PENDING_CUSTOMER"), // PENDING_CUSTOMER | SUBMITTED | APPROVED | DECLINED
+  submittedAt: text("submitted_at"),
+  reviewedById: text("reviewed_by_id").references(() => users.id),
+  reviewedAt: text("reviewed_at"),
+  googleLinkSentAt: text("google_link_sent_at"),
+  createdAt: text("created_at").notNull(),
+});

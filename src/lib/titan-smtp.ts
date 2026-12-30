@@ -1,6 +1,8 @@
 import tls from "node:tls";
 import {
   buildItemizedQuoteRows,
+  cleanDisplayExtraNote,
+  cleanDisplayTiming,
   getFloorAccessLabel,
   getParkingOrSlotLabel,
   parseQuoteScopeDetails,
@@ -602,7 +604,7 @@ export function buildPaymentReceivedEmail(params: {
   const gstPortion = Number((params.amount - subtotalExGst).toFixed(2));
   const amountFormatted = `A$${params.amount.toFixed(2)}`;
   const kindLabel =
-    params.paymentKind === "DEPOSIT" ? "Advance Deposit" : "Service Payment";
+    params.paymentKind === "DEPOSIT" ? "Booking Deposit" : "Service Payment";
   const isHandCash =
     params.paymentMethod === "CASH_TO_CLEANER" ||
     params.paymentMethod === "HAND_CASH" ||
@@ -631,14 +633,16 @@ export function buildPaymentReceivedEmail(params: {
   const scope = parseQuoteScopeDetails(params.notes);
   const floorLabel = getFloorAccessLabel(params.serviceType, scope.floor);
   const parkingLabel = getParkingOrSlotLabel(params.serviceType, scope.parking);
+  const displayTiming = cleanDisplayTiming(scope.timing, null, scope.parking);
+  const displayExtra = cleanDisplayExtraNote(scope.extra, null);
   const scopeTextLines = [
     ...(params.serviceType ? [`Service: ${params.serviceType}`] : []),
     ...(scope.websiteRef ? [`Website Ref: ${scope.websiteRef}`] : []),
     ...(scope.items.length > 0 ? [`Items: ${scope.items.join(", ")}`] : []),
     ...(scope.floor ? [`${floorLabel}: ${scope.floor}`] : []),
     ...(scope.parking ? [`${parkingLabel}: ${scope.parking}`] : []),
-    ...(scope.timing ? [`Timing: ${scope.timing}`] : []),
-    ...(scope.extra ? [`Additional Notes: ${scope.extra}`] : []),
+    ...(displayTiming ? [`Timing: ${displayTiming}`] : []),
+    ...(displayExtra ? [`Additional Notes: ${displayExtra}`] : []),
     ...(scope.plainNote ? [`Service Details: ${scope.plainNote}`] : []),
     ...(params.jobTotal && params.jobTotal > 0
       ? [`Overall Job Total (incl. GST): A$${params.jobTotal.toFixed(2)} AUD`]
@@ -1026,7 +1030,7 @@ export function buildPaymentRequestEmail(params: {
   const formatPriorPaymentLabel = (p: { kind: string; method: string }) => {
     const k =
       p.kind === "DEPOSIT"
-        ? "Advance Booking Deposit"
+        ? "Booking Deposit"
         : p.kind === "BALANCE"
           ? "Balance Payment"
           : p.kind === "ADJUSTMENT"
@@ -1047,7 +1051,7 @@ export function buildPaymentRequestEmail(params: {
   const floorLabel = getFloorAccessLabel(params.serviceType, scope.floor);
   const parkingLabel = getParkingOrSlotLabel(params.serviceType, scope.parking);
   const baseSubject = isDeposit
-    ? `Action Required: ${amountFormatted} Advance Deposit to Confirm Your Booking (${params.refTag}) — Squeaky Kleaners`
+    ? `Action Required: ${amountFormatted} Booking Deposit to Confirm Your Booking (${params.refTag}) — Squeaky Kleaners`
     : `Payment Request (${amountFormatted}) for Your Cleaning Service (${params.refTag}) — Squeaky Kleaners`;
   const subject = sandboxMode ? `[SANDBOX TEST] ${baseSubject}` : baseSubject;
 
@@ -1056,7 +1060,7 @@ export function buildPaymentRequestEmail(params: {
     `Hi ${params.customerName},`,
     ``,
     isDeposit
-      ? `Thank you for choosing Squeaky Kleaners! To lock in your booking, please complete your ${amountFormatted} advance deposit using the details below.`
+      ? `Thank you for choosing Squeaky Kleaners! To lock in your booking, please complete your ${amountFormatted} booking deposit using the details below.`
       : `Thank you for choosing Squeaky Kleaners! Please complete your remaining balance payment of ${amountFormatted} using the details below.`,
     ``,
     `Booking / Lead Ref: ${params.refTag}`,
@@ -1298,7 +1302,7 @@ export function buildPaymentRequestEmail(params: {
     <p style="margin:0 0 20px;font-size:14px;line-height:1.6;color:#475569;">
       ${
         isDeposit
-          ? `Thanks for choosing Squeaky Kleaners! To lock in your booking slot and assign your cleaner, please complete your <strong style="color:#07222b;">${escapeHtml(amountFormatted)} advance deposit</strong> ($100 + 10% GST).`
+          ? `Thanks for choosing Squeaky Kleaners! To lock in your booking slot and assign your cleaner, please complete your <strong style="color:#07222b;">${escapeHtml(amountFormatted)} booking deposit</strong> ($100 + 10% GST).`
           : `Thanks for choosing Squeaky Kleaners! Please review your complete payment breakdown below and complete your remaining balance of <strong style="color:#07222b;">${escapeHtml(amountFormatted)}</strong>.`
       }
     </p>
@@ -1308,7 +1312,7 @@ export function buildPaymentRequestEmail(params: {
       ${detailRows.join("")}
       <tr style="background:#e9f6f8;">
         <td style="padding:13px 16px;color:#07222b;font-weight:700;font-size:13.5px;">
-          ${isDeposit ? "Advance Deposit Due Now" : "Remaining Balance Due Now"}
+          ${isDeposit ? "Booking Deposit Due Now" : "Remaining Balance Due Now"}
           <div style="font-weight:500;color:#475569;font-size:11px;margin-top:2px;">A$${dueExGst.toFixed(2)} ex. GST + A$${dueGst.toFixed(2)} GST (10%)</div>
         </td>
         <td style="padding:13px 16px;font-weight:800;font-size:19px;text-align:right;color:#0a6c7a;vertical-align:middle;">
@@ -1324,7 +1328,7 @@ export function buildPaymentRequestEmail(params: {
     subject,
     text,
     html: wrapBrandedHtml(
-      isDeposit ? "Advance Deposit Request" : "Balance Payment Request",
+      isDeposit ? "Booking Deposit Request" : "Balance Payment Request",
       "Secure Payment",
       bodyHtml
     ),
@@ -1615,6 +1619,12 @@ export function buildLeadQuoteInvoiceEmail(params: {
   const scope = parseQuoteScopeDetails(params.notes);
   const floorLabel = getFloorAccessLabel(params.serviceType, scope.floor);
   const parkingLabel = getParkingOrSlotLabel(params.serviceType, scope.parking);
+  const displayTiming = cleanDisplayTiming(
+    scope.timing,
+    params.preferredDate,
+    scope.parking
+  );
+  const displayExtra = cleanDisplayExtraNote(scope.extra, params.serviceAddress);
   const serviceTerms = resolveServiceTerms(params.serviceType);
   const lineItems = buildItemizedQuoteRows({
     serviceTitle: params.serviceType,
@@ -1637,8 +1647,8 @@ export function buildLeadQuoteInvoiceEmail(params: {
     ...(scope.items.length > 0 ? [`Items Included: ${scope.items.join(", ")}`] : []),
     ...(scope.floor ? [`${floorLabel}: ${scope.floor}`] : []),
     ...(scope.parking ? [`${parkingLabel}: ${scope.parking}`] : []),
-    ...(scope.timing ? [`Timing: ${scope.timing}`] : []),
-    ...(scope.extra ? [`Additional Notes: ${scope.extra}`] : []),
+    ...(displayTiming ? [`Timing: ${displayTiming}`] : []),
+    ...(displayExtra ? [`Additional Notes: ${displayExtra}`] : []),
     ...(scope.plainNote ? [`Details: ${scope.plainNote}`] : []),
     ``,
     `PRICE BREAKDOWN:`,
@@ -1650,8 +1660,8 @@ export function buildLeadQuoteInvoiceEmail(params: {
     `GST (10%): + A$${gstPortion.toFixed(2)}`,
     `Overall Total (incl. GST): ${formattedTotal}`,
     ``,
-    `ADVANCE BOOKING DEPOSIT CLAUSE:`,
-    `To confirm your booking, an advance deposit of A$100.00 + 10% GST (A$10.00) = A$110.00 AUD is required (deducted from your final balance).`,
+    `BOOKING DEPOSIT CLAUSE:`,
+    `To confirm your booking, a booking deposit of A$100.00 + 10% GST (A$10.00) = A$110.00 AUD is required (deducted from your final balance).`,
     ``,
     `If you are okay with this quote, please click the link below to proceed — our team will be notified and our system will automatically send your secure 30-minute Square advance payment link & QR code right away:`,
     params.approvalUrl,
@@ -1677,8 +1687,8 @@ export function buildLeadQuoteInvoiceEmail(params: {
       ${scope.items.length > 0 ? `<tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;vertical-align:top;">Items Included</td><td style="padding:6px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(scope.items.join(", "))}</td></tr>` : ""}
       ${scope.floor ? `<tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;">${escapeHtml(floorLabel)}</td><td style="padding:6px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(scope.floor)}</td></tr>` : ""}
       ${scope.parking ? `<tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;">${escapeHtml(parkingLabel)}</td><td style="padding:6px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(scope.parking)}</td></tr>` : ""}
-      ${scope.timing ? `<tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;">Timing</td><td style="padding:6px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(scope.timing)}</td></tr>` : ""}
-      ${scope.extra ? `<tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;">Notes</td><td style="padding:6px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(scope.extra)}</td></tr>` : ""}
+      ${displayTiming ? `<tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;">Timing</td><td style="padding:6px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(displayTiming)}</td></tr>` : ""}
+      ${displayExtra ? `<tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;">Notes</td><td style="padding:6px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(displayExtra)}</td></tr>` : ""}
       ${scope.plainNote ? `<tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;">Details</td><td style="padding:6px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(scope.plainNote)}</td></tr>` : ""}
       ${
         lineItems.length > 1
@@ -1697,7 +1707,7 @@ export function buildLeadQuoteInvoiceEmail(params: {
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 18px;">
       <tr>
         <td style="background:#fffbeb;border:1px solid #fde68a;border-left:4px solid #f5b841;border-radius:10px;padding:12px 14px;font-size:12.5px;line-height:1.55;color:#78350f;">
-          <strong style="color:#92400e;">Advance Booking Deposit Clause:</strong> To confirm your booking, an advance deposit of <strong>A$100.00 + 10% GST (A$10.00) = A$110.00 AUD</strong> is required (deducted from your final balance). Clicking the button below will automatically email you your secure 30-minute Square payment link &amp; QR code right away.
+          <strong style="color:#92400e;">Booking Deposit Clause:</strong> To confirm your booking, a booking deposit of <strong>A$100.00 + 10% GST (A$10.00) = A$110.00 AUD</strong> is required (deducted from your final balance). Clicking the button below will automatically email you your secure 30-minute Square payment link &amp; QR code right away.
         </td>
       </tr>
     </table>
@@ -1808,7 +1818,7 @@ export function buildFinalJobInvoiceEmail(params: {
   const formatPaymentLabel = (p: { kind: string; method: string }) => {
     const k =
       p.kind === "DEPOSIT"
-        ? "Advance Booking Deposit"
+        ? "Booking Deposit"
         : p.kind === "BALANCE"
           ? "Final Balance Payment"
           : p.kind === "ADJUSTMENT"
@@ -1952,7 +1962,7 @@ export function buildFinalJobInvoiceEmail(params: {
     </table>
     ${excludedBlockHtml}
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:12px;padding:14px 16px;margin-bottom:16px;font-size:13px;">
-      <tr><td colspan="2" style="padding:0 0 6px;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.04em;color:#166534;">Payment Breakdown (Advance Deposit &amp; Balance)</td></tr>
+      <tr><td colspan="2" style="padding:0 0 6px;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.04em;color:#166534;">Payment Breakdown (Booking Deposit &amp; Balance)</td></tr>
       ${paymentRowsHtml}
       <tr><td style="padding:8px 0 4px;color:#166534;font-weight:800;border-top:1px solid #bbf7d0;">Total Paid (incl. GST)</td><td style="padding:8px 0 4px;font-size:16px;font-weight:800;text-align:right;color:#15803d;border-top:1px solid #bbf7d0;">A$${totalPaid.toFixed(2)} AUD</td></tr>
       <tr><td style="padding:4px 0 0;color:#475569;font-weight:600;">Remaining Balance Due</td><td style="padding:4px 0 0;font-weight:700;text-align:right;color:#0f172a;">A$${balanceDue.toFixed(2)} AUD</td></tr>
@@ -1976,13 +1986,15 @@ export function buildFinalJobInvoiceEmail(params: {
 export function getBankTransferDetails(): {
   accountName: string;
   bsb: string;
-  accountNumber: string | null;
+  accountNumber: string;
 } {
   return {
     accountName:
-      (process.env.BANK_ACCOUNT_NAME || "").trim() || "Ritesh Dev",
-    bsb: (process.env.BANK_BSB || "").trim() || "067-873",
-    accountNumber: (process.env.BANK_ACCOUNT_NUMBER || "").trim() || null,
+      (process.env.BANK_ACCOUNT_NAME || "").trim() ||
+      "SQUEAKY KLEANERS PTY LTD",
+    bsb: (process.env.BANK_BSB || "").trim() || "067873",
+    accountNumber:
+      (process.env.BANK_ACCOUNT_NUMBER || "").trim() || "13323646",
   };
 }
 
@@ -2357,6 +2369,73 @@ export function buildStaffTaskAssignedEmail(params: {
       isNoReply: true,
       fromAdministrative: true,
     }),
+  };
+}
+
+export function buildInternalReviewRequestEmail(params: {
+  customerName: string;
+  jobId: string;
+  serviceType: string;
+  serviceAddress?: string | null;
+  internalReviewUrl: string;
+}): { subject: string; text: string; html: string } {
+  const greeting = params.customerName.trim() || "Valued Customer";
+  const serviceName = (params.serviceType || "").trim() || "Cleaning Service";
+
+  const subject = `How Was Your ${serviceName}? Share Quick Feedback — Squeaky Kleaners`;
+
+  const text = [
+    `Hi ${greeting},`,
+    ``,
+    `Thank you for choosing Squeaky Kleaners for your ${serviceName} (${params.jobId})!`,
+    params.serviceAddress ? `Property: ${params.serviceAddress}` : null,
+    ``,
+    `We hope everything is sparkling clean! Could you spare 30 seconds to share your quick feedback directly with our Sydney team?`,
+    ``,
+    `Share Your Feedback: ${params.internalReviewUrl}`,
+    ``,
+    `If anything wasn't 100% to your satisfaction, let us know on the form or call 02 9070 3139 right away so we can make it right.`,
+    ``,
+    `Warm regards,`,
+    `Squeaky Kleaners Team`,
+    `Greater Sydney, NSW, Australia | squeakykleaners.com.au`,
+  ]
+    .filter((l) => l !== null)
+    .join("\n");
+
+  const bodyHtml = `
+    <p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#334155;">
+      Hi <strong>${escapeHtml(greeting)}</strong>,
+    </p>
+    <p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#334155;">
+      Thank you for choosing <strong>Squeaky Kleaners</strong> for your <strong>${escapeHtml(serviceName)}</strong> (Job <strong>${escapeHtml(params.jobId)}</strong>)!
+    </p>
+    ${params.serviceAddress ? `<p style="margin:0 0 16px;font-size:13px;color:#475569;">Property: <strong>${escapeHtml(params.serviceAddress)}</strong></p>` : ""}
+    <p style="margin:0 0 20px;font-size:14px;line-height:1.6;color:#334155;">
+      We'd love to hear how our team did! Please take 30 seconds to rate your clean using our quick feedback form below:
+    </p>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-bottom:18px;">
+      <tr><td align="center">
+        <table role="presentation" cellspacing="0" cellpadding="0" border="0"><tr>
+          <td align="center" bgcolor="#0a6c7a" style="border-radius:10px;background-color:#0a6c7a;">
+            <a href="${escapeHtml(params.internalReviewUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:14px 28px;font-size:14px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:10px;">Rate Your Clean &rarr;</a>
+          </td>
+        </tr></table>
+      </td></tr>
+    </table>
+    <p style="margin:0;font-size:12px;line-height:1.5;color:#64748b;text-align:center;">
+      Or open this link: <a href="${escapeHtml(params.internalReviewUrl)}" style="color:#0a6c7a;word-break:break-all;">${escapeHtml(params.internalReviewUrl)}</a>
+    </p>
+  `;
+
+  return {
+    subject,
+    text,
+    html: wrapBrandedHtml(
+      "How Was Your Clean?",
+      "Squeaky Kleaners Feedback",
+      bodyHtml
+    ),
   };
 }
 

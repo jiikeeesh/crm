@@ -9,6 +9,8 @@ import {
 import { BRAND_LOGO_PNG_BASE64 } from "@/lib/brand-logo-b64";
 import {
   buildItemizedQuoteRows,
+  cleanDisplayExtraNote,
+  cleanDisplayTiming,
   getFloorAccessLabel,
   getParkingOrSlotLabel,
   parseQuoteScopeDetails,
@@ -43,8 +45,8 @@ const CUSTOMER_TERMS_SECTIONS: { heading: string; body: string }[] = [
     body: "Squeaky Kleaners Pty Ltd (ABN 69 671 705 552) is registered for Australian GST. All quoted and invoiced totals include 10% Goods and Services Tax (GST) as itemised on Page 1.",
   },
   {
-    heading: "3. Advance Booking Deposit, Variations & Scope",
-    body: "An advance booking deposit of A$100.00 + 10% GST (A$110.00 AUD) secures your scheduled time slot and is deducted from your final balance. Quotes are based on customer-supplied property details. Walls spot clean ($60/hr + GST), wall washing ($25–$50/wall), and kitchen cabinets/bathroom heavy condition variations are assessed on-site prior to commencing extra work.",
+    heading: "3. Booking Deposit, Variations & Scope",
+    body: "A booking deposit of A$100.00 + 10% GST (A$110.00 AUD) secures your scheduled time slot and is deducted from your final balance. Quotes are based on customer-supplied property details. Walls spot clean ($60/hr + GST), wall washing ($25–$50/wall), and kitchen cabinets/bathroom heavy condition variations are assessed on-site prior to commencing extra work.",
   },
   {
     heading: "4. Property Access, Utilities & Cancellations",
@@ -782,6 +784,13 @@ export async function generateLeadQuoteInvoicePdf(params: {
     params.customerAbn ? `ABN: ${params.customerAbn}` : "",
   ].filter(Boolean);
 
+  const displayTiming = cleanDisplayTiming(
+    scope.timing,
+    params.preferredDate,
+    scope.parking
+  );
+  const displayExtra = cleanDisplayExtraNote(scope.extra, params.serviceAddress);
+
   const scopeSummaryRows: [string, string][] = [
     ["Service", params.serviceType || "Cleaning Service"],
     ...(scope.websiteRef ? [["Website Ref", scope.websiteRef] as [string, string]] : []),
@@ -795,8 +804,8 @@ export async function generateLeadQuoteInvoicePdf(params: {
     ...(scope.parking
       ? [[getParkingOrSlotLabel(params.serviceType, scope.parking), scope.parking] as [string, string]]
       : []),
-    ...(scope.timing ? [["Timing", scope.timing] as [string, string]] : []),
-    ...(scope.extra ? [["Notes", scope.extra] as [string, string]] : []),
+    ...(displayTiming ? [["Timing", displayTiming] as [string, string]] : []),
+    ...(displayExtra ? [["Notes", displayExtra] as [string, string]] : []),
   ];
 
   return renderSqueakyStandardPdf({
@@ -821,7 +830,7 @@ export async function generateLeadQuoteInvoicePdf(params: {
     totalInclGst: totalIncl,
     scopeSummaryRows,
     paymentInstructionsLines: [
-      "Advance Booking Deposit: $100.00 + 10% GST ($10.00) = $110.00 AUD required to confirm booking (deducted from final balance).",
+      "Booking Deposit: $100.00 + 10% GST ($10.00) = $110.00 AUD required to confirm booking (deducted from final balance).",
       `Accept & Pay Online via Square: ${params.approvalUrl}`,
       `Queries: ${SUPPLIER.phone}  |  ${SUPPLIER.salesEmail}`,
     ],
@@ -857,7 +866,7 @@ export async function generatePaymentInvoicePdf(params: {
 
   const kindLabel =
     params.paymentKind === "DEPOSIT"
-      ? "Advance Booking Deposit ($100 + 10% GST)"
+      ? "Booking Deposit ($100 + 10% GST)"
       : params.paymentKind === "BALANCE"
         ? "Service Balance Payment"
         : "Cleaning Service Payment";
@@ -987,6 +996,7 @@ export async function generateFinalJobSummaryInvoicePdf(params: {
   customLineItems?: FinalInvoiceCustomItem[];
   excludedItems?: string[];
   clientDisclaimer?: string | null;
+  docTitle?: string;
 }): Promise<Uint8Array> {
   const totalPaid = Number(
     params.payments
@@ -1056,7 +1066,7 @@ export async function generateFinalJobSummaryInvoicePdf(params: {
     .map((p) => {
       const k =
         p.kind === "DEPOSIT"
-          ? "Advance Deposit"
+          ? "Booking Deposit"
           : p.kind === "BALANCE"
             ? "Balance Payment"
             : "Payment";
@@ -1079,6 +1089,13 @@ export async function generateFinalJobSummaryInvoicePdf(params: {
     [params.customerEmail, params.customerPhone].filter(Boolean).join(" | "),
   ].filter(Boolean);
 
+  const displayTiming = cleanDisplayTiming(
+    scope.timing,
+    params.scheduledDate,
+    scope.parking
+  );
+  const displayExtra = cleanDisplayExtraNote(scope.extra, params.serviceAddress);
+
   const scopeSummaryRows: [string, string][] = [
     ["Service", params.serviceType || "Cleaning Service"],
     ["Job Ref", params.jobId],
@@ -1093,8 +1110,8 @@ export async function generateFinalJobSummaryInvoicePdf(params: {
     ...(scope.parking
       ? [[getParkingOrSlotLabel(params.serviceType, scope.parking), scope.parking] as [string, string]]
       : []),
-    ...(scope.timing ? [["Timing", scope.timing] as [string, string]] : []),
-    ...(scope.extra ? [["Notes", scope.extra] as [string, string]] : []),
+    ...(displayTiming ? [["Timing", displayTiming] as [string, string]] : []),
+    ...(displayExtra ? [["Notes", displayExtra] as [string, string]] : []),
   ];
 
   const excludedClean = (params.excludedItems || [])
@@ -1114,10 +1131,15 @@ export async function generateFinalJobSummaryInvoicePdf(params: {
       ? `Total Paid: ${formatDollar(totalPaid)} AUD - Paid in Full. Thank you for choosing Squeaky Kleaners!`
       : `Total Paid: ${formatDollar(totalPaid)} AUD  |  Remaining Balance Due: ${formatDollar(balanceDue)} AUD`
   );
+  if (balanceDue > 0) {
+    paymentNotes.push(
+      `Bank Transfer Details: Account Name: SQUEAKY KLEANERS PTY LTD  |  BSB: 067873  |  Account No: 13323646  |  Ref: ${params.jobId}`
+    );
+  }
   paymentNotes.push(`Queries: ${SUPPLIER.phone}  |  ${SUPPLIER.email}`);
 
   return renderSqueakyStandardPdf({
-    docTitle: "Tax Invoice",
+    docTitle: params.docTitle || "Tax Invoice",
     docNumber: `# ${params.invoiceNumber}`,
     serviceType: params.serviceType,
     balanceLabel: balanceDue <= 0 ? "Total Paid" : "Balance Due",

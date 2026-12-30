@@ -113,7 +113,7 @@ export function buildQuoteSentSms(params: {
   }
 
   lines.push(``);
-  lines.push(`Advance Deposit: A$110.00 ($100 + 10% GST) to confirm booking.`);
+  lines.push(`Booking Deposit: A$110.00 ($100 + 10% GST) to confirm booking.`);
 
   if (params.approvalUrl) {
     lines.push(``);
@@ -147,19 +147,47 @@ export function buildLeadFollowUpSms(params: {
 }
 
 /**
- * 4. Job Completed — Thank You for Service + Google Review SMS
+ * 4. Job Completed — Thank You for Service + Internal Feedback Link SMS
+ * (Never sends Google directly; Google link is only sent after staff approves the internal review!)
  */
 export function buildJobCompletedThankYouSms(params: {
   customerName: string;
   serviceType: string;
+  reviewUrl?: string | null;
 }): string {
+  const link = (params.reviewUrl || "").trim();
   return [
     `Hi ${firstName(params.customerName)},`,
     ``,
     `Thank you for choosing Squeaky Kleaners for your ${params.serviceType || "cleaning service"}! We hope everything looks spotless.`,
+    ...(link
+      ? [
+          ``,
+          `Could you spare 30 seconds to share your feedback with our team?`,
+          link,
+        ]
+      : []),
     ``,
-    `If you have 30 seconds, we'd love a quick Google review:`,
-    GOOGLE_REVIEW_LINK,
+    `— Squeaky Kleaners Pty Ltd`,
+  ].join("\n");
+}
+
+/**
+ * 5. Approved Review — Send Google Review Link SMS (only sent after staff approves!)
+ */
+export function buildApprovedGoogleReviewSms(params: {
+  customerName: string;
+  serviceType: string;
+  googleReviewUrl?: string | null;
+}): string {
+  const link = (params.googleReviewUrl || "").trim() || GOOGLE_REVIEW_LINK;
+  return [
+    `Hi ${firstName(params.customerName)},`,
+    ``,
+    `Thank you so much for your wonderful feedback on your ${params.serviceType || "cleaning service"}!`,
+    ``,
+    `If you have 30 seconds, we'd truly appreciate it if you could share your review on Google:`,
+    link,
     ``,
     `— Squeaky Kleaners Pty Ltd`,
   ].join("\n");
@@ -293,15 +321,17 @@ export async function sendJobCompletedThankYouSms(
     customerName: string;
     phone?: string | null;
     serviceType: string;
+    reviewUrl?: string | null;
   }
 ): Promise<boolean> {
   return dispatchAutomatedSms(db, {
     phone: params.phone,
     eventType: "JOB_COMPLETED_THANK_YOU_SMS",
-    title: `Service Thank-You SMS — ${params.customerName} (${params.jobId})`,
+    title: `Service Feedback SMS — ${params.customerName} (${params.jobId})`,
     message: buildJobCompletedThankYouSms({
       customerName: params.customerName,
       serviceType: params.serviceType,
+      reviewUrl: params.reviewUrl,
     }),
     entityType: "JOB",
     entityId: params.jobId,

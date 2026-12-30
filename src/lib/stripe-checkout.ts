@@ -161,7 +161,7 @@ export async function createStripeCheckoutLink(
       process.env.NEXT_PUBLIC_APP_URL || "https://squeakycrm.com";
     const productName =
       purpose === "DEPOSIT"
-        ? `Squeaky Kleaners Advance Deposit ($100 + GST) — ${refTag}`
+        ? `Squeaky Kleaners Booking Deposit ($100 + GST) — ${refTag}`
         : `Squeaky Kleaners Final Balance — ${refTag}`;
 
     const cleanEmail = (resolvedLead?.email || "").trim();
@@ -332,7 +332,7 @@ export async function createStripeCheckoutLink(
         `${sandboxTag}Hi ${resolvedLead.customerName},`,
         ``,
         isDepositLink
-          ? `Please complete your Advance Deposit to confirm your Squeaky Kleaners booking (${refTag}):`
+          ? `Please complete your Booking Deposit to confirm your Squeaky Kleaners booking (${refTag}):`
           : `Please complete your remaining Balance Payment for Squeaky Kleaners (${refTag}):`,
         ``,
         `Service: ${job?.serviceType || resolvedLead.serviceType}`,

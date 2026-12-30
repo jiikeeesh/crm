@@ -1093,6 +1093,9 @@ export async function sendCustomFinalJobInvoiceAction(
     const itemsJson = String(formData.get("itemsJson") || "[]");
     const excludedText = String(formData.get("excludedText") || "");
     const clientDisclaimer = String(formData.get("clientDisclaimer") || "").trim();
+    const requestedDocTitle = String(formData.get("docTitle") || "").trim();
+    const docTitle =
+      requestedDocTitle === "Updated Quote" ? "Updated Quote" : "Tax Invoice";
 
     if (!jobId) return { ok: false, error: "Job ID is required." };
 
@@ -1206,13 +1209,25 @@ export async function sendCustomFinalJobInvoiceAction(
       customLineItems,
       excludedItems,
       clientDisclaimer: clientDisclaimer || null,
+      docTitle,
     });
+
+    const subjectOverride =
+      docTitle === "Updated Quote"
+        ? emailContent.subject.replace(
+            "Final Tax Invoice & Payment Summary",
+            "Updated Cleaning Quote & Balance Summary"
+          )
+        : emailContent.subject;
 
     await sendNotification(db, {
       channel: "EMAIL",
       recipientContact: customerEmail,
-      eventType: "JOB_FINAL_INVOICE_EMAIL",
-      title: emailContent.subject,
+      eventType:
+        docTitle === "Updated Quote"
+          ? "JOB_UPDATED_QUOTE_EMAIL"
+          : "JOB_FINAL_INVOICE_EMAIL",
+      title: subjectOverride,
       message: emailContent.text,
       html: emailContent.html,
       entityType: "JOB",
@@ -1223,11 +1238,15 @@ export async function sendCustomFinalJobInvoiceAction(
 
     await logAudit(db, {
       actorId: actor.id,
-      action: "CUSTOM_FINAL_INVOICE_SENT",
+      action:
+        docTitle === "Updated Quote"
+          ? "JOB_UPDATED_QUOTE_SENT"
+          : "CUSTOM_FINAL_INVOICE_SENT",
       entityType: "JOB",
       entityId: job.id,
       details: {
         invoiceNumber,
+        docTitle,
         customerEmail,
         totalIncl,
         itemCount: customLineItems.length,
@@ -1241,7 +1260,7 @@ export async function sendCustomFinalJobInvoiceAction(
 
     return {
       ok: true,
-      message: `Final Tax Invoice ${invoiceNumber} (A$${totalIncl.toFixed(2)} incl. GST) emailed to ${customerEmail}.`,
+      message: `${docTitle} ${invoiceNumber} (A$${totalIncl.toFixed(2)} incl. GST) emailed to ${customerEmail}.`,
     };
   } catch (err) {
     return {

@@ -110,6 +110,49 @@ export function getParkingOrSlotLabel(
   return "Parking";
 }
 
+/**
+ * Returns a cleaned customer note or `null` if it's just a placeholder ("None provided", "N/A")
+ * or duplicates the property address (e.g. website form copied street address into additional_info).
+ */
+export function cleanDisplayExtraNote(
+  extra?: string | null,
+  serviceAddress?: string | null
+): string | null {
+  const raw = String(extra || "").trim();
+  if (!raw) return null;
+  if (/^(?:none(?:\s+provided)?|n\/a|nil|-+)$/i.test(raw)) return null;
+  if (serviceAddress) {
+    const normExtra = raw.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    const normAddr = serviceAddress.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    if (normExtra && normAddr && (normAddr.includes(normExtra) || normExtra === normAddr)) {
+      return null;
+    }
+  }
+  return raw;
+}
+
+/**
+ * Returns `scope.timing` only if it adds new information beyond `preferredDate` and `parking` (time slot).
+ */
+export function cleanDisplayTiming(
+  timing?: string | null,
+  preferredDate?: string | null,
+  parkingOrSlot?: string | null
+): string | null {
+  const raw = String(timing || "").trim();
+  if (!raw) return null;
+  const norm = raw.toLowerCase();
+  const hasDateAlready =
+    Boolean(preferredDate) && norm.includes(String(preferredDate).trim().toLowerCase());
+  const hasSlotAlready =
+    Boolean(parkingOrSlot) && norm.includes(String(parkingOrSlot).trim().toLowerCase());
+  if (hasDateAlready && hasSlotAlready) return null;
+  if (hasDateAlready && !parkingOrSlot && norm === String(preferredDate).trim().toLowerCase()) {
+    return null;
+  }
+  return raw;
+}
+
 function extractDollarFee(text?: string | null): number {
   if (!text) return 0;
   if (/\(\s*free\s*\)/i.test(text)) return 0;

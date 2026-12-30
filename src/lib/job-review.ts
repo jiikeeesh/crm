@@ -1,11 +1,20 @@
 import { and, asc, eq, or } from "drizzle-orm";
 import type { Database } from "@/db";
-import { jobExtraServices, jobs, leads, notifications, payments } from "@/db/schema";
+import { nextRecordId } from "@/db/ids";
+import {
+  jobExtraServices,
+  jobReviews,
+  jobs,
+  leads,
+  notifications,
+  payments,
+} from "@/db/schema";
 import { sendNotification } from "@/lib/notifications";
 import {
   buildFinalJobInvoiceEmail,
-  buildJobReviewRequestEmail,
+  buildInternalReviewRequestEmail,
 } from "@/lib/titan-smtp";
+import { getAppBaseUrl } from "@/lib/app-url";
 import {
   buildFinalJobInvoiceAttachment,
   type FinalInvoiceCustomItem,
@@ -49,7 +58,45 @@ export async function maybeSendJobReviewEmail(
   const serviceAddress =
     jobRow.serviceAddress || leadRow?.address || "Greater Sydney, NSW";
 
-  // 1. Job Completed Thank-You SMS (de-duplicated per jobId)
+  // 0. Create (or reuse) an internal customer review token for this job
+  let internalReviewUrl: string | null = null;
+  try {
+    const existingReview = (
+      await db
+        .select({ token: jobReviews.token })
+        .from(jobReviews)
+        .where(eq(jobReviews.jobId, jobRow.id))
+        .limit(1)
+    )[0];
+
+    let reviewToken = existingReview?.token || "";
+    if (!reviewToken) {
+      const bytes = new Uint8Array(16);
+      crypto.getRandomValues(bytes);
+      reviewToken = Array.from(bytes)
+        .map((b) => b.toString(16).padStart(2, "0"))
+        .join("");
+      const revId = await nextRecordId(db, "JOB_REVIEW");
+      await db.insert(jobReviews).values({
+        id: revId,
+        jobId: jobRow.id,
+        leadId: jobRow.leadId,
+        token: reviewToken,
+        customerName,
+        customerEmail: email || null,
+        customerPhone: leadRow?.phone || null,
+        serviceType: serviceName,
+        status: "PENDING_CUSTOMER",
+        createdAt: new Date().toISOString(),
+      });
+    }
+    const baseAppUrl = await getAppBaseUrl();
+    internalReviewUrl = `${baseAppUrl}/review/${reviewToken}`;
+  } catch {
+    // Non-fatal
+  }
+
+  // 1. Job Completed Thank-You + Internal Feedback Link SMS (de-duplicated per jobId)
   if (leadRow?.phone) {
     try {
       const smsAlready = await db
@@ -69,6 +116,7 @@ export async function maybeSendJobReviewEmail(
           customerName,
           phone: leadRow.phone,
           serviceType: serviceName,
+          reviewUrl: internalReviewUrl,
         });
       }
     } catch {
@@ -80,7 +128,7 @@ export async function maybeSendJobReviewEmail(
 
   let sentAny = false;
 
-  // 2. Thank-You & Google Review Request Email (de-duplicated per jobId)
+  // 2. Internal Review Form Email (NEVER sends Google link until staff approves!)
   try {
     const reviewAlready = await db
       .select({ id: notifications.id })
@@ -94,12 +142,13 @@ export async function maybeSendJobReviewEmail(
       )
       .limit(1);
 
-    if (reviewAlready.length === 0) {
-      const reviewEmail = buildJobReviewRequestEmail({
+    if (reviewAlready.length === 0 && internalReviewUrl) {
+      const reviewEmail = buildInternalReviewRequestEmail({
         customerName,
         jobId: jobRow.id,
         serviceType: serviceName,
         serviceAddress,
+        internalReviewUrl,
       });
 
       await sendNotification(db, {

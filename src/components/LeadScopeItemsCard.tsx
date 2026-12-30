@@ -7,11 +7,13 @@ import {
   ListChecks,
   Plus,
   Save,
+  Send,
   Sparkles,
   Trash2,
 } from "lucide-react";
 import { WEBSITE_SERVICE_CATEGORIES } from "@/lib/website-price-catalog";
 import { updateLeadScopeItemsAction } from "@/actions/leads";
+import { sendCustomFinalJobInvoiceAction } from "@/actions/jobs";
 
 export interface EditableScopeItem {
   title: string;
@@ -24,11 +26,15 @@ const CUSTOM_SUB_VALUE = "__OTHER_CUSTOM_SUB__";
 
 export function LeadScopeItemsCard({
   leadId,
+  jobId,
+  customerEmail,
   initialItems,
   canEdit,
   hasLinkedJob,
 }: {
   leadId: string;
+  jobId?: string;
+  customerEmail?: string | null;
   initialItems: EditableScopeItem[];
   canEdit: boolean;
   hasLinkedJob: boolean;
@@ -158,6 +164,81 @@ export function LeadScopeItemsCard({
         text:
           res.message ||
           `Saved ${cleaned.length} item(s). Quote total updated to A$${totalIncl.toFixed(2)} incl. GST.`,
+      });
+      router.refresh();
+    });
+  };
+
+  const handleSendUpdatedQuote = () => {
+    if (!jobId) return;
+    if (!customerEmail) {
+      setFeedback({
+        type: "err",
+        text: "Customer email address is required on the lead to send an updated quote.",
+      });
+      return;
+    }
+    const cleaned = items
+      .map((it) => ({
+        title: it.title.trim(),
+        qty: Math.max(1, Math.round(Number(it.qty) || 1)),
+        rateExGst: Number((Number(it.rateExGst) || 0).toFixed(2)),
+      }))
+      .filter((it) => it.title.length > 0);
+
+    if (cleaned.length === 0) {
+      setFeedback({
+        type: "err",
+        text: "Keep at least one service or add-on item before sending.",
+      });
+      return;
+    }
+
+    setFeedback(null);
+    startTransition(async () => {
+      // 1. Save updated items & price to both Lead & Job
+      const saveRes = await updateLeadScopeItemsAction({
+        leadId,
+        items: cleaned,
+      });
+      if (!saveRes.ok) {
+        setFeedback({
+          type: "err",
+          text: saveRes.error || "Could not save updated services.",
+        });
+        return;
+      }
+
+      // 2. Email Updated Quote PDF under the SAME invoice number (INV-<jobId>)
+      const fd = new FormData();
+      fd.set("jobId", jobId);
+      fd.set("docTitle", "Updated Quote");
+      fd.set(
+        "itemsJson",
+        JSON.stringify(
+          cleaned.map((it) => ({
+            description: it.title,
+            qty: it.qty,
+            rateExGst: it.rateExGst,
+          }))
+        )
+      );
+      fd.set("excludedText", "");
+      fd.set("clientDisclaimer", "");
+      const sendRes = await sendCustomFinalJobInvoiceAction(fd);
+      if (!sendRes.ok) {
+        setFeedback({
+          type: "err",
+          text: sendRes.error || "Saved services, but could not email updated quote.",
+        });
+        return;
+      }
+
+      setFeedback({
+        type: "ok",
+        text:
+          sendRes.message ||
+          `Updated Quote INV-${jobId} (A$${totalIncl.toFixed(2)} incl. GST) emailed to ${customerEmail}.`,
       });
       router.refresh();
     });
@@ -404,15 +485,35 @@ export function LeadScopeItemsCard({
         </div>
 
         {canEdit && (
-          <button
-            type="button"
-            disabled={isPending || items.length === 0}
-            onClick={handleSave}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0a6c7a] hover:bg-[#085864] disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
-          >
-            <Save className="w-3.5 h-3.5" />
-            {isPending ? "Saving..." : "Save Services & Update Price"}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={isPending || items.length === 0}
+              onClick={handleSave}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0a6c7a] hover:bg-[#085864] disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
+            >
+              <Save className="w-3.5 h-3.5" />
+              {isPending ? "Saving..." : "Save Services & Update Price"}
+            </button>
+            {jobId && (
+              <button
+                type="button"
+                disabled={isPending || items.length === 0 || !customerEmail}
+                onClick={handleSendUpdatedQuote}
+                title={
+                  customerEmail
+                    ? `Email updated quote PDF with same number INV-${jobId} to ${customerEmail}`
+                    : "No customer email on file"
+                }
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#07222b] hover:bg-[#0e3642] disabled:opacity-40 text-[#f5b841] text-xs font-bold cursor-pointer"
+              >
+                <Send className="w-3.5 h-3.5" />
+                {isPending
+                  ? "Sending..."
+                  : `Send Updated Quote (INV-${jobId})`}
+              </button>
+            )}
+          </div>
         )}
       </div>
 

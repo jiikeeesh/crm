@@ -9,6 +9,7 @@ import {
   jobDispatchRequests,
   jobExtraServices,
   jobPhotos,
+  jobReviews,
   jobs,
   leads,
   paymentLinks,
@@ -44,6 +45,7 @@ import { FinalInvoiceComposerCard } from "@/components/FinalInvoiceComposerCard"
 import { JobExtraServicesCard } from "@/components/JobExtraServicesCard";
 import { BankTransferVerifyCard } from "@/components/BankTransferVerifyCard";
 import { LeadScopeItemsCard } from "@/components/LeadScopeItemsCard";
+import { JobReviewApprovalCard } from "@/components/JobReviewApprovalCard";
 import { getBankTransferDetails } from "@/lib/titan-smtp";
 import {
   buildItemizedQuoteRows,
@@ -107,6 +109,7 @@ export default async function JobDetailPage({
     photosForJob,
     jobRefundRequests,
     extraServicesForJob,
+    jobReviewRows,
   ] = await Promise.all([
     db.select().from(leads).where(eq(leads.id, job.leadId)).limit(1),
     db.select().from(cleaners),
@@ -153,7 +156,15 @@ export default async function JobDetailPage({
       .where(eq(jobExtraServices.jobId, job.id))
       .orderBy(desc(jobExtraServices.createdAt))
       .catch(() => []),
+    db
+      .select()
+      .from(jobReviews)
+      .where(eq(jobReviews.jobId, job.id))
+      .orderBy(desc(jobReviews.createdAt))
+      .limit(1)
+      .catch(() => []),
   ]);
+  const jobReviewRecord = jobReviewRows[0] || null;
 
   const paymentCfg = integrationRows;
   const paymentLinksEnabled = Boolean(
@@ -270,6 +281,16 @@ export default async function JobDetailPage({
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Left 2 Columns: Cleaner Offer / Sales Dispatch Request / Lifecycle */}
           <div className="lg:col-span-2 space-y-6">
+            {/* Internal Customer Review & Google Approval Gate */}
+            <JobReviewApprovalCard
+              review={jobReviewRecord}
+              canApprove={
+                canManage ||
+                hasPermission(user, "admin:manage") ||
+                hasPermission(user, "dashboard:management")
+              }
+            />
+
             {/* Cleaner-Added Extra Services & Pending Price Requests */}
             <JobExtraServicesCard
               jobId={job.id}
@@ -295,24 +316,47 @@ export default async function JobDetailPage({
             {/* Two-Way Synced Services & Add-Ons Breakdown (Job <-> Lead) */}
             {job.leadId && (() => {
               const scope = parseQuoteScopeDetails(lead?.notes || job.notes || null);
-              const itemized = buildItemizedQuoteRows({
-                serviceTitle: job.serviceType || "Cleaning Service",
-                serviceAddress: job.serviceAddress,
-                totalInclGst: job.totalAmount || 0,
-                scope,
-              });
-              const initialScopeItems = itemized.map((li) => {
-                const qtyNum = Math.max(1, Number(li.qty) || 1);
-                return {
-                  title: li.title,
-                  qty: qtyNum,
-                  rateExGst: Number((li.unitExGst / qtyNum).toFixed(2)),
-                };
-              });
+              const pricedExtras = extraServicesForJob.filter(
+                (ex) =>
+                  ex.status !== "PENDING_PRICE" &&
+                  ex.unitPriceExGst !== null &&
+                  Number(ex.unitPriceExGst) > 0
+              );
+              const extrasTotalIncl = pricedExtras.reduce(
+                (sum, ex) => sum + Number(ex.totalInclGst || 0),
+                0
+              );
+              const baseTotalIncl = Math.max(
+                0,
+                Number((job.totalAmount - extrasTotalIncl).toFixed(2))
+              );
+              const baseItems =
+                baseTotalIncl > 0
+                  ? buildItemizedQuoteRows({
+                      serviceTitle: job.serviceType || "Cleaning Service",
+                      serviceAddress: job.serviceAddress,
+                      totalInclGst: baseTotalIncl,
+                      scope,
+                    }).map((li) => {
+                      const qtyNum = Math.max(1, Number(li.qty) || 1);
+                      return {
+                        title: li.title,
+                        qty: qtyNum,
+                        rateExGst: Number((li.unitExGst / qtyNum).toFixed(2)),
+                      };
+                    })
+                  : [];
+              const extraItems = pricedExtras.map((ex) => ({
+                title: ex.serviceName,
+                qty: Math.max(1, Number(ex.qty) || 1),
+                rateExGst: Number(ex.unitPriceExGst || 0),
+              }));
               return (
                 <LeadScopeItemsCard
                   leadId={job.leadId}
-                  initialItems={initialScopeItems}
+                  jobId={job.id}
+                  customerEmail={lead?.email}
+                  initialItems={[...baseItems, ...extraItems]}
                   canEdit={
                     canManage ||
                     canFinance ||
