@@ -342,6 +342,35 @@ export function SeoKeywordAnalyzerCard({
                 {result.howToUsePlan.summary}
               </p>
 
+              {/* Gemini-Verified True SEO Keywords on Your Page */}
+              {result.howToUsePlan.detectedPageKeywords?.length > 0 && (
+                <div className="bg-white border border-indigo-200/80 rounded-xl p-3 space-y-2">
+                  <div className="text-[11px] font-bold uppercase text-indigo-700">
+                    Gemini Semantic Keywords Detected on Your Page
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {result.howToUsePlan.detectedPageKeywords.map((dk, idx) => (
+                      <span
+                        key={idx}
+                        title={dk.strength}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border ${
+                          dk.role === "PRIMARY"
+                            ? "bg-indigo-100 border-indigo-300 text-indigo-950"
+                            : dk.role === "LOCAL"
+                              ? "bg-emerald-50 border-emerald-300 text-emerald-900"
+                              : "bg-slate-50 border-slate-200 text-slate-700"
+                        }`}
+                      >
+                        <span>{dk.keyword}</span>
+                        <span className="text-[9px] uppercase font-bold opacity-75">
+                          {dk.role}
+                        </span>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {/* Ready-to-Copy On-Page Tags */}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
                 {[
@@ -419,9 +448,22 @@ export function SeoKeywordAnalyzerCard({
                           <span className="font-bold text-[#0a6c7a]">
                             {item.keyword}
                           </span>
-                          <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-semibold">
-                            {item.intent}
-                          </span>
+                          <div className="flex items-center gap-1">
+                            <span
+                              className={`px-1.5 py-0.5 rounded-full text-[9px] font-bold ${
+                                item.priority === "HIGH"
+                                  ? "bg-rose-100 text-rose-800"
+                                  : item.priority === "LOW"
+                                    ? "bg-slate-100 text-slate-600"
+                                    : "bg-amber-100 text-amber-900"
+                              }`}
+                            >
+                              {item.priority}
+                            </span>
+                            <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-semibold">
+                              {item.intent}
+                            </span>
+                          </div>
                         </div>
                         <div className="text-slate-600">
                           <strong>Where to use:</strong> {item.whereToPlace}

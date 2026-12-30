@@ -25,12 +25,18 @@ export interface TargetKeywordCheck {
 export interface KeywordHowToUsePlan {
   model: string;
   summary: string;
+  detectedPageKeywords: {
+    keyword: string;
+    role: "PRIMARY" | "SECONDARY" | "LOCAL";
+    strength: string;
+  }[];
   recommendedTitle: string;
   recommendedMeta: string;
   recommendedH1: string;
   recommendedH2s: string[];
   placementGuide: {
     keyword: string;
+    priority: "HIGH" | "MEDIUM" | "LOW";
     intent: string;
     whereToPlace: string;
     exampleUsage: string;
@@ -308,47 +314,65 @@ async function generateHowToUsePlan(params: {
     };
   }
 
+  const myExcerpt = params.myPage.bodyText.slice(0, 4200);
+  const compExcerpt = params.competitorPage
+    ? params.competitorPage.bodyText.slice(0, 2600)
+    : "";
+
   const prompt = [
-    `You are a Senior Local SEO Strategist for Squeaky Kleaners Pty Ltd (Greater Sydney, NSW, Australia — squeakykleaners.com.au).`,
-    `Analyze the current page keywords, competitor keywords (if any), and target keywords pasted by the user, and produce a clear, practical "How to Use These Keywords" guide.`,
+    `You are a Principal Australian Local SEO Strategist specializing in Greater Sydney cleaning services (Squeaky Kleaners Pty Ltd — squeakykleaners.com.au).`,
+    `Perform a deep, accurate semantic keyword audit of the live page copy below, compare against the competitor page (if provided) and the user's pasted keywords, and deliver a concrete, zero-fluff "How to Use These Keywords" action plan.`,
     ``,
-    `MY PAGE: ${params.myPage.url}`,
+    `=== MY LIVE PAGE ===`,
+    `URL: ${params.myPage.url}`,
     `Current Title: ${params.myPage.title || "(missing)"}`,
-    `Current Meta: ${params.myPage.metaDescription || "(missing)"}`,
+    `Current Meta Description: ${params.myPage.metaDescription || "(missing)"}`,
     `Current H1: ${params.myPage.h1 || "(missing)"}`,
-    `Current H2/H3s: ${params.myPage.h2s.slice(0, 12).join(" | ") || "(none)"}`,
-    `Top Keywords Already on My Page: ${params.myPage.topPhraseKeywords.slice(0, 12).map((k) => `${k.term} (${k.count}x)`).join(", ")}`,
+    `Current H2/H3 Headings: ${params.myPage.h2s.slice(0, 16).join(" | ") || "(none)"}`,
+    `Live Page Copy Excerpt:`,
+    myExcerpt,
     ...(params.competitorPage
       ? [
           ``,
-          `COMPETITOR / OTHER SITE: ${params.competitorPage.url}`,
+          `=== COMPETITOR / OTHER SITE PAGE ===`,
+          `URL: ${params.competitorPage.url}`,
           `Competitor Title: ${params.competitorPage.title}`,
           `Competitor H1: ${params.competitorPage.h1}`,
-          `Competitor Top Phrases: ${params.competitorPage.topPhraseKeywords.slice(0, 12).map((k) => `${k.term} (${k.count}x)`).join(", ")}`,
+          `Competitor Headings: ${params.competitorPage.h2s.slice(0, 12).join(" | ")}`,
+          `Competitor Copy Excerpt:`,
+          compExcerpt,
         ]
       : []),
     ``,
-    `TARGET / GAP KEYWORDS TO ANALYZE:`,
+    `=== TARGET & COMPETITOR KEYWORDS CHECKED AGAINST MY PAGE ===`,
     params.targetChecks
-      .slice(0, 20)
+      .slice(0, 25)
       .map(
         (t) =>
-          `- "${t.keyword}" [${t.status}] (Title:${t.inTitle ? "Y" : "N"}, H1:${t.inH1 ? "Y" : "N"}, H2:${t.inHeadings ? "Y" : "N"}, Meta:${t.inMeta ? "Y" : "N"}, Body:${t.bodyCount}x)`
+          `- "${t.keyword}" [${t.source} | ${t.status}] (Title:${t.inTitle ? "Y" : "N"}, H1:${t.inH1 ? "Y" : "N"}, H2:${t.inHeadings ? "Y" : "N"}, Meta:${t.inMeta ? "Y" : "N"}, Body:${t.bodyCount}x)`
       )
-      .join("\n") || "(None pasted — base recommendations on current page & Sydney local SEO)",
+      .join("\n") || "(No pasted keywords — identify the highest-converting Sydney cleaning keywords missing from this page)",
     ``,
-    `Return ONLY valid JSON matching this exact structure (no markdown fences):`,
+    `STRICT RULES:`,
+    `- Ignore navigation/UI boilerplate words ("click here", "menu", "privacy policy", "get quote"). Focus ONLY on real Google search keywords Australian customers type.`,
+    `- Keep recommendedTitle <= 60 characters and recommendedMeta <= 155 characters.`,
+    `- For every important pasted or competitor keyword, give exact placement (Title, H1, specific H2, first 100 words, FAQ, image alt text, or internal link anchor) and a natural, ready-to-paste sentence written for Squeaky Kleaners Sydney.`,
+    ``,
+    `Return ONLY valid JSON matching this exact schema (no markdown fences):`,
     `{`,
-    `  "summary": "2-3 sentence executive summary of keyword coverage and biggest ranking opportunity.",`,
-    `  "recommendedTitle": "Optimized SEO Title under 60 chars using primary keywords",`,
-    `  "recommendedMeta": "Optimized Meta Description under 155 chars with CTA",`,
+    `  "summary": "2-3 sentence accurate diagnosis of what keywords this page currently ranks for and the #1 opportunity to outrank competitors in Sydney.",`,
+    `  "detectedPageKeywords": [`,
+    `    { "keyword": "real SEO keyword found on my page", "role": "PRIMARY | SECONDARY | LOCAL", "strength": "Strong (Title + H1 + Body) / Moderate (Body only) / Weak" }`,
+    `  ],`,
+    `  "recommendedTitle": "Optimized SEO Title <= 60 chars",`,
+    `  "recommendedMeta": "Optimized Meta Description <= 155 chars with CTA",`,
     `  "recommendedH1": "Natural, high-converting H1 heading",`,
     `  "recommendedH2s": ["H2 suggestion 1", "H2 suggestion 2", "H2 suggestion 3", "H2 suggestion 4"],`,
     `  "placementGuide": [`,
-    `    { "keyword": "exact keyword", "intent": "Commercial / Local / Informational", "whereToPlace": "Exact placement (e.g. Title + Hero H1 + 1st paragraph)", "exampleUsage": "Natural 1-sentence copy example for Squeaky Kleaners Sydney" }`,
+    `    { "keyword": "exact keyword", "priority": "HIGH | MEDIUM | LOW", "intent": "Transactional / Local Sydney / Commercial / Informational", "whereToPlace": "Exact placement on page", "exampleUsage": "Ready-to-paste natural copy for Squeaky Kleaners Sydney" }`,
     `  ],`,
     `  "faqIdeas": [`,
-    `    { "question": "Customer FAQ using target keyword?", "answerTip": "Concise 1-2 sentence answer tip" }`,
+    `    { "question": "Customer FAQ using target keyword?", "answerTip": "Concise 1-2 sentence answer ready for FAQ schema" }`,
     `  ]`,
     `}`,
   ].join("\n");
@@ -356,8 +380,9 @@ async function generateHowToUsePlan(params: {
   const models = Array.from(
     new Set([
       ...(process.env.GEMINI_MODEL ? [process.env.GEMINI_MODEL.trim()] : []),
-      "gemini-flash-lite-latest",
+      "gemini-2.5-pro",
       "gemini-flash-latest",
+      "gemini-flash-lite-latest",
     ])
   );
 
@@ -371,8 +396,8 @@ async function generateHowToUsePlan(params: {
           body: JSON.stringify({
             contents: [{ role: "user", parts: [{ text: prompt }] }],
             generationConfig: {
-              temperature: 0.35,
-              maxOutputTokens: 1600,
+              temperature: 0.25,
+              maxOutputTokens: 2800,
               responseMimeType: "application/json",
             },
           }),
@@ -393,6 +418,23 @@ async function generateHowToUsePlan(params: {
         plan: {
           model,
           summary: String(json.summary || ""),
+          detectedPageKeywords: Array.isArray(json.detectedPageKeywords)
+            ? json.detectedPageKeywords
+                .map((item) => {
+                  const obj = item as Record<string, unknown>;
+                  const r = String(obj.role || "SECONDARY").toUpperCase();
+                  return {
+                    keyword: String(obj.keyword || ""),
+                    role: (r === "PRIMARY" || r === "LOCAL" ? r : "SECONDARY") as
+                      | "PRIMARY"
+                      | "SECONDARY"
+                      | "LOCAL",
+                    strength: String(obj.strength || ""),
+                  };
+                })
+                .filter((x) => x.keyword)
+                .slice(0, 14)
+            : [],
           recommendedTitle: String(json.recommendedTitle || ""),
           recommendedMeta: String(json.recommendedMeta || ""),
           recommendedH1: String(json.recommendedH1 || ""),
@@ -403,15 +445,20 @@ async function generateHowToUsePlan(params: {
             ? json.placementGuide
                 .map((item) => {
                   const obj = item as Record<string, unknown>;
+                  const pr = String(obj.priority || "MEDIUM").toUpperCase();
                   return {
                     keyword: String(obj.keyword || ""),
+                    priority: (pr === "HIGH" || pr === "LOW" ? pr : "MEDIUM") as
+                      | "HIGH"
+                      | "MEDIUM"
+                      | "LOW",
                     intent: String(obj.intent || "Local / Commercial"),
                     whereToPlace: String(obj.whereToPlace || ""),
                     exampleUsage: String(obj.exampleUsage || ""),
                   };
                 })
                 .filter((x) => x.keyword)
-                .slice(0, 12)
+                .slice(0, 15)
             : [],
           faqIdeas: Array.isArray(json.faqIdeas)
             ? json.faqIdeas
