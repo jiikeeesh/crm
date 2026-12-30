@@ -11,6 +11,7 @@ import {
   createStripeCheckoutLink,
   DEPOSIT_TOTAL_AUD,
 } from "@/lib/stripe-checkout";
+import { setSquareModeInDb, type SquareMode } from "@/lib/square-mode";
 
 export async function updateIntegrationsAction(formData: FormData) {
   const actor = await requirePermission("admin:manage");
@@ -35,6 +36,18 @@ export async function updateIntegrationsAction(formData: FormData) {
   const paymentLinkBaseUrl =
     String(formData.get("paymentLinkBaseUrl") || "").trim() || null;
   const payIdIdentifier = null;
+  const isDeveloper = actor.groups.includes("DEVELOPER");
+  const squareModeRaw = String(formData.get("squareMode") || "")
+    .trim()
+    .toLowerCase();
+  const squareMode: SquareMode | null =
+    isDeveloper && (squareModeRaw === "production" || squareModeRaw === "sandbox")
+      ? squareModeRaw
+      : null;
+
+  if (squareMode) {
+    await setSquareModeInDb(db, squareMode);
+  }
 
   const now = new Date().toISOString();
 
@@ -82,6 +95,7 @@ export async function updateIntegrationsAction(formData: FormData) {
       notifyCleanerDispatch,
       paymentProvider,
       paymentProviderApproved,
+      squareMode: squareMode || undefined,
     },
   });
 

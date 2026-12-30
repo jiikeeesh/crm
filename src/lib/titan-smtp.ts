@@ -1607,11 +1607,12 @@ export function buildLeadQuoteInvoiceEmail(params: {
   notes?: string | null;
   totalAmount: number;
   approvalUrl: string;
+  forceSandbox?: boolean;
 }) {
   const greeting = params.customerName.trim() || "Valued Customer";
   const subtotalExGst = Number((params.totalAmount / 1.1).toFixed(2));
   const gstPortion = Number((params.totalAmount - subtotalExGst).toFixed(2));
-  const sandboxMode = isSquareSandboxMode();
+  const sandboxMode = isSquareSandboxMode(params.forceSandbox);
   const formattedTotal = `A$${params.totalAmount.toFixed(2)} AUD`;
   const baseSubject = `Squeaky Kleaners Cleaning Quote (${params.leadId}) — ${formattedTotal} (incl. GST)`;
   const subject = sandboxMode ? `[SANDBOX TEST] ${baseSubject}` : baseSubject;
@@ -1759,6 +1760,7 @@ export function buildFinalJobInvoiceEmail(params: {
   }[];
   excludedItems?: string[];
   clientDisclaimer?: string | null;
+  isQuote?: boolean;
   payments: {
     kind: string;
     method: string;
@@ -1946,10 +1948,18 @@ export function buildFinalJobInvoiceEmail(params: {
       Hi <strong>${escapeHtml(greeting)}</strong>,
     </p>
     <p style="margin:0 0 18px;font-size:14px;line-height:1.6;color:#334155;">
-      Thank you for choosing <strong>Squeaky Kleaners</strong>! Your service (<strong>${escapeHtml(params.jobId)}</strong>) is complete. Below is your complete payment summary (including advance deposit and final balance), with your <strong>official Final Tax Invoice PDF attached</strong>:
+      ${
+        params.isQuote
+          ? `Thank you for choosing <strong>Squeaky Kleaners</strong>. Please find your updated cleaning quotation summary for <strong>${escapeHtml(params.jobId)}</strong> below, with your <strong>Updated Quote PDF attached</strong>:`
+          : `Thank you for choosing <strong>Squeaky Kleaners</strong>! Your service (<strong>${escapeHtml(params.jobId)}</strong>) is complete. Below is your complete payment summary (including booking deposit and final balance), with your <strong>official Final Tax Invoice PDF attached</strong>:`
+      }
     </p>
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f3f8f8;border:1px solid #cde0e3;border-radius:12px;padding:14px 16px;margin-bottom:14px;font-size:13px;">
-      <tr><td style="padding:5px 0;color:#475569;">Invoice #</td><td style="padding:5px 0;font-family:monospace;font-weight:700;text-align:right;color:#07222b;">${escapeHtml(params.invoiceNumber)}</td></tr>
+      ${
+        params.isQuote
+          ? `<tr><td style="padding:5px 0;color:#475569;">Quote Reference</td><td style="padding:5px 0;font-family:monospace;font-weight:700;text-align:right;color:#07222b;">${escapeHtml(params.jobId)}</td></tr>`
+          : `<tr><td style="padding:5px 0;color:#475569;">Invoice #</td><td style="padding:5px 0;font-family:monospace;font-weight:700;text-align:right;color:#07222b;">${escapeHtml(params.invoiceNumber)}</td></tr>`
+      }
       <tr><td style="padding:5px 0;color:#475569;border-top:1px solid #e2eef0;">Service</td><td style="padding:5px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(params.serviceType)}</td></tr>
       <tr><td style="padding:5px 0;color:#475569;border-top:1px solid #e2eef0;">Address</td><td style="padding:5px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(params.serviceAddress)}</td></tr>
       ${cleanCustomItems.length === 0 && scope.items.length > 0 ? `<tr><td style="padding:5px 0;color:#475569;border-top:1px solid #e2eef0;vertical-align:top;">Items Included</td><td style="padding:5px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(scope.items.join(", "))}</td></tr>` : ""}

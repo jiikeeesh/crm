@@ -890,6 +890,7 @@ export default async function LeadDetailPage({
                   hasEmail={Boolean(lead.email)}
                   hasPhone={Boolean(lead.phone)}
                   alreadySent={Boolean(lead.quoteSentAt)}
+                  isDeveloper={user.groups.includes("DEVELOPER")}
                 />
               </div>
             )}

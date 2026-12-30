@@ -198,6 +198,7 @@ interface RenderStandardPdfOptions {
   paymentInstructionsLines?: string[];
   scopeSummaryRows?: [string, string][];
   includeTermsPage?: boolean;
+  forceSandbox?: boolean;
 }
 
 /**
@@ -238,7 +239,7 @@ async function renderSqueakyStandardPdf(
   let topOffset = 0;
 
   // Automatic Sandbox Test Mode strip (disappears automatically when Square is switched to Production)
-  if (isSquareSandboxMode()) {
+  if (isSquareSandboxMode(opts.forceSandbox)) {
     page.drawRectangle({
       x: margin,
       y: height - 28,
@@ -751,6 +752,7 @@ export async function generateLeadQuoteInvoicePdf(params: {
   approvalUrl: string;
   validDays?: number;
   documentKind?: "QUOTATION" | "TAX_INVOICE";
+  forceSandbox?: boolean;
 }): Promise<Uint8Array> {
   const isTaxInvoice = params.documentKind === "TAX_INVOICE";
   const validDays = params.validDays ?? 14;
@@ -835,6 +837,7 @@ export async function generateLeadQuoteInvoicePdf(params: {
       `Queries: ${SUPPLIER.phone}  |  ${SUPPLIER.salesEmail}`,
     ],
     includeTermsPage: true,
+    forceSandbox: params.forceSandbox,
   });
 }
 

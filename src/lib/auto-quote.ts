@@ -8,6 +8,7 @@ import { buildLeadQuoteInvoiceEmail } from "@/lib/titan-smtp";
 import { generateLeadQuoteInvoicePdf } from "@/lib/quote-pdf";
 import { getAppBaseUrl } from "@/lib/app-url";
 import { sendQuoteSentSms } from "@/lib/sms-automation";
+import { syncSquareModeFromDb } from "@/lib/square-mode";
 
 /**
  * Returns true if the lead's service is End of Lease Cleaning, House Cleaning,
@@ -62,6 +63,7 @@ export async function maybeAutoSendLeadQuote(
     return { sent: false, reason: "missing_quoted_amount" };
   }
 
+  await syncSquareModeFromDb(db);
   const now = new Date().toISOString();
   const token = generateQuoteApprovalToken();
   const baseAppUrl = await getAppBaseUrl();

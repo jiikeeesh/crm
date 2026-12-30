@@ -57,6 +57,7 @@ export function buildQuoteSentSms(params: {
   totalInclGst: number;
   email?: string | null;
   approvalUrl?: string | null;
+  forceSandbox?: boolean;
 }): string {
   const totalIncl = Number((params.totalInclGst || 0).toFixed(2));
   const exGst = Number((totalIncl / 1.1).toFixed(2));
@@ -72,7 +73,7 @@ export function buildQuoteSentSms(params: {
         })
       : [];
 
-  const sandboxPrefix = isSquareSandboxMode() ? "[SANDBOX TEST]\n" : "";
+  const sandboxPrefix = isSquareSandboxMode(params.forceSandbox) ? "[SANDBOX TEST]\n" : "";
   const lines: string[] = [
     `${sandboxPrefix}Dear ${firstName(params.customerName)},`,
     ``,
@@ -277,6 +278,7 @@ export async function sendQuoteSentSms(
     notes?: string | null;
     totalInclGst: number;
     approvalUrl?: string | null;
+    forceSandbox?: boolean;
   }
 ): Promise<boolean> {
   return dispatchAutomatedSms(db, {
@@ -293,6 +295,7 @@ export async function sendQuoteSentSms(
       totalInclGst: params.totalInclGst,
       email: params.email,
       approvalUrl: params.approvalUrl,
+      forceSandbox: params.forceSandbox,
     }),
     entityType: "LEAD",
     entityId: params.leadId,

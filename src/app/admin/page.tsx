@@ -31,6 +31,11 @@ import { AdminServicesCatalog } from "@/components/AdminServicesCatalog";
 import { ReviewRefundRequestButtons } from "@/components/RefundPaymentButton";
 import { getRingotelConfig } from "@/lib/ringotel";
 import { checkTechomCallingHealth } from "@/lib/techom-calling";
+import {
+  hasSquareProductionKeys,
+  hasSquareSandboxKeys,
+  syncSquareModeFromDb,
+} from "@/lib/square-mode";
 import { updateCommissionRulesAction } from "@/actions/admin";
 import { updateIntegrationsAction } from "@/actions/integrations";
 import { reviewDeletionRequestAction } from "@/actions/deletions";
@@ -208,9 +213,16 @@ export default async function AdminPage({
     groupPermMap.set(gp.groupId, arr);
   }
 
+  const activeSquareMode = await syncSquareModeFromDb(db);
+  const prodKeysReady = hasSquareProductionKeys();
+  const sandboxKeysReady = hasSquareSandboxKeys();
+
   const [stripeHealth, techomHealth] =
     activeTab === "integrations"
-      ? await Promise.all([checkStripeHealth(), checkTechomCallingHealth()])
+      ? await Promise.all([
+          checkStripeHealth(activeSquareMode),
+          checkTechomCallingHealth(),
+        ])
       : [null, null];
   const stripeIntegrationDone = Boolean(
     stripeHealth?.ok &&
@@ -538,6 +550,58 @@ export default async function AdminPage({
                   <div className="space-y-3">
                     <div>
                       <label className="block text-xs font-medium text-slate-600 mb-1">
+                        Square Environment Mode (Developer Only)
+                      </label>
+                      {isDeveloper ? (
+                        <select
+                          name="squareMode"
+                          defaultValue={activeSquareMode}
+                          className={`w-full px-3 py-2 text-sm font-semibold border rounded-xl ${
+                            activeSquareMode === "production"
+                              ? "bg-emerald-50 border-emerald-300 text-emerald-900"
+                              : "bg-amber-50 border-amber-300 text-amber-900"
+                          }`}
+                        >
+                          <option value="production">
+                            Production — Live Square Payments (Removes all [SANDBOX TEST] email/PDF notices)
+                          </option>
+                          <option value="sandbox">
+                            Sandbox — Test Mode (Adds [SANDBOX TEST] banner to all emails, PDFs &amp; SMS)
+                          </option>
+                        </select>
+                      ) : (
+                        <div
+                          className={`w-full px-3 py-2 text-sm font-semibold border rounded-xl flex items-center justify-between gap-2 ${
+                            activeSquareMode === "production"
+                              ? "bg-emerald-50 border-emerald-200 text-emerald-900"
+                              : "bg-amber-50 border-amber-200 text-amber-900"
+                          }`}
+                        >
+                          <span>
+                            {activeSquareMode === "production"
+                              ? "Production — Live Square Payments"
+                              : "Sandbox — Test Mode"}
+                          </span>
+                          <span className="text-[11px] font-medium opacity-75">
+                            Developer Only
+                          </span>
+                        </div>
+                      )}
+                      <p className="text-[11px] text-slate-500 mt-1">
+                        Production keys:{" "}
+                        <strong className={prodKeysReady ? "text-emerald-700" : "text-amber-700"}>
+                          {prodKeysReady ? "Configured" : "Not set"}
+                        </strong>{" "}
+                        &bull; Sandbox keys:{" "}
+                        <strong className={sandboxKeysReady ? "text-emerald-700" : "text-amber-700"}>
+                          {sandboxKeysReady ? "Configured" : "Not set"}
+                        </strong>
+                        {!isDeveloper && " • Only Developer can switch between Sandbox and Production."}
+                      </p>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-medium text-slate-600 mb-1">
                         Approved Payment Provider
                       </label>
                       <select
@@ -602,9 +666,9 @@ export default async function AdminPage({
                       Application ID &amp; Location:{" "}
                       <strong>
                         {stripeHealth?.hasPublishableKey &&
-                        process.env.SQUARE_LOCATION_ID
-                          ? `Connected (${process.env.SQUARE_LOCATION_ID})`
-                          : "Not set (add SQUARE_APPLICATION_ID & SQUARE_LOCATION_ID)"}
+                        stripeHealth?.locationId
+                          ? `Connected (${stripeHealth.locationId})`
+                          : "Not set (add Square Application ID & Location ID secrets)"}
                       </strong>
                     </div>
                     <div>

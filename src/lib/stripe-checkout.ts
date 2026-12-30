@@ -20,7 +20,11 @@ import {
 import { buildPaymentInvoiceAttachment } from "@/lib/quote-pdf";
 import { maybeSendJobReviewEmail } from "@/lib/job-review";
 import { upsertDepositInvoice, upsertFinalInvoice } from "@/lib/crm-invoices";
-import { isSquareSandboxMode } from "@/lib/square-mode";
+import {
+  isSquareSandboxMode,
+  syncSquareModeFromDb,
+  type SquareMode,
+} from "@/lib/square-mode";
 import { extractPreferredDateIso, getSydneyTodayIso } from "@/lib/format";
 
 export const PAYMENT_LINK_TTL_MS = 30 * 60 * 1000; // 30 minutes
@@ -29,11 +33,47 @@ export const DEPOSIT_GST_AUD = 10;
 export const DEPOSIT_TOTAL_AUD = 110; // $100 AUD + 10% GST
 export const SQUARE_API_VERSION = "2025-01-23";
 
-export function getSquareConfig() {
-  const accessToken = (process.env.SQUARE_ACCESS_TOKEN || "").trim();
-  const locationId = (process.env.SQUARE_LOCATION_ID || "").trim();
-  const applicationId = (process.env.SQUARE_APPLICATION_ID || "").trim();
-  const isSandbox = isSquareSandboxMode();
+export function getSquareConfig(overrideMode?: SquareMode) {
+  const isSandbox = overrideMode
+    ? overrideMode === "sandbox"
+    : isSquareSandboxMode();
+
+  const accessToken = isSandbox
+    ? (
+        process.env.SQUARE_SANDBOX_ACCESS_TOKEN ||
+        process.env.SQUARE_ACCESS_TOKEN ||
+        ""
+      ).trim()
+    : (
+        process.env.SQUARE_PROD_ACCESS_TOKEN ||
+        process.env.SQUARE_ACCESS_TOKEN ||
+        ""
+      ).trim();
+
+  const locationId = isSandbox
+    ? (
+        process.env.SQUARE_SANDBOX_LOCATION_ID ||
+        process.env.SQUARE_LOCATION_ID ||
+        ""
+      ).trim()
+    : (
+        process.env.SQUARE_PROD_LOCATION_ID ||
+        process.env.SQUARE_LOCATION_ID ||
+        ""
+      ).trim();
+
+  const applicationId = isSandbox
+    ? (
+        process.env.SQUARE_SANDBOX_APPLICATION_ID ||
+        process.env.SQUARE_APPLICATION_ID ||
+        ""
+      ).trim()
+    : (
+        process.env.SQUARE_PROD_APPLICATION_ID ||
+        process.env.SQUARE_APPLICATION_ID ||
+        ""
+      ).trim();
+
   const baseUrl = isSandbox
     ? "https://connect.squareupsandbox.com"
     : "https://connect.squareup.com";
@@ -89,6 +129,7 @@ export async function createStripeCheckoutLink(
     sendChannels?: ("EMAIL" | "SMS")[];
   }
 ): Promise<CreatedPaymentLinkResult> {
+  await syncSquareModeFromDb(db);
   const leadId = params.leadId || null;
   const jobId = params.jobId || null;
   const amount = Number(params.amount.toFixed(2));
@@ -962,14 +1003,18 @@ export interface StripeHealthResult {
   ok: boolean;
   mode: "LIVE" | "TEST" | "UNCONFIGURED";
   hasPublishableKey: boolean;
+  locationId: string | null;
+  applicationId: string | null;
   message: string;
 }
 
 /**
  * Live-verifies the configured Square Access Token & Location against Square's /v2/locations endpoint.
  */
-export async function checkStripeHealth(): Promise<StripeHealthResult> {
-  const sq = getSquareConfig();
+export async function checkStripeHealth(
+  overrideMode?: SquareMode
+): Promise<StripeHealthResult> {
+  const sq = getSquareConfig(overrideMode);
   const hasPublishableKey = Boolean(sq.applicationId);
 
   if (!sq.accessToken) {
@@ -977,6 +1022,8 @@ export async function checkStripeHealth(): Promise<StripeHealthResult> {
       ok: false,
       mode: "UNCONFIGURED",
       hasPublishableKey,
+      locationId: sq.locationId || null,
+      applicationId: sq.applicationId || null,
       message: "SQUARE_ACCESS_TOKEN is not configured.",
     };
   }
@@ -1007,6 +1054,8 @@ export async function checkStripeHealth(): Promise<StripeHealthResult> {
         ok: true,
         mode,
         hasPublishableKey,
+        locationId: sq.locationId || null,
+        applicationId: sq.applicationId || null,
         message: `Connected (${mode === "LIVE" ? "Production" : "Sandbox"}${locName})`,
       };
     }
@@ -1020,6 +1069,8 @@ export async function checkStripeHealth(): Promise<StripeHealthResult> {
       ok: false,
       mode,
       hasPublishableKey,
+      locationId: sq.locationId || null,
+      applicationId: sq.applicationId || null,
       message: errMsg,
     };
   } catch (err) {
@@ -1027,6 +1078,8 @@ export async function checkStripeHealth(): Promise<StripeHealthResult> {
       ok: false,
       mode,
       hasPublishableKey,
+      locationId: sq.locationId || null,
+      applicationId: sq.applicationId || null,
       message:
         err instanceof Error && err.name === "AbortError"
           ? "Square API check timed out."

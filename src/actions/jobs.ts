@@ -1169,9 +1169,9 @@ export async function sendCustomFinalJobInvoiceAction(
       }));
 
     const now = new Date().toISOString();
-    const invoiceNumber = `INV-${job.id}`;
+    const isUpdatedQuote = docTitle === "Updated Quote";
 
-    // Sync job totalAmount if edited on the final invoice
+    // Sync job totalAmount if edited on the final invoice / updated quote
     if (totalIncl > 0 && Math.abs(totalIncl - job.totalAmount) > 0.01) {
       await db
         .update(jobs)
@@ -1179,9 +1179,47 @@ export async function sendCustomFinalJobInvoiceAction(
         .where(eq(jobs.id, job.id));
     }
 
+    // Only allocate & store an ATO Invoice Number for real Tax Invoices (never for Quotes!)
+    let docRefNumber = isUpdatedQuote
+      ? job.leadId || job.id
+      : `INV-${job.id}`;
+
+    if (!isUpdatedQuote) {
+      try {
+        const totalPaidSoFar = Number(
+          paymentLines.reduce((s, p) => s + Number(p.amount || 0), 0).toFixed(2)
+        );
+        const savedInv = await upsertFinalInvoice(db, {
+          jobId: job.id,
+          leadId: job.leadId,
+          customerName: lead?.customerName || "Valued Customer",
+          customerEmail,
+          customerPhone: lead?.phone ?? null,
+          serviceAddress: job.serviceAddress,
+          serviceType: job.serviceType,
+          preferredDate: job.scheduledDate,
+          totalIncGst: totalIncl,
+          amountPaid: totalPaidSoFar,
+          lineItems: customLineItems.map((ci) => ({
+            description: ci.description,
+            qty: ci.qty ?? 1,
+            rateExGst: ci.rateExGst,
+            note: ci.subtitle,
+          })),
+          status: totalIncl - totalPaidSoFar <= 0.01 ? "PAID" : "ISSUED",
+          notes: lead?.notes || job.notes || null,
+          lastSentTo: customerEmail,
+          actorId: actor.id,
+        });
+        docRefNumber = savedInv.invoiceNumber;
+      } catch {
+        // Non-fatal
+      }
+    }
+
     const emailContent = buildFinalJobInvoiceEmail({
       customerName: lead?.customerName || "Valued Customer",
-      invoiceNumber,
+      invoiceNumber: docRefNumber,
       jobId: job.id,
       serviceType: job.serviceType,
       serviceAddress: job.serviceAddress,
@@ -1191,43 +1229,11 @@ export async function sendCustomFinalJobInvoiceAction(
       customLineItems,
       excludedItems,
       clientDisclaimer: clientDisclaimer || null,
+      isQuote: isUpdatedQuote,
     });
 
-    // Store / update Final Tax Invoice in Billing & Legal -> Invoices with ATO sequential number
-    let storedInvoiceNumber = invoiceNumber;
-    try {
-      const totalPaidSoFar = Number(
-        paymentLines.reduce((s, p) => s + Number(p.amount || 0), 0).toFixed(2)
-      );
-      const savedInv = await upsertFinalInvoice(db, {
-        jobId: job.id,
-        leadId: job.leadId,
-        customerName: lead?.customerName || "Valued Customer",
-        customerEmail,
-        customerPhone: lead?.phone ?? null,
-        serviceAddress: job.serviceAddress,
-        serviceType: job.serviceType,
-        preferredDate: job.scheduledDate,
-        totalIncGst: totalIncl,
-        amountPaid: totalPaidSoFar,
-        lineItems: customLineItems.map((ci) => ({
-          description: ci.description,
-          qty: ci.qty ?? 1,
-          rateExGst: ci.rateExGst,
-          note: ci.subtitle,
-        })),
-        status: totalIncl - totalPaidSoFar <= 0.01 ? "PAID" : "ISSUED",
-        notes: lead?.notes || job.notes || null,
-        lastSentTo: customerEmail,
-        actorId: actor.id,
-      });
-      storedInvoiceNumber = savedInv.invoiceNumber;
-    } catch {
-      // Non-fatal
-    }
-
     const attachments = await buildFinalJobInvoiceAttachment({
-      invoiceNumber: storedInvoiceNumber,
+      invoiceNumber: docRefNumber,
       jobId: job.id,
       leadId: job.leadId,
       customerName: lead?.customerName || "Valued Customer",
@@ -1279,7 +1285,7 @@ export async function sendCustomFinalJobInvoiceAction(
       entityType: "JOB",
       entityId: job.id,
       details: {
-        invoiceNumber,
+        reference: docRefNumber,
         docTitle,
         customerEmail,
         totalIncl,
@@ -1294,7 +1300,7 @@ export async function sendCustomFinalJobInvoiceAction(
 
     return {
       ok: true,
-      message: `${docTitle} ${invoiceNumber} (A$${totalIncl.toFixed(2)} incl. GST) emailed to ${customerEmail}.`,
+      message: `${docTitle} (${docRefNumber} • A$${totalIncl.toFixed(2)} incl. GST) emailed to ${customerEmail}.`,
     };
   } catch (err) {
     return {

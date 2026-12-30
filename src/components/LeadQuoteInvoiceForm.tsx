@@ -22,6 +22,7 @@ export function LeadQuoteInvoiceForm({
   hasEmail,
   hasPhone = false,
   alreadySent,
+  isDeveloper = false,
 }: {
   leadId: string;
   /** Stored lead.quotedAmount (Incl. GST) */
@@ -29,15 +30,16 @@ export function LeadQuoteInvoiceForm({
   hasEmail: boolean;
   hasPhone?: boolean;
   alreadySent: boolean;
+  isDeveloper?: boolean;
 }) {
   const router = useRouter();
-  const [stripeQuoteId, setStripeQuoteId] = useState("");
   // Input is Excl. GST (non-GST service price); converted from stored Incl. GST
   const [exGstInput, setExGstInput] = useState(
     defaultAmount > 0 ? String(round2(defaultAmount / 1.1)) : ""
   );
   const [sendEmail, setSendEmail] = useState(hasEmail);
   const [sendSms, setSendSms] = useState(hasPhone);
+  const [sendAsSandbox, setSendAsSandbox] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sentNotice, setSentNotice] = useState<string | null>(null);
@@ -71,8 +73,8 @@ export function LeadQuoteInvoiceForm({
       fd.set("leadId", leadId);
       fd.set("sendEmail", activeEmail ? "true" : "false");
       fd.set("sendSms", activeSms ? "true" : "false");
-      if (stripeQuoteId.trim()) {
-        fd.set("stripeQuoteId", stripeQuoteId.trim());
+      if (isDeveloper && sendAsSandbox) {
+        fd.set("forceSandbox", "true");
       }
       if (validEx > 0) {
         fd.set("quotedAmount", inclGstTotal.toFixed(2));
@@ -84,7 +86,6 @@ export function LeadQuoteInvoiceForm({
         setSentNotice(
           `Quote sent via ${channelLabel} (${fmt(validEx)} ex. GST + ${fmt(gstAmount)} GST = ${fmt(inclGstTotal)} incl. GST)!`
         );
-        setStripeQuoteId("");
         router.refresh();
       }
     } catch (err) {
@@ -111,28 +112,13 @@ export function LeadQuoteInvoiceForm({
       )}
       <div>
         <label className="block text-[11px] font-medium text-slate-600 mb-1">
-          Square Invoice ID{" "}
-          <span className="text-slate-400 font-normal">
-            (optional — paste <code>inv:0-...</code> from Square, or leave blank
-            to send Squeaky Kleaners Quote PDF)
-          </span>
-        </label>
-        <input
-          value={stripeQuoteId}
-          onChange={(e) => setStripeQuoteId(e.target.value)}
-          placeholder="inv:0-Ch... (optional)"
-          className="w-full px-3 py-1.5 text-xs font-mono border border-slate-300 rounded-lg bg-white"
-        />
-      </div>
-      <div>
-        <label className="block text-[11px] font-medium text-slate-600 mb-1">
           Quote Amount — Excl. GST (AUD)
         </label>
         <input
           type="number"
           step="0.01"
           min="1"
-          required={!stripeQuoteId.trim()}
+          required
           value={exGstInput}
           onChange={(e) => setExGstInput(e.target.value)}
           placeholder="e.g. 350.00 (before GST)"
@@ -162,6 +148,19 @@ export function LeadQuoteInvoiceForm({
         </div>
       </div>
       {/* Delivery Channel Selection (Manual: Email, SMS, or Both) */}
+      {isDeveloper && (
+        <label className="flex items-center gap-2 px-2.5 py-2 rounded-lg border border-amber-300 bg-amber-50/80 text-amber-950 text-[11px] font-semibold cursor-pointer">
+          <input
+            type="checkbox"
+            checked={sendAsSandbox}
+            onChange={(e) => setSendAsSandbox(e.target.checked)}
+            className="w-3.5 h-3.5 accent-amber-600"
+          />
+          <span>
+            Developer Option: Send this quote as Sandbox Test (adds [SANDBOX TEST] notice)
+          </span>
+        </label>
+      )}
       <div className="grid grid-cols-2 gap-2 pt-0.5">
         <label
           className={`flex items-center gap-2 px-2.5 py-2 rounded-lg border text-xs font-semibold cursor-pointer transition ${

@@ -93,7 +93,7 @@ export function getParkingOrSlotLabel(
     return "Quote Source";
   }
   if (
-    /morning|midday|afternoon|evening|flexible|any\s*time|turnover|check-in|am|pm|\d{1,2}:\d{2}/i.test(
+    /morning|midday|afternoon|evening|flexible|any\s*time|turnover|check-in|this\s*week|next\s*week|asap|urgent|am|pm|\d{1,2}:\d{2}/i.test(
       val
     )
   ) {
@@ -101,7 +101,7 @@ export function getParkingOrSlotLabel(
   }
   const svc = String(serviceType || "").toLowerCase();
   if (
-    /end\s*of\s*lease|bond\s*clean|vacate|house\s*clean|spring|air\s*bnb|airbnb/i.test(
+    /end\s*of\s*lease|bond\s*clean|vacate|house\s*clean|spring|air\s*bnb|airbnb|oven|bbq/i.test(
       svc
     )
   ) {

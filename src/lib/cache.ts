@@ -6,6 +6,10 @@ import {
   serviceTypes,
 } from "@/db/schema";
 import type { GroupId, Permission } from "@/lib/rbac";
+import {
+  invalidateSquareModeCache,
+  syncSquareModeFromDb,
+} from "@/lib/square-mode";
 
 const CACHE_TTL_MS = 60_000; // 60 seconds per Cloudflare Worker isolate
 
@@ -28,6 +32,7 @@ let allGroupPermsCache: TimedEntry<Map<string, Permission[]>> | null = null;
 export async function getCachedIntegrationSettings(
   db: Database
 ): Promise<typeof integrationSettings.$inferSelect | null> {
+  await syncSquareModeFromDb(db);
   const now = Date.now();
   if (integrationCache && integrationCache.expiresAt > now) {
     return integrationCache.value;
@@ -44,6 +49,7 @@ export async function getCachedIntegrationSettings(
 
 export function invalidateIntegrationSettingsCache(): void {
   integrationCache = null;
+  invalidateSquareModeCache();
 }
 
 /**

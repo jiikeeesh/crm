@@ -238,7 +238,7 @@ export function LeadScopeItemsCard({
         type: "ok",
         text:
           sendRes.message ||
-          `Updated Quote INV-${jobId} (A$${totalIncl.toFixed(2)} incl. GST) emailed to ${customerEmail}.`,
+          `Updated Quote for ${jobId} (A$${totalIncl.toFixed(2)} incl. GST) emailed to ${customerEmail}.`,
       });
       router.refresh();
     });
@@ -502,15 +502,13 @@ export function LeadScopeItemsCard({
                 onClick={handleSendUpdatedQuote}
                 title={
                   customerEmail
-                    ? `Email updated quote PDF with same number INV-${jobId} to ${customerEmail}`
+                    ? `Email updated quote PDF for ${jobId} to ${customerEmail}`
                     : "No customer email on file"
                 }
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#07222b] hover:bg-[#0e3642] disabled:opacity-40 text-[#f5b841] text-xs font-bold cursor-pointer"
               >
                 <Send className="w-3.5 h-3.5" />
-                {isPending
-                  ? "Sending..."
-                  : `Send Updated Quote (INV-${jobId})`}
+                {isPending ? "Sending..." : "Send Updated Quote"}
               </button>
             )}
           </div>

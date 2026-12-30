@@ -26,6 +26,7 @@ import {
 } from "@/lib/quote-pdf";
 import { maybeAutoSendLeadQuote } from "@/lib/auto-quote";
 import { sendLeadThankYouSms, sendQuoteSentSms } from "@/lib/sms-automation";
+import { syncSquareModeFromDb } from "@/lib/square-mode";
 import { fetchStripeInvoiceById } from "@/lib/stripe-invoices";
 import {
   extractPreferredDateIso,
@@ -934,6 +935,11 @@ export async function sendLeadQuoteInvoiceAction(formData: FormData) {
     })
     .where(eq(leads.id, leadId));
 
+  await syncSquareModeFromDb(db);
+  const forceSandbox =
+    actor.groups.includes("DEVELOPER") &&
+    String(formData.get("forceSandbox") || "").trim().toLowerCase() === "true";
+
   const sentChannels: string[] = [];
 
   if (sendEmailFlag && email) {
@@ -946,6 +952,7 @@ export async function sendLeadQuoteInvoiceAction(formData: FormData) {
       notes: existing.notes,
       totalAmount: parsedTotal,
       approvalUrl,
+      forceSandbox: forceSandbox || undefined,
     });
 
     const pdfBytes = await generateLeadQuoteInvoicePdf({
@@ -960,6 +967,7 @@ export async function sendLeadQuoteInvoiceAction(formData: FormData) {
       totalAmount: parsedTotal,
       issuedAt: now,
       approvalUrl,
+      forceSandbox: forceSandbox || undefined,
     });
     const pdfBase64 = Buffer.from(pdfBytes).toString("base64");
     const pdfFilename = `Squeaky-Kleaners-Quote-${existing.id}.pdf`;
@@ -998,6 +1006,7 @@ export async function sendLeadQuoteInvoiceAction(formData: FormData) {
       notes: existing.notes,
       totalInclGst: parsedTotal,
       approvalUrl,
+      forceSandbox: forceSandbox || undefined,
     });
     sentChannels.push(`SMS (${phone})`);
   }
