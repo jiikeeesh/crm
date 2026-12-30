@@ -330,14 +330,26 @@ export function CrmCalendarView({
                       {dayEvs.slice(0, 2).map((ev) => (
                         <div
                           key={ev.id}
+                          title={
+                            ev.type === "JOB" && ev.assigneeName
+                              ? `${ev.title} • Cleaner: ${ev.assigneeName}`
+                              : ev.title
+                          }
                           className={`px-1.5 py-0.5 rounded border text-[10px] font-semibold truncate ${
                             ev.isOverdue
                               ? "bg-rose-50 text-rose-800 border-rose-200"
                               : TYPE_META[ev.type].chip
                           }`}
                         >
-                          {ev.time ? `${ev.time} ` : ""}
-                          {ev.title}
+                          <div className="truncate">
+                            {ev.time ? `${ev.time} ` : ""}
+                            {ev.title}
+                          </div>
+                          {ev.type === "JOB" && ev.assigneeName && (
+                            <div className="text-[9px] font-bold opacity-80 truncate">
+                              Cleaner: {ev.assigneeName}
+                            </div>
+                          )}
                         </div>
                       ))}
                       {dayEvs.length > 2 && (
@@ -418,8 +430,17 @@ export function CrmCalendarView({
                         </span>
                       )}
                       {ev.assigneeName && (
-                        <span>
-                          Assigned: <strong>{ev.assigneeName}</strong>
+                        <span
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-semibold ${
+                            ev.type === "JOB"
+                              ? ev.assigneeName === "Unassigned"
+                                ? "bg-amber-100 text-amber-800"
+                                : "bg-teal-100 text-[#07222b]"
+                              : "bg-slate-100 text-slate-700"
+                          }`}
+                        >
+                          {ev.type === "JOB" ? "Cleaner:" : "Assigned:"}{" "}
+                          <strong>{ev.assigneeName}</strong>
                         </span>
                       )}
                       {ev.amount !== null && ev.amount !== undefined && (

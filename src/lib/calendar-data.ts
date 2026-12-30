@@ -110,7 +110,7 @@ export async function loadRoleScopedCalendarData(
         ? db.select().from(webSeoTasks)
         : Promise.resolve([]),
       db.select({ id: users.id, name: users.name }).from(users),
-      isManagement || isCleaner
+      isManagement || isSales || isCleaner
         ? db.select().from(cleaners)
         : Promise.resolve([]),
       canManageSubscriptions
@@ -247,7 +247,9 @@ export async function loadRoleScopedCalendarData(
       "Customer";
     const cleanerName = j.cleanerId
       ? cleanerMap.get(j.cleanerId) || "Assigned Cleaner"
-      : "Unassigned";
+      : j.offeredCleanerId
+        ? `Offered: ${cleanerMap.get(j.offeredCleanerId) || "Cleaner"}`
+        : "Unassigned";
 
     events.push({
       id: `job-${j.id}`,
