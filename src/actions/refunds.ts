@@ -404,7 +404,7 @@ export async function submitRefundSafeAction(formData: FormData): Promise<{
           entityType: "REFUND",
           entityId: requestId,
           title: `Refund Approval Needed: A$${amountRaw.toFixed(2)} (${originalPayment.jobId || originalPayment.leadId || originalPayment.id})`,
-          message: `${actor.name} requested a A$${amountRaw.toFixed(2)} refund for ${originalPayment.kind} payment ${originalPayment.id}. Reason: "${reason}". Review in Settings → Approvals & Roles.`,
+          message: `${actor.name} requested a A$${amountRaw.toFixed(2)} refund for ${originalPayment.kind} payment ${originalPayment.id}. Reason: "${reason}". Review in Settings → Permissions & Approvals.`,
         });
       }
     }

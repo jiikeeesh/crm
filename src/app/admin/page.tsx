@@ -251,7 +251,7 @@ export default async function AdminPage({
       count: allServiceTypes.length,
       icon: Sparkles,
     },
-    { id: "commissions", label: "Commissions", icon: Award },
+    { id: "commissions", label: "Sales Payouts & Commissions", icon: Award },
     { id: "integrations", label: "Integrations", icon: Plug },
     {
       id: "photos",
@@ -261,7 +261,7 @@ export default async function AdminPage({
     },
     {
       id: "requests",
-      label: "Approvals & Roles",
+      label: "Permissions & Approvals",
       count: pendingDeleteReqs.length || undefined,
       icon: Shield,
     },
@@ -279,8 +279,8 @@ export default async function AdminPage({
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Admin Settings</h1>
           <p className="text-sm text-slate-500">
-            Simple owner-only controls for staff accounts, services, commission
-            rules, and deletion approvals.
+            Simple owner-only controls for staff accounts, services, sales
+            payouts &amp; commission rules, and permissions &amp; approvals.
           </p>
         </div>
 
@@ -382,11 +382,12 @@ export default async function AdminPage({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <div className="text-sm font-bold text-slate-900">
-                  Approved Commission Split Rules
+                  Sales Payouts &amp; Commission Split Rules
                 </div>
                 <p className="text-xs text-slate-500 mt-0.5">
                   Splits sales commission across Lead Owner, Converted By, and
-                  Assisted By (must total 100%).
+                  Assisted By (must total 100%). Payouts are managed under Billing
+                  &amp; Legal &rarr; Sales Payouts &amp; Commissions.
                 </p>
               </div>
               <span

@@ -43,7 +43,6 @@ function resolveEmailSenderProfile(params: {
 export type NotificationChannel =
   | "IN_APP"
   | "SMS"
-  | "WHATSAPP"
   | "EMAIL"
   | "WEBHOOK";
 
@@ -127,38 +126,7 @@ export async function sendNotification(
           providerResponse = err instanceof Error ? err.message : "Webhook error";
         }
       } else if (
-        provider === "WHATSAPP_CLOUD" &&
-        process.env.WHATSAPP_ACCESS_TOKEN &&
-        fromId &&
-        params.recipientContact
-      ) {
-        try {
-          const cleanPhone = params.recipientContact.replace(/[^0-9]/g, "");
-          const res = await fetch(
-            `https://graph.facebook.com/v21.0/${fromId}/messages`,
-            {
-              method: "POST",
-              headers: {
-                Authorization: `Bearer ${process.env.WHATSAPP_ACCESS_TOKEN}`,
-                "Content-Type": "application/json",
-              },
-              body: JSON.stringify({
-                messaging_product: "whatsapp",
-                to: cleanPhone,
-                type: "text",
-                text: { body: `${params.title}\n${params.message}` },
-              }),
-            }
-          );
-          status = res.ok ? "SENT" : "FAILED";
-          providerResponse = `WhatsApp Cloud HTTP ${res.status}`;
-        } catch (err) {
-          status = "FAILED";
-          providerResponse =
-            err instanceof Error ? err.message : "WhatsApp Cloud error";
-        }
-      } else if (
-        (provider === "TWILIO" || channel === "SMS" || channel === "WHATSAPP") &&
+        (provider === "TWILIO" || channel === "SMS") &&
         process.env.TWILIO_ACCOUNT_SID &&
         process.env.TWILIO_AUTH_TOKEN &&
         fromId &&
@@ -167,12 +135,8 @@ export async function sendNotification(
         try {
           const sid = process.env.TWILIO_ACCOUNT_SID;
           const auth = btoa(`${sid}:${process.env.TWILIO_AUTH_TOKEN}`);
-          const to =
-            channel === "WHATSAPP"
-              ? `whatsapp:${params.recipientContact}`
-              : params.recipientContact;
-          const from =
-            channel === "WHATSAPP" ? `whatsapp:${fromId}` : fromId;
+          const to = params.recipientContact;
+          const from = fromId;
 
           const body = new URLSearchParams({
             To: to,

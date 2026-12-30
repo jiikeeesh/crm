@@ -114,7 +114,7 @@ export async function createPaymentLinkAction(formData: FormData) {
   const sendChannelsRaw = formData
     .getAll("sendChannels")
     .map((c) => String(c).trim().toUpperCase())
-    .filter((c) => c === "EMAIL" || c === "WHATSAPP" || c === "SMS");
+    .filter((c) => c === "EMAIL" || c === "SMS");
   const legacySendToCustomer = formData.get("sendToCustomer") === "on";
   const legacyChannel = String(formData.get("sendChannel") || "")
     .trim()
@@ -125,13 +125,11 @@ export async function createPaymentLinkAction(formData: FormData) {
       sendChannelsRaw.length > 0
         ? sendChannelsRaw
         : legacySendToCustomer &&
-            (legacyChannel === "EMAIL" ||
-              legacyChannel === "WHATSAPP" ||
-              legacyChannel === "SMS")
+            (legacyChannel === "EMAIL" || legacyChannel === "SMS")
           ? [legacyChannel]
           : []
     )
-  ) as ("EMAIL" | "WHATSAPP" | "SMS")[];
+  ) as ("EMAIL" | "SMS")[];
 
   await createStripeCheckoutLink(db, {
     actorId: actor.id,

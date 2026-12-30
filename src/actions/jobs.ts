@@ -36,6 +36,7 @@ import {
   type FinalInvoiceCustomItem,
 } from "@/lib/quote-pdf";
 import { maybeSendJobReviewEmail } from "@/lib/job-review";
+import { upsertDepositInvoice, upsertFinalInvoice } from "@/lib/crm-invoices";
 import { expirePendingPaymentLinksForEntity } from "@/lib/stripe-checkout";
 import { lookupWebsiteItemPriceExGst } from "@/lib/website-price-catalog";
 import { parseCalendarDateIso } from "@/lib/format";
@@ -224,7 +225,7 @@ export async function logCleanerNotificationAction(formData: FormData) {
   const db = await getDb();
 
   const jobId = String(formData.get("jobId") || "").trim();
-  const channel = String(formData.get("channel") || "WhatsApp").trim();
+  const channel = String(formData.get("channel") || "SMS").trim();
 
   const existing = (
     await db.select().from(jobs).where(eq(jobs.id, jobId)).limit(1)
@@ -492,7 +493,7 @@ export async function sendJobOfferToCleanerAction(formData: FormData) {
     details: { cleanerId, cleanerName: cln.name, payout, requestId },
   });
 
-  // Automated Cleaner Notifications (In-App + WhatsApp/SMS queue)
+  // Automated Cleaner Notifications (In-App + SMS)
   if (cln.userId) {
     await sendNotification(db, {
       channel: "IN_APP",
@@ -505,11 +506,11 @@ export async function sendJobOfferToCleanerAction(formData: FormData) {
     });
   }
   await sendNotification(db, {
-    channel: "WHATSAPP",
+    channel: "SMS",
     recipientContact: cln.phone,
     eventType: "CLEANER_JOB_OFFER",
     title: `New Job Offer: ${jobId}`,
-    message: `Hi ${cln.name}, you have a new ${job.serviceType} offer on ${job.scheduledDate} at ${job.serviceAddress} ($${Number(payout).toFixed(2)}). Reply or open the Cleaner Portal to Accept/Decline.`,
+    message: `Hi ${cln.name}, you have a new ${job.serviceType} offer on ${job.scheduledDate} at ${job.serviceAddress} ($${Number(payout).toFixed(2)}). Open the Cleaner Portal to Accept or Decline.`,
     entityType: "JOB",
     entityId: jobId,
   });
@@ -1192,8 +1193,41 @@ export async function sendCustomFinalJobInvoiceAction(
       clientDisclaimer: clientDisclaimer || null,
     });
 
+    // Store / update Final Tax Invoice in Billing & Legal -> Invoices with ATO sequential number
+    let storedInvoiceNumber = invoiceNumber;
+    try {
+      const totalPaidSoFar = Number(
+        paymentLines.reduce((s, p) => s + Number(p.amount || 0), 0).toFixed(2)
+      );
+      const savedInv = await upsertFinalInvoice(db, {
+        jobId: job.id,
+        leadId: job.leadId,
+        customerName: lead?.customerName || "Valued Customer",
+        customerEmail,
+        customerPhone: lead?.phone ?? null,
+        serviceAddress: job.serviceAddress,
+        serviceType: job.serviceType,
+        preferredDate: job.scheduledDate,
+        totalIncGst: totalIncl,
+        amountPaid: totalPaidSoFar,
+        lineItems: customLineItems.map((ci) => ({
+          description: ci.description,
+          qty: ci.qty ?? 1,
+          rateExGst: ci.rateExGst,
+          note: ci.subtitle,
+        })),
+        status: totalIncl - totalPaidSoFar <= 0.01 ? "PAID" : "ISSUED",
+        notes: lead?.notes || job.notes || null,
+        lastSentTo: customerEmail,
+        actorId: actor.id,
+      });
+      storedInvoiceNumber = savedInv.invoiceNumber;
+    } catch {
+      // Non-fatal
+    }
+
     const attachments = await buildFinalJobInvoiceAttachment({
-      invoiceNumber,
+      invoiceNumber: storedInvoiceNumber,
       jobId: job.id,
       leadId: job.leadId,
       customerName: lead?.customerName || "Valued Customer",
@@ -1877,8 +1911,36 @@ export async function sendBankTransferFinalInvoiceAction(input: {
       payments: paymentLines,
     });
 
+    // Store / update Final Tax Invoice in Billing & Legal -> Invoices with ATO sequential number
+    let storedInvoiceNumber = invoiceNumber;
+    try {
+      const totalPaidSoFar = Number(
+        paymentLines.reduce((s, p) => s + Number(p.amount || 0), 0).toFixed(2)
+      );
+      const savedInv = await upsertFinalInvoice(db, {
+        jobId: job.id,
+        leadId: job.leadId,
+        customerName: lead?.customerName || "Valued Customer",
+        customerEmail,
+        customerPhone: lead?.phone ?? null,
+        serviceAddress: job.serviceAddress,
+        serviceType: job.serviceType,
+        preferredDate: job.scheduledDate,
+        totalIncGst: job.totalAmount,
+        amountPaid: totalPaidSoFar,
+        paymentMethod: "BANK_TRANSFER",
+        status: amountDue <= 0.01 ? "PAID" : "ISSUED",
+        notes: lead?.notes || job.notes || null,
+        lastSentTo: customerEmail,
+        actorId: actor.id,
+      });
+      storedInvoiceNumber = savedInv.invoiceNumber;
+    } catch {
+      // Non-fatal
+    }
+
     const attachments = await buildFinalJobInvoiceAttachment({
-      invoiceNumber,
+      invoiceNumber: storedInvoiceNumber,
       jobId: job.id,
       leadId: job.leadId,
       customerName: lead?.customerName || "Valued Customer",
@@ -2084,6 +2146,61 @@ export async function verifyBankTransferPaymentAction(input: {
               .limit(1)
           )[0]
         : null;
+      const isDepositPay = job.paymentStatus === "UNPAID";
+      let atoInvoiceNumber = `INV-${payId}`;
+      try {
+        if (isDepositPay) {
+          const savedInv = await upsertDepositInvoice(db, {
+            leadId: job.leadId,
+            jobId: job.id,
+            paymentId: payId,
+            customerName: lead?.customerName || "Valued Customer",
+            customerEmail: lead?.email ?? null,
+            customerPhone: lead?.phone ?? null,
+            serviceAddress: job.serviceAddress,
+            serviceType: job.serviceType,
+            preferredDate: job.scheduledDate,
+            depositAmountIncGst: Number(amount.toFixed(2)),
+            paymentMethod: "BANK_TRANSFER",
+            paidAt: now,
+            status: "PAID",
+            notes: lead?.notes || job.notes || null,
+            actorId: actor.id,
+          });
+          atoInvoiceNumber = savedInv.invoiceNumber;
+        } else {
+          const allJobPays = await db
+            .select()
+            .from(payments)
+            .where(eq(payments.jobId, job.id));
+          const totalPaidNow = Number(
+            allJobPays.reduce((s, p) => s + Number(p.amount || 0), 0).toFixed(2)
+          );
+          const savedInv = await upsertFinalInvoice(db, {
+            jobId: job.id,
+            leadId: job.leadId,
+            paymentId: payId,
+            customerName: lead?.customerName || "Valued Customer",
+            customerEmail: lead?.email ?? null,
+            customerPhone: lead?.phone ?? null,
+            serviceAddress: job.serviceAddress,
+            serviceType: job.serviceType,
+            preferredDate: job.scheduledDate,
+            totalIncGst: job.totalAmount,
+            amountPaid: totalPaidNow,
+            paymentMethod: "BANK_TRANSFER",
+            paidAt: isFullyPaid ? now : null,
+            status: isFullyPaid ? "PAID" : "ISSUED",
+            notes: lead?.notes || job.notes || null,
+            lastSentTo: lead?.email ?? null,
+            actorId: actor.id,
+          });
+          atoInvoiceNumber = savedInv.invoiceNumber;
+        }
+      } catch {
+        // Non-fatal
+      }
+
       if (lead?.email) {
         const emailContent = buildPaymentReceivedEmail({
           customerName: lead.customerName,
@@ -2093,12 +2210,12 @@ export async function verifyBankTransferPaymentAction(input: {
           notes: lead.notes,
           amount: Number(amount.toFixed(2)),
           jobTotal: job.totalAmount,
-          paymentKind: job.paymentStatus === "UNPAID" ? "DEPOSIT" : "BALANCE",
+          paymentKind: isDepositPay ? "DEPOSIT" : "BALANCE",
           paymentMethod: "BANK_TRANSFER",
           reference: bankReference,
         });
         const attachments = await buildPaymentInvoiceAttachment({
-          invoiceNumber: `INV-${payId}`,
+          invoiceNumber: atoInvoiceNumber,
           customerName: lead.customerName,
           customerEmail: lead.email,
           customerPhone: lead.phone,

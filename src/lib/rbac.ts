@@ -241,7 +241,7 @@ export const PERMISSION_SECTIONS: {
     ],
   },
   {
-    title: "Billing & Legal (Finance, Records, Contracts & Audit Log)",
+    title: "Billing & Legal (Finance, Invoices, Records, Payouts & Contracts)",
     items: [
       { key: "finance:view", label: "Finance, Square/Cash Ledger & Reconciliation" },
       { key: "finance:records", label: "Payment Records, Square/Cash Totals & CSV Export" },
@@ -250,8 +250,8 @@ export const PERMISSION_SECTIONS: {
       { key: "finance:adjust", label: "Record Payment Adjustments" },
       { key: "payments:refund_request", label: "View & Request Payment Refunds (Sales/Manager)" },
       { key: "payments:refund_approve", label: "Approve & Process Payment Refunds (Admin/Dev)" },
-      { key: "invoices:manage", label: "Square Invoices" },
-      { key: "commissions:manage", label: "Manage Commissions" },
+      { key: "invoices:manage", label: "Billing & Legal → Invoices (Sales: View & Download; Admin/Dev: Full Control)" },
+      { key: "commissions:manage", label: "Sales Payouts & Commissions" },
       { key: "contracts:manage", label: "Access Contracts Tab" },
       {
         key: "contracts:comprehensive",
@@ -286,7 +286,7 @@ export const PERMISSION_SECTIONS: {
     ],
   },
   {
-    title: "Settings & Approvals",
+    title: "Permissions & Approvals",
     items: [
       { key: "admin:manage", label: "Settings & Staff Management" },
       { key: "users:reset_password", label: "Reset Staff Passwords" },

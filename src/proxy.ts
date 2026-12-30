@@ -113,13 +113,21 @@ export async function proxy(request: NextRequest) {
 
   if (
     (pathname.startsWith("/contracts") ||
-      pathname.startsWith("/api/contracts/")) &&
+      pathname.startsWith("/api/contracts/") ||
+      pathname.startsWith("/invoices") ||
+      pathname.startsWith("/api/invoices/")) &&
     !isOwner &&
     !isManager &&
     !isSales
   ) {
     const url = new URL("/leads", request.url);
     url.searchParams.set("error", "contracts_restricted");
+    return NextResponse.redirect(url);
+  }
+
+  if (pathname.startsWith("/records") && !isOwner) {
+    const url = new URL("/leads", request.url);
+    url.searchParams.set("error", "admin_restricted");
     return NextResponse.redirect(url);
   }
 

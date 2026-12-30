@@ -51,7 +51,6 @@ export async function POST(request: Request) {
           .filter(
             (c) =>
               c === "EMAIL" ||
-              c === "WHATSAPP" ||
               c === "SMS" ||
               c === "SQUARE" ||
               c === "STRIPE"
@@ -194,41 +193,27 @@ export async function POST(request: Request) {
       );
     }
 
-    if (channels.includes("WHATSAPP") || channels.includes("SMS")) {
+    if (channels.includes("SMS")) {
       if (!targetPhone) {
         return NextResponse.json(
           {
             error:
-              "Customer phone number is required to send via WhatsApp or SMS.",
+              "Customer phone number is required to send via SMS.",
           },
           { status: 400 }
         );
       }
       const smsMsg = `${customMessage ? `${customMessage}\n\n` : ""}Hi ${targetName}, here is your Squeaky Kleaners invoice ${invoiceNum} (A$${invoice.total.toFixed(2)} ${invoice.currency} — ${invoice.status})${primaryUrl ? `: ${primaryUrl}` : ""}`;
-      if (channels.includes("WHATSAPP")) {
-        await sendNotification(db, {
-          channel: "WHATSAPP",
-          recipientContact: targetPhone,
-          eventType: "STRIPE_INVOICE_SENT",
-          title: `Squeaky Kleaners Invoice ${invoiceNum}`,
-          message: smsMsg,
-          entityType: refJobId ? "JOB" : refLeadId ? "LEAD" : "PAYMENT",
-          entityId: refJobId || refLeadId || invoice.id,
-        });
-        sentVia.push("WhatsApp");
-      }
-      if (channels.includes("SMS")) {
-        await sendNotification(db, {
-          channel: "SMS",
-          recipientContact: targetPhone,
-          eventType: "STRIPE_INVOICE_SENT",
-          title: `Squeaky Kleaners Invoice ${invoiceNum}`,
-          message: smsMsg,
-          entityType: refJobId ? "JOB" : refLeadId ? "LEAD" : "PAYMENT",
-          entityId: refJobId || refLeadId || invoice.id,
-        });
-        sentVia.push("SMS");
-      }
+      await sendNotification(db, {
+        channel: "SMS",
+        recipientContact: targetPhone,
+        eventType: "STRIPE_INVOICE_SENT",
+        title: `Squeaky Kleaners Invoice ${invoiceNum}`,
+        message: smsMsg,
+        entityType: refJobId ? "JOB" : refLeadId ? "LEAD" : "PAYMENT",
+        entityId: refJobId || refLeadId || invoice.id,
+      });
+      sentVia.push("SMS");
     }
 
     await logAudit(db, {

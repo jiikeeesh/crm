@@ -726,7 +726,7 @@ export default async function DashboardPage() {
           <div className="space-y-0.5">
             <div className="text-sm font-bold text-slate-900 flex items-center gap-2">
               <Award className="w-4 h-4 text-[#0a6c7a]" />
-              Sales Commissions Overview
+              Sales Payouts &amp; Commissions
             </div>
             <div className="text-xs text-slate-500 flex flex-wrap items-center gap-x-3 gap-y-1">
               <span>

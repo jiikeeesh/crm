@@ -44,7 +44,7 @@ import {
   PAYMENT_STATUS_COLORS,
 } from "@/lib/format";
 import { getDateTimeFormatter } from "@/lib/timezone";
-import { AlertTriangle, Award, CheckCircle2, FileSignature, FileSpreadsheet, Lock, ShieldCheck, Trash2, Wallet, X } from "lucide-react";
+import { AlertTriangle, Award, CheckCircle2, FileSignature, FileSpreadsheet, FileText, Lock, ShieldCheck, Trash2, Wallet, X } from "lucide-react";
 
 export default async function FinancePage({
   searchParams,
@@ -431,6 +431,13 @@ export default async function FinancePage({
               <Wallet className="w-4 h-4 shrink-0" />
               Finance
             </Link>
+            <Link
+              href="/invoices"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition"
+            >
+              <FileText className="w-4 h-4 shrink-0" />
+              Invoices
+            </Link>
             {canViewRecords && (
               <Link
                 href="/finance?tab=records"
@@ -453,7 +460,7 @@ export default async function FinancePage({
               }`}
             >
               <Award className="w-4 h-4 shrink-0" />
-              Commissions
+              Sales Payouts &amp; Commissions
               {(eligibleSplitsCount > 0 || pendingCommissionJobs.length > 0) && (
                 <span
                   className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
@@ -501,13 +508,184 @@ export default async function FinancePage({
           />
         )}
 
-        {activeTab === "commissions" && (
+        {activeTab === "commissions" && (() => {
+          const eligibleTotal = Number(
+            allCommissionEntries
+              .filter((c) => c.status === "ELIGIBLE")
+              .reduce((s, c) => s + Number(c.amount || 0), 0)
+              .toFixed(2)
+          );
+          const paidTotal = Number(
+            allCommissionEntries
+              .filter((c) => c.status === "PAID")
+              .reduce((s, c) => s + Number(c.amount || 0), 0)
+              .toFixed(2)
+          );
+          const lockedTotal = Number(
+            allCommissionEntries
+              .filter((c) => c.status === "LOCKED_PENDING_PAYMENT")
+              .reduce((s, c) => s + Number(c.amount || 0), 0)
+              .toFixed(2)
+          );
+
+          const repSummaryMap = new Map<
+            string,
+            {
+              userId: string;
+              name: string;
+              eligible: number;
+              locked: number;
+              paid: number;
+              count: number;
+            }
+          >();
+          for (const ce of allCommissionEntries) {
+            const cur = repSummaryMap.get(ce.userId) || {
+              userId: ce.userId,
+              name: userMap.get(ce.userId) || ce.userId,
+              eligible: 0,
+              locked: 0,
+              paid: 0,
+              count: 0,
+            };
+            cur.count += 1;
+            if (ce.status === "ELIGIBLE") cur.eligible += Number(ce.amount || 0);
+            else if (ce.status === "PAID") cur.paid += Number(ce.amount || 0);
+            else cur.locked += Number(ce.amount || 0);
+            repSummaryMap.set(ce.userId, cur);
+          }
+          const repSummaries = Array.from(repSummaryMap.values()).sort(
+            (a, b) => b.eligible + b.paid - (a.eligible + a.paid)
+          );
+
+          return (
           <div className="space-y-6">
-            {/* Automated Commission Splits (Rule-Gated) */}
-            <div className="bg-white border border-indigo-200 rounded-xl shadow-sm overflow-hidden">
+            {/* Header & Quick Link to Split Rules */}
+            <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+                  <Award className="w-5 h-5 text-[#0a6c7a]" />
+                  Sales Payouts &amp; Commissions
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Shared-shift split tracking across Lead Owner, Converter, and Assistant. Splits automatically unlock once Final Payment is verified.
+                </p>
+              </div>
+              {hasPermission(user, "admin:manage") && (
+                <Link
+                  href="/admin?tab=commissions"
+                  className="inline-flex items-center justify-center px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 shrink-0 transition"
+                >
+                  Configure Split % Rules &rarr;
+                </Link>
+              )}
+            </div>
+
+            {/* KPI Summary Cards */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              <div className="bg-white border border-teal-200 rounded-xl p-4 shadow-xs">
+                <div className="text-xs font-medium text-slate-500">
+                  Ready to Pay (Eligible)
+                </div>
+                <div className="text-2xl font-bold text-[#0a6c7a] mt-1">
+                  {formatCurrency(eligibleTotal)}
+                </div>
+                <div className="text-[11px] text-slate-400 mt-0.5">
+                  {eligibleSplitsCount} split(s) unlocked
+                </div>
+              </div>
+              <div className="bg-white border border-emerald-200 rounded-xl p-4 shadow-xs">
+                <div className="text-xs font-medium text-slate-500">
+                  Total Paid Out
+                </div>
+                <div className="text-2xl font-bold text-emerald-700 mt-1">
+                  {formatCurrency(paidTotal)}
+                </div>
+                <div className="text-[11px] text-slate-400 mt-0.5">
+                  {allCommissionEntries.filter((c) => c.status === "PAID").length} paid split(s)
+                </div>
+              </div>
+              <div className="bg-white border border-amber-200 rounded-xl p-4 shadow-xs">
+                <div className="text-xs font-medium text-slate-500">
+                  Locked (Pending Payment)
+                </div>
+                <div className="text-2xl font-bold text-amber-700 mt-1">
+                  {formatCurrency(lockedTotal)}
+                </div>
+                <div className="text-[11px] text-slate-400 mt-0.5">
+                  Unlocks on final job payment
+                </div>
+              </div>
+              <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs">
+                <div className="text-xs font-medium text-slate-500">
+                  Sales Reps with Splits
+                </div>
+                <div className="text-2xl font-bold text-slate-900 mt-1">
+                  {repSummaries.length}
+                </div>
+                <div className="text-[11px] text-slate-400 mt-0.5">
+                  {allCommissionEntries.length} total entries
+                </div>
+              </div>
+            </div>
+
+            {/* Per-Rep Payout Summary */}
+            {repSummaries.length > 0 && (
+              <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-xs space-y-3">
+                <div className="text-sm font-bold text-slate-900">
+                  Per-Rep Payout Summary
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {repSummaries.map((rep) => (
+                    <div
+                      key={rep.userId}
+                      className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="font-semibold text-sm text-slate-900">
+                          {rep.name}
+                        </div>
+                        <span className="text-[11px] font-semibold text-slate-500">
+                          {rep.count} split{rep.count === 1 ? "" : "s"}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-3 gap-2 text-xs pt-1 border-t border-slate-200/80">
+                        <div>
+                          <div className="text-[10px] uppercase text-slate-400 font-semibold">
+                            Eligible
+                          </div>
+                          <div className="font-bold text-[#0a6c7a]">
+                            {formatCurrency(rep.eligible)}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-[10px] uppercase text-slate-400 font-semibold">
+                            Locked
+                          </div>
+                          <div className="font-bold text-amber-700">
+                            {formatCurrency(rep.locked)}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-[10px] uppercase text-slate-400 font-semibold">
+                            Paid
+                          </div>
+                          <div className="font-bold text-emerald-700">
+                            {formatCurrency(rep.paid)}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Sales Commission Split Ledger (Rule-Gated) */}
+            <div className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
               <div className="px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
                 <div className="text-sm font-bold text-slate-900">
-                  Automated Commission Splits (Rule-Gated)
+                  Sales Commission Split Ledger (Rule-Gated)
                 </div>
                 <span className="text-xs text-slate-500">
                   Unlocks when Final Payment Checked / Fully Paid
@@ -784,7 +962,8 @@ export default async function FinancePage({
               </div>
             </div>
           </div>
-        )}
+          );
+        })()}
 
         {activeTab === "finance" && (
         <>

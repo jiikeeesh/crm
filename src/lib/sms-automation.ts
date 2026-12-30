@@ -25,24 +25,26 @@ function fmtAud(amount: number): string {
 }
 
 /**
- * 1. Lead Created — Thank You SMS
+ * 1. Lead Created — Professional Enquiry Acknowledgement SMS
+ * (Only sent when an automatic quotation SMS is NOT dispatched.)
  */
 export function buildLeadThankYouSms(params: {
   customerName: string;
   serviceType: string;
 }): string {
   return [
-    `Hi ${firstName(params.customerName)},`,
+    `Dear ${firstName(params.customerName)},`,
     ``,
-    `Thank you for contacting Squeaky Kleaners! We have received your enquiry for ${params.serviceType || "cleaning services"} and our Sydney team will be in touch shortly.`,
+    `Thank you for contacting Squeaky Kleaners Pty Ltd. We have received your enquiry for ${params.serviceType || "cleaning services"}. Our Sydney team is reviewing your details and will respond shortly with your tailored quotation.`,
     ``,
-    `Need us sooner? Call 02 9070 3139.`,
-    `— Squeaky Kleaners Pty Ltd`,
+    `For urgent enquiries, please call 02 9070 3139.`,
+    `Kind regards,`,
+    `Squeaky Kleaners Pty Ltd`,
   ].join("\n");
 }
 
 /**
- * 2. Quote Sent — Clean, Scannable Quote Details + Direct "Proceed Further" Link SMS
+ * 2. Quote Sent — Single Combined Professional Thank-You + Quotation SMS
  * Uses clear section spacing and one item per line so it reads cleanly on mobile.
  */
 export function buildQuoteSentSms(params: {
@@ -72,9 +74,9 @@ export function buildQuoteSentSms(params: {
 
   const sandboxPrefix = isSquareSandboxMode() ? "[SANDBOX TEST]\n" : "";
   const lines: string[] = [
-    `${sandboxPrefix}Hi ${firstName(params.customerName)},`,
+    `${sandboxPrefix}Dear ${firstName(params.customerName)},`,
     ``,
-    `Here is your Squeaky Kleaners quote${params.leadId ? ` (${params.leadId})` : ""}:`,
+    `Thank you for enquiring with Squeaky Kleaners Pty Ltd. Please find your cleaning quotation below${params.leadId ? ` (Ref: ${params.leadId})` : ""}:`,
     ``,
     `Service: ${params.serviceType || "Cleaning Service"}`,
   ];
@@ -91,7 +93,7 @@ export function buildQuoteSentSms(params: {
 
   if (rows.length > 1) {
     lines.push(``);
-    lines.push(`Items (Excl. GST):`);
+    lines.push(`Included Services (Excl. GST):`);
     for (const r of rows) {
       lines.push(
         `- ${r.qty !== "1" ? `${r.qty}x ` : ""}${r.title}: A$${r.unitExGst.toFixed(2)}`
@@ -99,7 +101,7 @@ export function buildQuoteSentSms(params: {
     }
   } else if (scope.items.length > 0) {
     lines.push(``);
-    lines.push(`Items Included:`);
+    lines.push(`Included Services:`);
     for (const item of scope.items) {
       lines.push(`- ${item}`);
     }
@@ -107,24 +109,25 @@ export function buildQuoteSentSms(params: {
 
   if (totalIncl > 0) {
     lines.push(``);
-    lines.push(`Subtotal (ex. GST): ${fmtAud(exGst)}`);
+    lines.push(`Subtotal (Excl. GST): ${fmtAud(exGst)}`);
     lines.push(`GST (10%): ${fmtAud(gst)}`);
-    lines.push(`Total (incl. GST): ${fmtAud(totalIncl)}`);
+    lines.push(`Total (Incl. GST): ${fmtAud(totalIncl)}`);
   }
 
   lines.push(``);
-  lines.push(`Booking Deposit: A$110.00 ($100 + 10% GST) to confirm booking.`);
+  lines.push(`Booking Deposit: A$110.00 ($100.00 + 10% GST) required to confirm your booking.`);
 
   if (params.approvalUrl) {
     lines.push(``);
-    lines.push(`Proceed & Pay Deposit:`);
+    lines.push(`Review & Confirm Booking:`);
     lines.push(params.approvalUrl);
   } else if (params.email) {
-    lines.push(`Full Quote PDF sent to ${params.email}.`);
+    lines.push(`Your formal Quote PDF has been emailed to ${params.email}.`);
   }
 
   lines.push(``);
-  lines.push(`— Squeaky Kleaners Pty Ltd | 02 9070 3139`);
+  lines.push(`Kind regards,`);
+  lines.push(`Squeaky Kleaners Pty Ltd | 02 9070 3139`);
 
   return lines.join("\n");
 }
@@ -137,12 +140,14 @@ export function buildLeadFollowUpSms(params: {
   serviceType: string;
 }): string {
   return [
-    `Hi ${firstName(params.customerName)},`,
+    `Dear ${firstName(params.customerName)},`,
     ``,
-    `Just following up on your ${params.serviceType || "cleaning"} quote with Squeaky Kleaners!`,
+    `We are following up regarding your ${params.serviceType || "cleaning"} quotation with Squeaky Kleaners Pty Ltd.`,
     ``,
-    `Have any questions or want to lock in your preferred date? Simply reply here or call 02 9070 3139.`,
-    `— Squeaky Kleaners Pty Ltd`,
+    `Should you have any questions or wish to confirm your preferred date, please reply to this message or call us on 02 9070 3139.`,
+    ``,
+    `Kind regards,`,
+    `Squeaky Kleaners Pty Ltd`,
   ].join("\n");
 }
 
@@ -157,18 +162,19 @@ export function buildJobCompletedThankYouSms(params: {
 }): string {
   const link = (params.reviewUrl || "").trim();
   return [
-    `Hi ${firstName(params.customerName)},`,
+    `Dear ${firstName(params.customerName)},`,
     ``,
-    `Thank you for choosing Squeaky Kleaners for your ${params.serviceType || "cleaning service"}! We hope everything looks spotless.`,
+    `Thank you for choosing Squeaky Kleaners Pty Ltd for your ${params.serviceType || "cleaning service"}. We trust everything was completed to your satisfaction.`,
     ...(link
       ? [
           ``,
-          `Could you spare 30 seconds to share your feedback with our team?`,
+          `We would greatly appreciate your brief feedback via the link below:`,
           link,
         ]
       : []),
     ``,
-    `— Squeaky Kleaners Pty Ltd`,
+    `Kind regards,`,
+    `Squeaky Kleaners Pty Ltd`,
   ].join("\n");
 }
 
@@ -182,14 +188,15 @@ export function buildApprovedGoogleReviewSms(params: {
 }): string {
   const link = (params.googleReviewUrl || "").trim() || GOOGLE_REVIEW_LINK;
   return [
-    `Hi ${firstName(params.customerName)},`,
+    `Dear ${firstName(params.customerName)},`,
     ``,
-    `Thank you so much for your wonderful feedback on your ${params.serviceType || "cleaning service"}!`,
+    `Thank you for sharing your positive feedback regarding your ${params.serviceType || "cleaning service"} with Squeaky Kleaners Pty Ltd.`,
     ``,
-    `If you have 30 seconds, we'd truly appreciate it if you could share your review on Google:`,
+    `If convenient, we would sincerely appreciate it if you could share your experience on Google:`,
     link,
     ``,
-    `— Squeaky Kleaners Pty Ltd`,
+    `Kind regards,`,
+    `Squeaky Kleaners Pty Ltd`,
   ].join("\n");
 }
 

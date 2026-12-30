@@ -434,19 +434,79 @@ export default async function LeadsPage({
           </div>
         )}
 
-        {/* Shared Shift Handoff Board (Rep 1 AM <-> Rep 2 PM Info Exchange) */}
-        <div className="bg-white border border-indigo-200 rounded-xl p-5 shadow-sm space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                <ArrowLeftRight className="w-4 h-4 text-indigo-600" />
-                Shift Handoff & Rep Info Exchange (AM / PM Shared Pipeline)
-              </h2>
-              <p className="text-xs text-slate-500">
-                {shiftRoutingHint}
-              </p>
+        {/* Quick Pipeline KPI Strip — Click any card to filter immediately */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+          {[
+            {
+              label: "Total Leads",
+              count: allLeads.length,
+              statusKey: "ALL",
+              cls: "border-slate-200 text-slate-900",
+            },
+            {
+              label: "New / Action",
+              count: allLeads.filter((l) => l.status === "NEW" || l.status === "CONTACTED").length,
+              statusKey: "NEW",
+              cls: "border-sky-200 text-sky-800",
+            },
+            {
+              label: "Quoted",
+              count: allLeads.filter((l) => l.status === "QUOTED").length,
+              statusKey: "QUOTED",
+              cls: "border-indigo-200 text-indigo-800",
+            },
+            {
+              label: "Booked",
+              count: allLeads.filter((l) => l.status === "BOOKED").length,
+              statusKey: "BOOKED",
+              cls: "border-emerald-200 text-emerald-800",
+            },
+            {
+              label: "Overdue Follow-Ups",
+              count: allLeads.filter((l) => l.status !== "BOOKED" && l.status !== "LOST" && isOverdue(l.nextFollowUpAt)).length,
+              statusKey: "FOLLOW_UP",
+              cls: "border-rose-200 text-rose-700",
+            },
+          ].map((kpi) => {
+            const active = statusFilter === kpi.statusKey;
+            return (
+              <Link
+                key={kpi.label}
+                href={buildLeadsHref({ status: kpi.statusKey })}
+                className={`bg-white border rounded-xl px-3.5 py-2.5 shadow-xs hover:shadow-sm transition flex items-center justify-between gap-2 ${
+                  active ? "ring-2 ring-[#0a6c7a] border-[#0a6c7a]" : kpi.cls
+                }`}
+              >
+                <span className="text-xs font-semibold text-slate-600 truncate">
+                  {kpi.label}
+                </span>
+                <span className="text-lg font-bold shrink-0">{kpi.count}</span>
+              </Link>
+            );
+          })}
+        </div>
+
+        {/* Collapsible Shift Handoff Board (1-click expand so leads stay front-and-center) */}
+        <details className="bg-white border border-indigo-200/80 rounded-2xl shadow-xs group">
+          <summary className="px-4 py-3 cursor-pointer list-none flex flex-wrap items-center justify-between gap-2 select-none">
+            <div className="flex items-center gap-2">
+              <ArrowLeftRight className="w-4 h-4 text-indigo-600 shrink-0" />
+              <span className="text-sm font-bold text-slate-900">
+                Shift Handoff &amp; Rep Info Exchange
+              </span>
+              <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700">
+                {recentActivities.length} recent
+              </span>
             </div>
-          </div>
+            <span className="text-xs font-semibold text-[#0a6c7a] group-open:hidden">
+              Expand Handoff Board &darr;
+            </span>
+            <span className="text-xs font-semibold text-slate-500 hidden group-open:inline">
+              Hide &uarr;
+            </span>
+          </summary>
+          <div className="px-4 pb-4 pt-1 border-t border-slate-100 space-y-3">
+            <p className="text-xs text-slate-500">{shiftRoutingHint}</p>
 
           {(() => {
             const transferableLeads = isManagerOrOwner(user)
@@ -564,7 +624,7 @@ export default async function LeadsPage({
             })}
           </div>
           {totalHandoffPages > 1 && (
-            <div className="-mx-5 -mb-5 mt-3 rounded-b-xl overflow-hidden">
+            <div className="-mx-4 -mb-4 mt-3 rounded-b-2xl overflow-hidden">
               <PillPagination
                 currentPage={currentHandoffPage}
                 totalPages={totalHandoffPages}
@@ -574,42 +634,43 @@ export default async function LeadsPage({
               />
             </div>
           )}
-        </div>
+          </div>
+        </details>
 
-        {/* Squeaky Kleaners Service Lead Sections */}
-        <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-xs space-y-3">
+        {/* Compact Service Section Filter Strip */}
+        <div className="bg-white border border-slate-200 rounded-2xl px-4 py-3 shadow-xs space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-slate-500">
-              <Layers className="w-4 h-4 text-[#0a6c7a]" />
-              Service Lead Sections (squeakykleaners.com.au)
+              <Layers className="w-3.5 h-3.5 text-[#0a6c7a]" />
+              Filter by Service Section
             </div>
             {categoryFilter !== "ALL" && (
               <Link
                 href="/leads"
                 className="text-xs font-semibold text-[#0a6c7a] hover:underline"
               >
-                View All Sections
+                Reset Section
               </Link>
             )}
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+          <div className="flex flex-wrap gap-1.5">
             <Link
               href={buildLeadsHref({ category: "ALL", service: "ALL" })}
-              className={`p-3 rounded-xl border text-left transition ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-semibold transition ${
                 categoryFilter === "ALL"
-                  ? "bg-[#0a6c7a] text-white border-[#0a6c7a] shadow-sm"
-                  : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-indigo-50/60"
+                  ? "bg-[#0a6c7a] text-white border-[#0a6c7a] shadow-xs"
+                  : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
               }`}
             >
-              <div className="text-xs font-bold leading-snug">All Services</div>
-              <div
-                className={`text-[11px] mt-1 font-medium ${
-                  categoryFilter === "ALL" ? "text-sky-100" : "text-slate-500"
+              <span>All Services</span>
+              <span
+                className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+                  categoryFilter === "ALL" ? "bg-white/20 text-white" : "bg-slate-200 text-slate-600"
                 }`}
               >
-                {allLeads.length} lead(s)
-              </div>
+                {allLeads.length}
+              </span>
             </Link>
 
             {categories.map((cat) => {
@@ -621,20 +682,20 @@ export default async function LeadsPage({
                 <Link
                   key={cat}
                   href={buildLeadsHref({ category: cat, service: "ALL" })}
-                  className={`p-3 rounded-xl border text-left transition ${
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-semibold transition ${
                     active
-                      ? "bg-[#0a6c7a] text-white border-[#0a6c7a] shadow-sm"
-                      : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-indigo-50/60"
+                      ? "bg-[#0a6c7a] text-white border-[#0a6c7a] shadow-xs"
+                      : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
                   }`}
                 >
-                  <div className="text-xs font-bold leading-snug">{cat}</div>
-                  <div
-                    className={`text-[11px] mt-1 font-medium ${
-                      active ? "text-sky-100" : "text-slate-500"
+                  <span>{cat}</span>
+                  <span
+                    className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+                      active ? "bg-white/20 text-white" : "bg-slate-200 text-slate-600"
                     }`}
                   >
-                    {count} lead(s)
-                  </div>
+                    {count}
+                  </span>
                 </Link>
               );
             })}

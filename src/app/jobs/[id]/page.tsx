@@ -278,6 +278,38 @@ export default async function JobDetailPage({
           }
         />
 
+        {/* Sticky Quick-Control Bar for 1-click job section navigation */}
+        <div className="sticky top-14 md:top-2 z-20 bg-white/95 backdrop-blur-md border border-slate-200 rounded-2xl px-3 py-2 shadow-xs flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold">
+            <a
+              href="#job-dispatch"
+              className="px-3 py-1.5 rounded-full bg-slate-100 hover:bg-[#0a6c7a] hover:text-white text-slate-700 transition"
+            >
+              Cleaner &amp; Dispatch
+            </a>
+            <a
+              href="#job-stage"
+              className="px-3 py-1.5 rounded-full bg-slate-100 hover:bg-[#0a6c7a] hover:text-white text-slate-700 transition"
+            >
+              Schedule &amp; Stage
+            </a>
+            <a
+              href="#job-payments"
+              className="px-3 py-1.5 rounded-full bg-slate-100 hover:bg-[#0a6c7a] hover:text-white text-slate-700 transition"
+            >
+              Payments &amp; Invoices
+            </a>
+          </div>
+          <div className="flex items-center gap-3 text-xs font-bold px-2">
+            <span className="text-slate-600">
+              Total: {formatCurrency(job.totalAmount)}
+            </span>
+            <span className="text-[#0a6c7a]">
+              Balance: {formatCurrency(Math.max(0, job.totalAmount - totalCollected))}
+            </span>
+          </div>
+        </div>
+
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Left 2 Columns: Cleaner Offer / Sales Dispatch Request / Lifecycle */}
           <div className="lg:col-span-2 space-y-6">
@@ -596,7 +628,10 @@ export default async function JobDetailPage({
 
             {/* Direct Assignment & Manual Notification Log (Manager / Owner) */}
             {canManage && (
-              <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">
+              <div
+                id="job-dispatch"
+                className="scroll-mt-28 bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4"
+              >
                 <h2 className="text-sm font-bold text-slate-900">
                   Direct Cleaner Assignment & Manual Notification Log
                 </h2>
@@ -676,7 +711,6 @@ export default async function JobDetailPage({
                           name="channel"
                           className="w-full sm:w-auto px-2.5 py-2 text-xs border border-slate-300 rounded-lg bg-white"
                         >
-                          <option value="WhatsApp">WhatsApp</option>
                           <option value="SMS">SMS</option>
                           <option value="Phone Call">Phone Call</option>
                         </select>
@@ -726,7 +760,10 @@ export default async function JobDetailPage({
             </div>
 
             {/* Job Lifecycle */}
-            <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">
+            <div
+              id="job-stage"
+              className="scroll-mt-28 bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4"
+            >
               <h2 className="text-sm font-bold text-slate-900">
                 Job Lifecycle (Booking confirmed → Job closed)
               </h2>
@@ -812,7 +849,10 @@ export default async function JobDetailPage({
           </div>
 
           {/* Right Column: Financial Summary & Locked Payments */}
-          <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">
+          <div
+            id="job-payments"
+            className="scroll-mt-28 bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4"
+          >
             <h2 className="text-sm font-bold text-slate-900">
               Job Ledger Summary
             </h2>

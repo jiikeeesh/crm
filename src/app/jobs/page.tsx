@@ -15,22 +15,16 @@ import { hasPermission } from "@/lib/rbac";
 import { AppShell } from "@/components/AppShell";
 import { StaffMailPanel } from "@/components/StaffMailPanel";
 import {
+  JobsDirectoryClient,
+  type JobDirectoryRow,
+} from "@/components/JobsDirectoryClient";
+import {
   rejectDispatchRequestAction,
   sendJobOfferToCleanerAction,
 } from "@/actions/jobs";
-import {
-  formatCurrency,
-  formatJobStatus,
-  JOB_STATUS_COLORS,
-  PAYMENT_STATUS_COLORS,
-} from "@/lib/format";
 import { getDateTimeFormatter } from "@/lib/timezone";
 import {
-  Bell,
-  AlertCircle,
   Send,
-  CheckCircle2,
-  XCircle,
   Briefcase,
   FileSpreadsheet,
   Globe,
@@ -134,6 +128,29 @@ export default async function JobsPage({
   });
   const userMap = new Map(allUsers.map((u) => [u.id, u.name]));
   const jobMap = new Map(allJobs.map((j) => [j.id, j]));
+
+  const jobDirectoryRows: JobDirectoryRow[] = rawJobs.map((job) => {
+    const lead = leadMap.get(job.leadId);
+    const cleaner = job.cleanerId ? cleanerMap.get(job.cleanerId) : null;
+    const offeredCleaner = job.offeredCleanerId
+      ? cleanerMap.get(job.offeredCleanerId)
+      : null;
+    return {
+      id: job.id,
+      leadId: job.leadId,
+      customerName: lead?.customerName || "Unknown",
+      serviceType: job.serviceType,
+      serviceAddress: job.serviceAddress,
+      scheduledDate: job.scheduledDate,
+      scheduledTime: job.scheduledTime,
+      status: job.status,
+      paymentStatus: job.paymentStatus,
+      totalAmount: job.totalAmount,
+      cleanerName: cleaner?.name || null,
+      offeredCleanerName: offeredCleaner?.name || null,
+      offerStatus: job.offerStatus,
+    };
+  });
 
   return (
     <AppShell user={user} activePath="/jobs">
@@ -283,13 +300,13 @@ export default async function JobsPage({
                         >
                           {req.jobId}
                         </Link>{" "}
-                        — {lead?.customerName} ({job?.serviceType})
+                        â€” {lead?.customerName} ({job?.serviceType})
                       </div>
                       <div className="text-xs text-slate-600 mt-0.5 break-words">
                         Requested by{" "}
-                        <strong>{userMap.get(req.requestedById)}</strong> •{" "}
+                        <strong>{userMap.get(req.requestedById)}</strong> â€¢{" "}
                         {formatDateTime(req.createdAt)}
-                        {req.notes ? ` • Note: "${req.notes}"` : ""}
+                        {req.notes ? ` â€¢ Note: "${req.notes}"` : ""}
                       </div>
                     </div>
 
@@ -342,234 +359,7 @@ export default async function JobsPage({
           </div>
         )}
 
-        {/* Mobile Card View (< md) */}
-        <div className="md:hidden space-y-3">
-          {allJobs.map((job) => {
-            const lead = leadMap.get(job.leadId);
-            const cleaner = job.cleanerId ? cleanerMap.get(job.cleanerId) : null;
-            const offeredCleaner = job.offeredCleanerId
-              ? cleanerMap.get(job.offeredCleanerId)
-              : null;
-            return (
-              <Link
-                key={job.id}
-                href={`/jobs/${job.id}`}
-                className="block bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-3 active:bg-slate-50"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-xs font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded">
-                        {job.id}
-                      </span>
-                      <span className="font-mono text-[11px] text-slate-400">
-                        {job.leadId}
-                      </span>
-                    </div>
-                    <div className="text-base font-bold text-slate-900 mt-1">
-                      {lead?.customerName || "Unknown"}
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    <div className="text-sm font-bold text-slate-900">
-                      {formatCurrency(job.totalAmount)}
-                    </div>
-                    <div className="text-[11px] text-slate-500">
-                      {job.scheduledDate} {job.scheduledTime || ""}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="text-xs text-slate-600">
-                  <div className="font-medium text-slate-800">
-                    {job.serviceType}
-                  </div>
-                  <div className="text-slate-500">{job.serviceAddress}</div>
-                </div>
-
-                <div className="flex flex-wrap gap-1.5">
-                  <span
-                    className={`inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
-                      JOB_STATUS_COLORS[job.status] || ""
-                    }`}
-                  >
-                    {formatJobStatus(job.status)}
-                  </span>
-                  <span
-                    className={`inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
-                      PAYMENT_STATUS_COLORS[job.paymentStatus] || ""
-                    }`}
-                  >
-                    {job.paymentStatus.replaceAll("_", " ")}
-                  </span>
-                </div>
-
-                <div className="pt-2 border-t border-slate-100 text-xs">
-                  {cleaner ? (
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-medium text-slate-800">
-                        Cleaner: {cleaner.name}
-                      </span>
-                      {job.offerStatus === "ACCEPTED" && (
-                        <span className="text-[11px] text-emerald-700 font-semibold">
-                          Accepted
-                        </span>
-                      )}
-                    </div>
-                  ) : job.offerStatus === "PENDING_CLEANER" ? (
-                    <span className="text-amber-800 font-semibold">
-                      Offer sent to {offeredCleaner?.name} (Awaiting response)
-                    </span>
-                  ) : job.offerStatus === "DECLINED" ? (
-                    <span className="text-rose-700 font-semibold">
-                      Declined by {offeredCleaner?.name}
-                    </span>
-                  ) : (
-                    <span className="text-rose-700 font-semibold">
-                      Unassigned — tap to dispatch
-                    </span>
-                  )}
-                </div>
-              </Link>
-            );
-          })}
-          {allJobs.length === 0 && (
-            <div className="bg-white border border-slate-200 rounded-xl p-6 text-center text-sm text-slate-400">
-              No confirmed jobs yet. Verify a $100 deposit on a lead to generate
-              a job.
-            </div>
-          )}
-        </div>
-
-        {/* Desktop Table View (md and up) */}
-        <div className="hidden md:block bg-white border border-slate-200 rounded-xl shadow-sm overflow-x-auto">
-          <table className="w-full text-sm text-left">
-            <thead className="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-500">
-              <tr>
-                <th className="px-4 py-3">Job ID</th>
-                <th className="px-4 py-3">Customer & Lead</th>
-                <th className="px-4 py-3">Schedule & Service</th>
-                <th className="px-4 py-3">Cleaner & Offer Status</th>
-                <th className="px-4 py-3">Job Lifecycle</th>
-                <th className="px-4 py-3">Payment Status</th>
-                <th className="px-4 py-3">Total</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {allJobs.map((job) => {
-                const lead = leadMap.get(job.leadId);
-                const cleaner = job.cleanerId
-                  ? cleanerMap.get(job.cleanerId)
-                  : null;
-                const offeredCleaner = job.offeredCleanerId
-                  ? cleanerMap.get(job.offeredCleanerId)
-                  : null;
-                return (
-                  <tr key={job.id} className="hover:bg-slate-50">
-                    <td className="px-4 py-3 font-mono font-semibold text-indigo-700">
-                      <Link href={`/jobs/${job.id}`} className="hover:underline">
-                        {job.id}
-                      </Link>
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="font-medium text-slate-900">
-                        {lead?.customerName || "Unknown"}
-                      </div>
-                      <Link
-                        href={`/leads/${job.leadId}`}
-                        className="text-xs font-mono text-slate-500 hover:text-indigo-600"
-                      >
-                        {job.leadId}
-                      </Link>
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="font-medium text-slate-900">
-                        {job.scheduledDate} {job.scheduledTime || ""}
-                      </div>
-                      <div className="text-xs text-slate-500">
-                        {job.serviceType} • {job.serviceAddress}
-                      </div>
-                    </td>
-                    <td className="px-4 py-3 space-y-1">
-                      {cleaner ? (
-                        <div>
-                          <div className="font-medium text-slate-900">
-                            {cleaner.name}
-                          </div>
-                          {job.offerStatus === "ACCEPTED" && (
-                            <div className="text-[11px] text-emerald-700 flex items-center gap-1">
-                              <CheckCircle2 className="w-3 h-3" />
-                              Accepted by cleaner
-                            </div>
-                          )}
-                          {job.cleanerNotifiedAt && (
-                            <div className="text-[11px] text-slate-500 flex items-center gap-1">
-                              <Bell className="w-3 h-3" />
-                              Notified ({job.cleanerNotificationChannel})
-                            </div>
-                          )}
-                        </div>
-                      ) : job.offerStatus === "PENDING_CLEANER" ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">
-                          Offer sent to {offeredCleaner?.name} (Awaiting response)
-                        </span>
-                      ) : job.offerStatus === "DECLINED" ? (
-                        <div>
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-rose-100 text-rose-800">
-                            <XCircle className="w-3 h-3" />
-                            Declined by {offeredCleaner?.name}
-                          </span>
-                          {job.cleanerDeclineReason && (
-                            <div className="text-[11px] text-rose-700 mt-0.5">
-                              “{job.cleanerDeclineReason}”
-                            </div>
-                          )}
-                        </div>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-rose-100 text-rose-800">
-                          <AlertCircle className="w-3 h-3" />
-                          Unassigned
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3">
-                      <span
-                        className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold border ${
-                          JOB_STATUS_COLORS[job.status] || ""
-                        }`}
-                      >
-                        {formatJobStatus(job.status)}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3">
-                      <span
-                        className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold border ${
-                          PAYMENT_STATUS_COLORS[job.paymentStatus] || ""
-                        }`}
-                      >
-                        {job.paymentStatus.replaceAll("_", " ")}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 font-semibold text-slate-900">
-                      {formatCurrency(job.totalAmount)}
-                    </td>
-                  </tr>
-                );
-              })}
-              {allJobs.length === 0 && (
-                <tr>
-                  <td
-                    colSpan={7}
-                    className="px-4 py-8 text-center text-slate-400"
-                  >
-                    No confirmed jobs yet. Verify a $100 deposit on a lead to
-                    generate a job.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+        <JobsDirectoryClient jobs={jobDirectoryRows} initialFilter={filterUnassigned ? "UNASSIGNED" : "ALL"} />
           </>
         )}
       </div>

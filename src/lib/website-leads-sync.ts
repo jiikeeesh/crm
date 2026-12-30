@@ -479,8 +479,8 @@ export async function syncWebsiteLeads(db: Database): Promise<{
     // Always show the exact original website form service name in customer emails/PDFs (without altering CRM categories).
     const emailServiceLabel =
       (row.service || row.service_type || "").trim() || matchedService;
+    let autoQuoteSent = false;
     if (email && email.includes("@")) {
-      let autoQuoteSent = false;
       try {
         const autoRes = await maybeAutoSendLeadQuote(db, {
           leadId,
@@ -527,8 +527,8 @@ export async function syncWebsiteLeads(db: Database): Promise<{
       }
     }
 
-    // Queue / send Lead Created Thank-You SMS automatically
-    if (phone) {
+    // Send ONLY ONE SMS: if an auto-quote SMS was already sent above, do NOT send a second Thank-You SMS.
+    if (phone && !autoQuoteSent) {
       await sendLeadThankYouSms(db, {
         leadId,
         customerName,

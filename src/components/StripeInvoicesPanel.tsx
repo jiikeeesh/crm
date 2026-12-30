@@ -52,7 +52,6 @@ export function StripeInvoicesPanel({
   const [recipientPhone, setRecipientPhone] = useState("");
   const [customMessage, setCustomMessage] = useState("");
   const [chEmail, setChEmail] = useState(true);
-  const [chWhatsapp, setChWhatsapp] = useState(false);
   const [chSms, setChSms] = useState(false);
   const [chStripe, setChStripe] = useState(false);
   const [sending, setSending] = useState(false);
@@ -166,7 +165,6 @@ export function StripeInvoicesPanel({
         : "Please find your Squeaky Kleaners Square invoice attached as a PDF. Let us know if you have any questions!"
     );
     setChEmail(true);
-    setChWhatsapp(false);
     setChSms(false);
     setChStripe(false);
     setError(null);
@@ -177,7 +175,6 @@ export function StripeInvoicesPanel({
     if (!sendingFor) return;
     const sendChannels: string[] = [];
     if (chEmail) sendChannels.push("EMAIL");
-    if (chWhatsapp) sendChannels.push("WHATSAPP");
     if (chSms) sendChannels.push("SMS");
     if (chStripe) sendChannels.push("SQUARE");
 
@@ -349,7 +346,7 @@ export function StripeInvoicesPanel({
             </div>
             <div>
               <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                Client Phone (for WhatsApp / SMS)
+                Client Phone (for SMS)
               </label>
               <input
                 type="tel"
@@ -394,20 +391,11 @@ export function StripeInvoicesPanel({
             <label className="inline-flex items-center gap-1.5 cursor-pointer">
               <input
                 type="checkbox"
-                checked={chWhatsapp}
-                onChange={(e) => setChWhatsapp(e.target.checked)}
-                className="rounded border-slate-300"
-              />
-              WhatsApp
-            </label>
-            <label className="inline-flex items-center gap-1.5 cursor-pointer">
-              <input
-                type="checkbox"
                 checked={chSms}
                 onChange={(e) => setChSms(e.target.checked)}
                 className="rounded border-slate-300"
               />
-              Carrier SMS
+              SMS
             </label>
             {sendingFor.status === "DRAFT" && (
               <label className="inline-flex items-center gap-1.5 cursor-pointer">

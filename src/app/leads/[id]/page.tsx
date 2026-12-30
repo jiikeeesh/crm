@@ -290,18 +290,46 @@ export default async function LeadDetailPage({
             { label: "Enquiry Received" },
             { label: "Quote Sent" },
             { label: "Quote Approved" },
-            { label: "Advance Deposit" },
+            { label: "Booking Deposit" },
             { label: "Job Booked" },
           ]}
         />
+
+        {/* Sticky Quick-Control Bar for 1-click section navigation */}
+        <div className="sticky top-14 md:top-2 z-20 bg-white/95 backdrop-blur-md border border-slate-200 rounded-2xl px-3 py-2 shadow-xs flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold">
+            <a
+              href="#lead-details"
+              className="px-3 py-1.5 rounded-full bg-slate-100 hover:bg-[#0a6c7a] hover:text-white text-slate-700 transition"
+            >
+              Details &amp; Edit
+            </a>
+            <a
+              href="#lead-quote"
+              className="px-3 py-1.5 rounded-full bg-slate-100 hover:bg-[#0a6c7a] hover:text-white text-slate-700 transition"
+            >
+              Quote &amp; Deposit
+            </a>
+            <a
+              href="#lead-activity"
+              className="px-3 py-1.5 rounded-full bg-slate-100 hover:bg-[#0a6c7a] hover:text-white text-slate-700 transition"
+            >
+              Activity &amp; Handoff
+            </a>
+          </div>
+          <div className="text-xs font-bold text-[#0a6c7a] px-2">
+            Quoted: {formatCurrency(lead.quotedAmount)} incl. GST
+          </div>
+        </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Left 2 columns: Lead Details + Shared Activity Timeline */}
           <div className="lg:col-span-2 space-y-6">
             {/* Lead Management & Attribution Form */}
             <form
+              id="lead-details"
               action={updateLeadAction}
-              className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4"
+              className="scroll-mt-28 bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4"
             >
               <input type="hidden" name="leadId" value={lead.id} />
               <div className="flex items-center justify-between">
@@ -677,7 +705,10 @@ export default async function LeadDetailPage({
             </div>
 
             {/* Shared Shift Activity & Follow-up Timeline */}
-            <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">
+            <div
+              id="lead-activity"
+              className="scroll-mt-28 bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4"
+            >
               <div>
                 <h2 className="text-sm font-bold text-slate-900">
                   Shared Shift Activity & Follow-Up Timeline
@@ -698,7 +729,6 @@ export default async function LeadDetailPage({
                     className="px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
                   >
                     <option value="CALL">Phone Call</option>
-                    <option value="WHATSAPP">WhatsApp</option>
                     <option value="SMS">SMS</option>
                     <option value="EMAIL">Email</option>
                     <option value="FOLLOW_UP">Follow-Up</option>
@@ -864,10 +894,13 @@ export default async function LeadDetailPage({
               </div>
             )}
 
-            <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">
+            <div
+              id="lead-quote"
+              className="scroll-mt-28 bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4"
+            >
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-sm font-bold text-slate-900">
-                  Step 2: $100 Advance Deposit Gate
+                  Step 2: $100 Booking Deposit Gate
                 </h2>
                 <span className="text-xs font-semibold text-slate-600 text-right">
                   {formatCurrency(lead.quotedAmount)} incl. GST{" "}

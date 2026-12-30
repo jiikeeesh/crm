@@ -228,8 +228,10 @@ export async function AppShell({
   } else if (
     (hasFinanceView || hasContractsManage) &&
     (activePath === "/finance" ||
+      activePath === "/invoices" ||
       activePath === "/contracts" ||
       activePath.startsWith("/finance/") ||
+      activePath.startsWith("/invoices/") ||
       activePath.startsWith("/contracts/"))
   ) {
     effectiveActivePath = billingHref;

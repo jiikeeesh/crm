@@ -20,7 +20,7 @@ import {
   getContractTemplate,
   type ContractTemplateId,
 } from "@/lib/contract-template";
-import { FileSignature, FileSpreadsheet, Send, ShieldCheck, Wallet } from "lucide-react";
+import { FileSignature, FileSpreadsheet, FileText, Send, ShieldCheck, Wallet } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
@@ -144,46 +144,51 @@ export default async function ContractsPage() {
         </div>
 
         {/* Billing & Legal Pill Tab Switcher (only shows tabs permitted in Approvals & Roles) */}
-        {(canViewFinance || canViewAudit) && (
-          <div className="max-w-full overflow-x-auto no-scrollbar pb-0.5">
-            <div className="inline-flex flex-nowrap items-center gap-1 bg-white border border-slate-200 rounded-full p-1 shadow-xs">
-              {canViewFinance && (
-                <Link
-                  href="/finance"
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition"
-                >
-                  <Wallet className="w-4 h-4 shrink-0" />
-                  Finance
-                </Link>
-              )}
-              {canViewFinance && canViewRecords && (
-                <Link
-                  href="/finance?tab=records"
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition"
-                >
-                  <FileSpreadsheet className="w-4 h-4 shrink-0" />
-                  Records
-                </Link>
-              )}
+        <div className="max-w-full overflow-x-auto no-scrollbar pb-0.5">
+          <div className="inline-flex flex-nowrap items-center gap-1 bg-white border border-slate-200 rounded-full p-1 shadow-xs">
+            {canViewFinance && (
               <Link
-                href="/contracts"
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 bg-[#0a6c7a] text-white shadow-xs transition"
+                href="/finance"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition"
               >
-                <FileSignature className="w-4 h-4 shrink-0" />
-                Contracts
+                <Wallet className="w-4 h-4 shrink-0" />
+                Finance
               </Link>
-              {canViewAudit && (
-                <Link
-                  href="/finance?tab=audit"
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition"
-                >
-                  <ShieldCheck className="w-4 h-4 shrink-0" />
-                  Audit Log
-                </Link>
-              )}
-            </div>
+            )}
+            <Link
+              href="/invoices"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition"
+            >
+              <FileText className="w-4 h-4 shrink-0" />
+              Invoices
+            </Link>
+            {canViewFinance && canViewRecords && (
+              <Link
+                href="/finance?tab=records"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition"
+              >
+                <FileSpreadsheet className="w-4 h-4 shrink-0" />
+                Records
+              </Link>
+            )}
+            <Link
+              href="/contracts"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 bg-[#0a6c7a] text-white shadow-xs transition"
+            >
+              <FileSignature className="w-4 h-4 shrink-0" />
+              Contracts
+            </Link>
+            {canViewAudit && (
+              <Link
+                href="/finance?tab=audit"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition"
+              >
+                <ShieldCheck className="w-4 h-4 shrink-0" />
+                Audit Log
+              </Link>
+            )}
           </div>
-        )}
+        </div>
 
         {/* KPI Cards */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">

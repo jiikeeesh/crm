@@ -175,10 +175,11 @@ export async function createLeadAction(formData: FormData) {
     });
   }
 
-  // For End of Lease & Carpet leads with a valid email & quoted amount, auto-send the Quote PDF immediately.
-  // Otherwise, send the standard inquiry thank-you email from info@squeakykleaners.com.au.
+  // For End of Lease, House, Airbnb, Carpet & Oven/BBQ leads with a valid email & quoted amount,
+  // auto-send the official Quote PDF + single combined Quote SMS immediately.
+  // Otherwise, send the standard inquiry acknowledgement email + single enquiry SMS.
+  let autoQuoteSent = false;
   if (email && email.includes("@")) {
-    let autoQuoteSent = false;
     try {
       const autoRes = await maybeAutoSendLeadQuote(db, {
         leadId,
@@ -225,8 +226,8 @@ export async function createLeadAction(formData: FormData) {
     }
   }
 
-  // Queue / send Lead Created Thank-You SMS automatically
-  if (phone) {
+  // Send ONLY ONE SMS: if the auto-quote SMS was already dispatched, skip the separate Thank-You SMS.
+  if (phone && !autoQuoteSent) {
     await sendLeadThankYouSms(db, {
       leadId,
       customerName,

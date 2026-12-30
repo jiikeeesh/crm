@@ -19,6 +19,7 @@ import {
 } from "@/lib/titan-smtp";
 import { buildPaymentInvoiceAttachment } from "@/lib/quote-pdf";
 import { maybeSendJobReviewEmail } from "@/lib/job-review";
+import { upsertDepositInvoice, upsertFinalInvoice } from "@/lib/crm-invoices";
 import { isSquareSandboxMode } from "@/lib/square-mode";
 import { extractPreferredDateIso, getSydneyTodayIso } from "@/lib/format";
 
@@ -85,7 +86,7 @@ export async function createStripeCheckoutLink(
     jobId?: string | null;
     purpose: "DEPOSIT" | "BALANCE";
     amount: number;
-    sendChannels?: ("EMAIL" | "WHATSAPP" | "SMS")[];
+    sendChannels?: ("EMAIL" | "SMS")[];
   }
 ): Promise<CreatedPaymentLinkResult> {
   const leadId = params.leadId || null;
@@ -317,7 +318,7 @@ export async function createStripeCheckoutLink(
         senderProfile: "SALES",
       });
       emailedTo = resolvedLead.email;
-    } else if ((ch === "WHATSAPP" || ch === "SMS") && resolvedLead?.phone) {
+    } else if (ch === "SMS" && resolvedLead?.phone) {
       const isDepositLink = purpose.toUpperCase() === "DEPOSIT";
       const dueExGst = Number((amount / 1.1).toFixed(2));
       const dueGst = Number((amount - dueExGst).toFixed(2));
@@ -329,25 +330,26 @@ export async function createStripeCheckoutLink(
       );
       const sandboxTag = isSquareSandboxMode() ? "[SANDBOX TEST]\n" : "";
       const smsLines = [
-        `${sandboxTag}Hi ${resolvedLead.customerName},`,
+        `${sandboxTag}Dear ${resolvedLead.customerName},`,
         ``,
         isDepositLink
-          ? `Please complete your Booking Deposit to confirm your Squeaky Kleaners booking (${refTag}):`
-          : `Please complete your remaining Balance Payment for Squeaky Kleaners (${refTag}):`,
+          ? `Please complete your Booking Deposit to confirm your Squeaky Kleaners Pty Ltd booking (Ref: ${refTag}):`
+          : `Please complete your remaining Balance Payment for Squeaky Kleaners Pty Ltd (Ref: ${refTag}):`,
         ``,
         `Service: ${job?.serviceType || resolvedLead.serviceType}`,
         ...(overallTotal > 0
-          ? [`Overall Total (incl. GST): A$${overallTotal.toFixed(2)} AUD`]
+          ? [`Overall Total (Incl. GST): A$${overallTotal.toFixed(2)} AUD`]
           : []),
         ...(totalPaidSoFar > 0
-          ? [`Already Paid: -A$${totalPaidSoFar.toFixed(2)} AUD`]
+          ? [`Amount Already Paid: -A$${totalPaidSoFar.toFixed(2)} AUD`]
           : []),
         `Amount Due Now: A$${amount.toFixed(2)} AUD (A$${dueExGst.toFixed(2)} + A$${dueGst.toFixed(2)} GST)`,
         ``,
-        `Pay Securely via Square (30-min link):`,
+        `Secure Payment Link (valid for 30 minutes):`,
         generatedUrl,
         ``,
-        `— Squeaky Kleaners Pty Ltd | 02 9070 3139`,
+        `Kind regards,`,
+        `Squeaky Kleaners Pty Ltd | 02 9070 3139`,
       ];
       await sendNotification(db, {
         channel: ch,
@@ -799,48 +801,103 @@ export async function syncStripePaymentLinkStatus(
             .where(eq(leads.id, receiptLeadId))
             .limit(1)
         )[0];
-        if (receiptLead?.email) {
-          const emailContent = buildPaymentReceivedEmail({
-            customerName: receiptLead.customerName,
-            jobId: targetJobId,
-            leadId: receiptLeadId,
-            serviceType: receiptLead.serviceType,
-            notes: receiptLead.notes,
-            amount: paidAmount,
-            jobTotal: receiptLead.quotedAmount,
-            paymentKind: link.purpose === "DEPOSIT" ? "DEPOSIT" : "BALANCE",
-            paymentMethod: "ONLINE",
-            reference: txRef,
-          });
-          const attachments = await buildPaymentInvoiceAttachment({
-            invoiceNumber: `INV-${link.id}`,
-            customerName: receiptLead.customerName,
-            customerEmail: receiptLead.email,
-            customerPhone: receiptLead.phone,
-            serviceType: receiptLead.serviceType,
-            serviceAddress: receiptLead.address,
-            notes: receiptLead.notes,
-            jobId: targetJobId,
-            leadId: receiptLeadId,
-            amountPaid: paidAmount,
-            jobTotal: receiptLead.quotedAmount,
-            paymentKind: link.purpose === "DEPOSIT" ? "DEPOSIT" : "BALANCE",
-            paymentMethod: "ONLINE",
-            reference: txRef,
-            paidAt: now,
-          });
-          await sendNotification(db, {
-            channel: "EMAIL",
-            recipientContact: receiptLead.email,
-            eventType: "PAYMENT_RECEIVED_EMAIL",
-            title: emailContent.subject,
-            message: emailContent.text,
-            html: emailContent.html,
-            entityType: "PAYMENT",
-            entityId: link.id,
-            senderProfile: "SALES",
-            attachments,
-          });
+        if (receiptLead) {
+          // Automatically store Deposit or Final Tax Invoice with ATO sequential numbering
+          let atoInvoiceNumber = `INV-${link.id}`;
+          try {
+            if (link.purpose === "DEPOSIT") {
+              const savedInv = await upsertDepositInvoice(db, {
+                leadId: receiptLeadId,
+                jobId: targetJobId,
+                customerName: receiptLead.customerName,
+                customerEmail: receiptLead.email,
+                customerPhone: receiptLead.phone,
+                serviceAddress: receiptLead.address,
+                serviceType: receiptLead.serviceType,
+                preferredDate: receiptLead.preferredDate,
+                depositAmountIncGst: paidAmount,
+                paymentMethod: "SQUARE",
+                paidAt: now,
+                status: "PAID",
+                notes: receiptLead.notes,
+              });
+              atoInvoiceNumber = savedInv.invoiceNumber;
+            } else if (targetJobId) {
+              const jobPayRows = await db
+                .select()
+                .from(payments)
+                .where(eq(payments.jobId, targetJobId));
+              const totalPaidSoFar = Number(
+                jobPayRows.reduce((s, p) => s + Number(p.amount || 0), 0).toFixed(2)
+              );
+              const targetJobRow = (
+                await db.select().from(jobs).where(eq(jobs.id, targetJobId)).limit(1)
+              )[0];
+              const savedInv = await upsertFinalInvoice(db, {
+                jobId: targetJobId,
+                leadId: receiptLeadId,
+                customerName: receiptLead.customerName,
+                customerEmail: receiptLead.email,
+                customerPhone: receiptLead.phone,
+                serviceAddress: targetJobRow?.serviceAddress || receiptLead.address,
+                serviceType: targetJobRow?.serviceType || receiptLead.serviceType,
+                preferredDate: targetJobRow?.scheduledDate || receiptLead.preferredDate,
+                totalIncGst: targetJobRow?.totalAmount || receiptLead.quotedAmount,
+                amountPaid: Math.max(totalPaidSoFar, paidAmount),
+                paymentMethod: "SQUARE",
+                paidAt: now,
+                notes: receiptLead.notes,
+                lastSentTo: receiptLead.email,
+              });
+              atoInvoiceNumber = savedInv.invoiceNumber;
+            }
+          } catch {
+            // Non-fatal: never block payment verification
+          }
+
+          if (receiptLead.email) {
+            const emailContent = buildPaymentReceivedEmail({
+              customerName: receiptLead.customerName,
+              jobId: targetJobId,
+              leadId: receiptLeadId,
+              serviceType: receiptLead.serviceType,
+              notes: receiptLead.notes,
+              amount: paidAmount,
+              jobTotal: receiptLead.quotedAmount,
+              paymentKind: link.purpose === "DEPOSIT" ? "DEPOSIT" : "BALANCE",
+              paymentMethod: "ONLINE",
+              reference: txRef,
+            });
+            const attachments = await buildPaymentInvoiceAttachment({
+              invoiceNumber: atoInvoiceNumber,
+              customerName: receiptLead.customerName,
+              customerEmail: receiptLead.email,
+              customerPhone: receiptLead.phone,
+              serviceType: receiptLead.serviceType,
+              serviceAddress: receiptLead.address,
+              notes: receiptLead.notes,
+              jobId: targetJobId,
+              leadId: receiptLeadId,
+              amountPaid: paidAmount,
+              jobTotal: receiptLead.quotedAmount,
+              paymentKind: link.purpose === "DEPOSIT" ? "DEPOSIT" : "BALANCE",
+              paymentMethod: "ONLINE",
+              reference: txRef,
+              paidAt: now,
+            });
+            await sendNotification(db, {
+              channel: "EMAIL",
+              recipientContact: receiptLead.email,
+              eventType: "PAYMENT_RECEIVED_EMAIL",
+              title: emailContent.subject,
+              message: emailContent.text,
+              html: emailContent.html,
+              entityType: "PAYMENT",
+              entityId: link.id,
+              senderProfile: "SALES",
+              attachments,
+            });
+          }
         }
       }
     }

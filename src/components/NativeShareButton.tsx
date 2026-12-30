@@ -56,7 +56,7 @@ export function NativeShareButton({
     <button
       type="button"
       onClick={handleShare}
-      title="Share via WhatsApp, SMS, AirDrop, or Mail"
+      title="Share via SMS, AirDrop, or Mail"
       className={
         className ||
         "inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0a6c7a] hover:bg-[#085864] text-white text-xs font-semibold transition cursor-pointer"

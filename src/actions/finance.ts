@@ -18,6 +18,7 @@ import { syncJobCommissions } from "@/lib/commissions";
 import { sendNotification } from "@/lib/notifications";
 import { buildPaymentReceivedEmail } from "@/lib/titan-smtp";
 import { buildPaymentInvoiceAttachment } from "@/lib/quote-pdf";
+import { upsertDepositInvoice, upsertFinalInvoice } from "@/lib/crm-invoices";
 
 async function recomputeJobPaymentStatus(db: Database, jobId: string) {
   const job = (
@@ -119,10 +120,64 @@ export async function recordPaymentAction(formData: FormData) {
     details: { jobId: job.id, kind, method, amount, status: paymentStatus, reference },
   });
 
-  // Email the customer via Titan SMTP confirming payment received
+  // Store Deposit or Final Tax Invoice with ATO sequential numbering
   const lead = (
     await db.select().from(leads).where(eq(leads.id, job.leadId)).limit(1)
   )[0];
+  let atoInvoiceNumber = `INV-${payId}`;
+  try {
+    if (kind === "DEPOSIT") {
+      const savedInv = await upsertDepositInvoice(db, {
+        leadId: job.leadId,
+        jobId: job.id,
+        paymentId: payId,
+        customerName: lead?.customerName || "Valued Customer",
+        customerEmail: lead?.email ?? null,
+        customerPhone: lead?.phone ?? null,
+        serviceAddress: job.serviceAddress,
+        serviceType: job.serviceType,
+        preferredDate: job.scheduledDate,
+        depositAmountIncGst: amount,
+        paymentMethod: method,
+        paidAt: now,
+        status: "PAID",
+        notes: lead?.notes || job.notes || null,
+        actorId: actor.id,
+      });
+      atoInvoiceNumber = savedInv.invoiceNumber;
+    } else if (kind === "BALANCE") {
+      const jobPayments = await db
+        .select()
+        .from(payments)
+        .where(eq(payments.jobId, job.id));
+      const totalPaidSoFar = Number(
+        jobPayments.reduce((s, p) => s + Number(p.amount || 0), 0).toFixed(2)
+      );
+      const savedInv = await upsertFinalInvoice(db, {
+        jobId: job.id,
+        leadId: job.leadId,
+        paymentId: payId,
+        customerName: lead?.customerName || "Valued Customer",
+        customerEmail: lead?.email ?? null,
+        customerPhone: lead?.phone ?? null,
+        serviceAddress: job.serviceAddress,
+        serviceType: job.serviceType,
+        preferredDate: job.scheduledDate,
+        totalIncGst: job.totalAmount,
+        amountPaid: totalPaidSoFar,
+        paymentMethod: method,
+        paidAt: totalPaidSoFar >= job.totalAmount ? now : null,
+        notes: lead?.notes || job.notes || null,
+        lastSentTo: lead?.email ?? null,
+        actorId: actor.id,
+      });
+      atoInvoiceNumber = savedInv.invoiceNumber;
+    }
+  } catch {
+    // Non-fatal
+  }
+
+  // Email the customer via Titan SMTP confirming payment received
   if (lead?.email) {
     const emailContent = buildPaymentReceivedEmail({
       customerName: lead.customerName,
@@ -137,7 +192,7 @@ export async function recordPaymentAction(formData: FormData) {
       reference,
     });
     const attachments = await buildPaymentInvoiceAttachment({
-      invoiceNumber: `INV-${payId}`,
+      invoiceNumber: atoInvoiceNumber,
       customerName: lead.customerName,
       customerEmail: lead.email,
       customerPhone: lead.phone,

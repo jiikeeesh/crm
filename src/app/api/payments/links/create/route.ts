@@ -44,8 +44,8 @@ export async function POST(request: Request) {
       ? (body.sendChannels
           .map((c) => String(c).trim().toUpperCase())
           .filter(
-            (c) => c === "EMAIL" || c === "WHATSAPP" || c === "SMS"
-          ) as ("EMAIL" | "WHATSAPP" | "SMS")[])
+            (c) => c === "EMAIL" || c === "SMS"
+          ) as ("EMAIL" | "SMS")[])
       : [];
 
     const db = await getDb();

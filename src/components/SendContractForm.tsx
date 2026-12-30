@@ -93,7 +93,7 @@ export function SendContractForm({
             <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs">
               Your role does not currently have access to send any contract
               templates. Ask an Admin/Developer to grant access in Admin &rarr;
-              Approvals &amp; Roles.
+              Permissions &amp; Approvals.
             </div>
           ) : (
             <div

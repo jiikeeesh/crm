@@ -537,3 +537,40 @@ export const jobReviews = sqliteTable("job_reviews", {
   googleLinkSentAt: text("google_link_sent_at"),
   createdAt: text("created_at").notNull(),
 });
+
+// Australian Tax Invoices Registry (Deposit & Final Invoices under Billing & Legal -> Invoices)
+export const crmInvoices = sqliteTable("crm_invoices", {
+  id: text("id").primaryKey(),
+  invoiceNumber: text("invoice_number").notNull().unique(),
+  // DEPOSIT | FINAL
+  invoiceType: text("invoice_type").notNull(),
+  // DRAFT | ISSUED | PAID | VOID
+  status: text("status").notNull().default("ISSUED"),
+  isTest: integer("is_test", { mode: "boolean" }).notNull().default(false),
+  leadId: text("lead_id"),
+  jobId: text("job_id"),
+  paymentId: text("payment_id"),
+  customerName: text("customer_name").notNull(),
+  customerEmail: text("customer_email"),
+  customerPhone: text("customer_phone"),
+  serviceAddress: text("service_address").notNull(),
+  serviceType: text("service_type").notNull(),
+  preferredDate: text("preferred_date"),
+  // JSON array of { description, qty, rateExGst, note? }
+  lineItemsJson: text("line_items_json").notNull().default("[]"),
+  subtotalExGst: real("subtotal_ex_gst").notNull().default(0),
+  gstAmount: real("gst_amount").notNull().default(0),
+  totalIncGst: real("total_inc_gst").notNull().default(0),
+  amountPaid: real("amount_paid").notNull().default(0),
+  balanceDue: real("balance_due").notNull().default(0),
+  paymentMethod: text("payment_method"),
+  paidAt: text("paid_at"),
+  dueDate: text("due_date"),
+  notes: text("notes"),
+  lastSentAt: text("last_sent_at"),
+  lastSentTo: text("last_sent_to"),
+  createdById: text("created_by_id"),
+  updatedById: text("updated_by_id"),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});

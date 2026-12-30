@@ -76,7 +76,6 @@ export function StripePaymentQrCard({
     defaultAmount.toFixed(2)
   );
   const [sendEmail, setSendEmail] = useState<boolean>(Boolean(customerEmail));
-  const [sendWhatsapp, setSendWhatsapp] = useState<boolean>(false);
   const [sendSms, setSendSms] = useState<boolean>(Boolean(customerPhone));
   const [tickSquare, setTickSquare] = useState<boolean>(true);
   const [tickBankInvoice, setTickBankInvoice] = useState<boolean>(false);
@@ -213,7 +212,6 @@ export function StripePaymentQrCard({
       if (!supportsBankOption || tickSquare) {
         const channels: string[] = [];
         if (sendEmail && customerEmail) channels.push("EMAIL");
-        if (sendWhatsapp && customerPhone) channels.push("WHATSAPP");
         if (sendSms && customerPhone) channels.push("SMS");
 
         const res = await fetch("/api/payments/links/create", {
@@ -482,15 +480,6 @@ export function StripePaymentQrCard({
                   onChange={(e) => setSendEmail(e.target.checked)}
                 />
                 Email {customerEmail ? "" : "(no email)"}
-              </label>
-              <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={sendWhatsapp}
-                  disabled={!customerPhone}
-                  onChange={(e) => setSendWhatsapp(e.target.checked)}
-                />
-                WhatsApp
               </label>
               <label className="inline-flex items-center gap-1.5 cursor-pointer">
                 <input
