@@ -327,13 +327,14 @@ export async function createStripeCheckoutLink(
           .reduce((sum, p) => sum + Number(p.amount || 0), 0)
           .toFixed(2)
       );
-      const sandboxTag = isSquareSandboxMode() ? "[SANDBOX TEST] " : "";
+      const sandboxTag = isSquareSandboxMode() ? "[SANDBOX TEST]\n" : "";
       const smsLines = [
-        `${sandboxTag}Hi ${resolvedLead.customerName}, ${
-          isDepositLink
-            ? `please complete your Advance Deposit to confirm your Squeaky Kleaners booking (${refTag}):`
-            : `please complete your remaining Balance Payment for Squeaky Kleaners (${refTag}):`
-        }`,
+        `${sandboxTag}Hi ${resolvedLead.customerName},`,
+        ``,
+        isDepositLink
+          ? `Please complete your Advance Deposit to confirm your Squeaky Kleaners booking (${refTag}):`
+          : `Please complete your remaining Balance Payment for Squeaky Kleaners (${refTag}):`,
+        ``,
         `Service: ${job?.serviceType || resolvedLead.serviceType}`,
         ...(overallTotal > 0
           ? [`Overall Total (incl. GST): A$${overallTotal.toFixed(2)} AUD`]
@@ -341,8 +342,11 @@ export async function createStripeCheckoutLink(
         ...(totalPaidSoFar > 0
           ? [`Already Paid: -A$${totalPaidSoFar.toFixed(2)} AUD`]
           : []),
-        `Amount Due Now: A$${amount.toFixed(2)} AUD (A$${dueExGst.toFixed(2)} ex. GST + A$${dueGst.toFixed(2)} GST)`,
-        `Pay Securely via Square (expires in 30 min): ${generatedUrl}`,
+        `Amount Due Now: A$${amount.toFixed(2)} AUD (A$${dueExGst.toFixed(2)} + A$${dueGst.toFixed(2)} GST)`,
+        ``,
+        `Pay Securely via Square (30-min link):`,
+        generatedUrl,
+        ``,
         `— Squeaky Kleaners Pty Ltd | 02 9070 3139`,
       ];
       await sendNotification(db, {

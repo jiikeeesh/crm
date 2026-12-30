@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { getDb } from "@/db";
 import { ensureSeeded } from "@/db/seed";
 import {
@@ -239,6 +239,60 @@ export default async function LeadsPage({
     (currentLeadsPage - 1) * LEADS_PAGE_SIZE,
     currentLeadsPage * LEADS_PAGE_SIZE
   );
+
+  const paginatedLeadIds = paginatedLeads.map((l) => l.id);
+  const pageEmailNotifs =
+    paginatedLeadIds.length > 0
+      ? await db
+          .select({
+            entityId: notifications.entityId,
+            status: notifications.status,
+            providerResponse: notifications.providerResponse,
+            createdAt: notifications.createdAt,
+          })
+          .from(notifications)
+          .where(
+            and(
+              eq(notifications.channel, "EMAIL"),
+              inArray(notifications.entityId, paginatedLeadIds)
+            )
+          )
+          .orderBy(desc(notifications.createdAt))
+      : [];
+
+  const emailSummaryByLead = new Map<
+    string,
+    {
+      latestStatus: "SENT" | "FAILED" | "QUEUED";
+      sentCount: number;
+      failedCount: number;
+      lastError: string | null;
+    }
+  >();
+  for (const n of pageEmailNotifs) {
+    if (!n.entityId) continue;
+    const st =
+      n.status === "FAILED"
+        ? "FAILED"
+        : n.status === "SENT"
+          ? "SENT"
+          : "QUEUED";
+    const cur = emailSummaryByLead.get(n.entityId);
+    if (!cur) {
+      emailSummaryByLead.set(n.entityId, {
+        latestStatus: st,
+        sentCount: st === "SENT" ? 1 : 0,
+        failedCount: st === "FAILED" ? 1 : 0,
+        lastError: st === "FAILED" ? n.providerResponse || "Email failed" : null,
+      });
+    } else {
+      if (st === "SENT") cur.sentCount += 1;
+      if (st === "FAILED") {
+        cur.failedCount += 1;
+        if (!cur.lastError) cur.lastError = n.providerResponse || "Email failed";
+      }
+    }
+  }
 
   const servicesInSelectedCategory =
     categoryFilter === "ALL"
@@ -914,7 +968,9 @@ export default async function LeadsPage({
         {/* Leads Pipeline (Mobile Cards + Desktop Table + Developer Bulk Select & Delete) */}
         <LeadsPipelineList
           canBulkDelete={hasPermission(user, "leads:bulk_delete")}
-          leads={paginatedLeads.map((lead) => ({
+          leads={paginatedLeads.map((lead) => {
+            const em = emailSummaryByLead.get(lead.id);
+            return {
             id: lead.id,
             customerName: lead.customerName,
             phone: lead.phone,
@@ -924,6 +980,10 @@ export default async function LeadsPage({
             quotedAmount: lead.quotedAmount,
             status: lead.status,
             depositStatus: lead.depositStatus,
+            emailStatus: em?.latestStatus || null,
+            emailSentCount: em?.sentCount || 0,
+            emailFailedCount: em?.failedCount || 0,
+            emailError: em?.lastError || null,
             ownerName: userMap.get(lead.leadOwnerId) || lead.leadOwnerId,
             convertedName: lead.convertedById
               ? userMap.get(lead.convertedById) || lead.convertedById
@@ -938,7 +998,8 @@ export default async function LeadsPage({
               lead.status !== "BOOKED" &&
               lead.status !== "LOST" &&
               isOverdue(lead.nextFollowUpAt),
-          }))}
+          };
+          })}
           paginationSlot={
             <PillPagination
               currentPage={currentLeadsPage}

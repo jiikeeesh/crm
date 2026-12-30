@@ -30,13 +30,19 @@ export function buildLeadThankYouSms(params: {
   customerName: string;
   serviceType: string;
 }): string {
-  return `Hi ${firstName(params.customerName)}, thank you for contacting Squeaky Kleaners! We have received your enquiry for ${params.serviceType || "cleaning services"} and our Sydney team will be in touch shortly. Need us sooner? Call 02 9070 3139.`;
+  return [
+    `Hi ${firstName(params.customerName)},`,
+    ``,
+    `Thank you for contacting Squeaky Kleaners! We have received your enquiry for ${params.serviceType || "cleaning services"} and our Sydney team will be in touch shortly.`,
+    ``,
+    `Need us sooner? Call 02 9070 3139.`,
+    `— Squeaky Kleaners Pty Ltd`,
+  ].join("\n");
 }
 
 /**
- * 2. Quote Sent — Full Quote Details + Direct "Proceed Further" Link SMS
- * Mirrors all key details sent in the official Quote Email (items, GST breakdown,
- * advance deposit clause, and 1-click Proceed Further link).
+ * 2. Quote Sent — Clean, Scannable Quote Details + Direct "Proceed Further" Link SMS
+ * Uses clear section spacing and one item per line so it reads cleanly on mobile.
  */
 export function buildQuoteSentSms(params: {
   leadId?: string;
@@ -63,9 +69,12 @@ export function buildQuoteSentSms(params: {
         })
       : [];
 
-  const sandboxPrefix = isSquareSandboxMode() ? "[SANDBOX TEST] " : "";
+  const sandboxPrefix = isSquareSandboxMode() ? "[SANDBOX TEST]\n" : "";
   const lines: string[] = [
-    `${sandboxPrefix}Hi ${firstName(params.customerName)}, here is your Squeaky Kleaners quote${params.leadId ? ` (${params.leadId})` : ""}:`,
+    `${sandboxPrefix}Hi ${firstName(params.customerName)},`,
+    ``,
+    `Here is your Squeaky Kleaners quote${params.leadId ? ` (${params.leadId})` : ""}:`,
+    ``,
     `Service: ${params.serviceType || "Cleaning Service"}`,
   ];
 
@@ -75,32 +84,45 @@ export function buildQuoteSentSms(params: {
   if (params.preferredDate) {
     lines.push(`Preferred Date: ${params.preferredDate}`);
   }
-  if (rows.length > 1) {
-    lines.push(
-      `Breakdown (ex. GST): ${rows
-        .map(
-          (r) =>
-            `${r.qty !== "1" ? `${r.qty}x ` : ""}${r.title} A$${r.unitExGst.toFixed(2)}`
-        )
-        .join(", ")}`
-    );
-  } else if (scope.items.length > 0) {
-    lines.push(`Items: ${scope.items.join(", ")}`);
-  }
   if (scope.floor) {
-    lines.push(`Floor/Access: ${scope.floor}`);
+    lines.push(`Floor / Access: ${scope.floor}`);
   }
+
+  if (rows.length > 1) {
+    lines.push(``);
+    lines.push(`Items (Excl. GST):`);
+    for (const r of rows) {
+      lines.push(
+        `- ${r.qty !== "1" ? `${r.qty}x ` : ""}${r.title}: A$${r.unitExGst.toFixed(2)}`
+      );
+    }
+  } else if (scope.items.length > 0) {
+    lines.push(``);
+    lines.push(`Items Included:`);
+    for (const item of scope.items) {
+      lines.push(`- ${item}`);
+    }
+  }
+
   if (totalIncl > 0) {
-    lines.push(
-      `Subtotal: ${fmtAud(exGst)} + GST (10%): ${fmtAud(gst)} = Total: ${fmtAud(totalIncl)} incl. GST`
-    );
+    lines.push(``);
+    lines.push(`Subtotal (ex. GST): ${fmtAud(exGst)}`);
+    lines.push(`GST (10%): ${fmtAud(gst)}`);
+    lines.push(`Total (incl. GST): ${fmtAud(totalIncl)}`);
   }
-  lines.push(`Advance Deposit to Confirm: A$110.00 ($100 + 10% GST).`);
+
+  lines.push(``);
+  lines.push(`Advance Deposit: A$110.00 ($100 + 10% GST) to confirm booking.`);
+
   if (params.approvalUrl) {
-    lines.push(`Proceed & Pay Deposit: ${params.approvalUrl}`);
+    lines.push(``);
+    lines.push(`Proceed & Pay Deposit:`);
+    lines.push(params.approvalUrl);
   } else if (params.email) {
-    lines.push(`Full Quote PDF also sent to ${params.email}.`);
+    lines.push(`Full Quote PDF sent to ${params.email}.`);
   }
+
+  lines.push(``);
   lines.push(`— Squeaky Kleaners Pty Ltd | 02 9070 3139`);
 
   return lines.join("\n");
@@ -113,7 +135,14 @@ export function buildLeadFollowUpSms(params: {
   customerName: string;
   serviceType: string;
 }): string {
-  return `Hi ${firstName(params.customerName)}, just following up on your ${params.serviceType || "cleaning"} enquiry with Squeaky Kleaners! Let us know if you have any questions about your quote or preferred date — reply here or call 02 9070 3139.`;
+  return [
+    `Hi ${firstName(params.customerName)},`,
+    ``,
+    `Just following up on your ${params.serviceType || "cleaning"} quote with Squeaky Kleaners!`,
+    ``,
+    `Have any questions or want to lock in your preferred date? Simply reply here or call 02 9070 3139.`,
+    `— Squeaky Kleaners Pty Ltd`,
+  ].join("\n");
 }
 
 /**
@@ -123,7 +152,16 @@ export function buildJobCompletedThankYouSms(params: {
   customerName: string;
   serviceType: string;
 }): string {
-  return `Hi ${firstName(params.customerName)}, thank you for choosing Squeaky Kleaners for your ${params.serviceType || "cleaning service"}! We hope everything looks spotless. If you have 30 seconds, we'd love a quick Google review: ${GOOGLE_REVIEW_LINK} — Squeaky Kleaners`;
+  return [
+    `Hi ${firstName(params.customerName)},`,
+    ``,
+    `Thank you for choosing Squeaky Kleaners for your ${params.serviceType || "cleaning service"}! We hope everything looks spotless.`,
+    ``,
+    `If you have 30 seconds, we'd love a quick Google review:`,
+    GOOGLE_REVIEW_LINK,
+    ``,
+    `— Squeaky Kleaners Pty Ltd`,
+  ].join("\n");
 }
 
 /**

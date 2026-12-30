@@ -43,6 +43,7 @@ import {
 import { FinalInvoiceComposerCard } from "@/components/FinalInvoiceComposerCard";
 import { JobExtraServicesCard } from "@/components/JobExtraServicesCard";
 import { BankTransferVerifyCard } from "@/components/BankTransferVerifyCard";
+import { LeadScopeItemsCard } from "@/components/LeadScopeItemsCard";
 import { getBankTransferDetails } from "@/lib/titan-smtp";
 import {
   buildItemizedQuoteRows,
@@ -290,6 +291,37 @@ export default async function JobDetailPage({
                 hasPermission(user, "invoices:manage")
               }
             />
+
+            {/* Two-Way Synced Services & Add-Ons Breakdown (Job <-> Lead) */}
+            {job.leadId && (() => {
+              const scope = parseQuoteScopeDetails(lead?.notes || job.notes || null);
+              const itemized = buildItemizedQuoteRows({
+                serviceTitle: job.serviceType || "Cleaning Service",
+                serviceAddress: job.serviceAddress,
+                totalInclGst: job.totalAmount || 0,
+                scope,
+              });
+              const initialScopeItems = itemized.map((li) => {
+                const qtyNum = Math.max(1, Number(li.qty) || 1);
+                return {
+                  title: li.title,
+                  qty: qtyNum,
+                  rateExGst: Number((li.unitExGst / qtyNum).toFixed(2)),
+                };
+              });
+              return (
+                <LeadScopeItemsCard
+                  leadId={job.leadId}
+                  initialItems={initialScopeItems}
+                  canEdit={
+                    canManage ||
+                    canFinance ||
+                    hasPermission(user, "leads:write")
+                  }
+                  hasLinkedJob={true}
+                />
+              );
+            })()}
 
             {/* Cleaner Offer Status Banner */}
             {job.offerStatus !== "NONE" && (

@@ -11,7 +11,16 @@ import {
   LEAD_STATUS_COLORS,
   formatCurrency,
 } from "@/lib/format";
-import { CheckSquare, Clock, Square, Trash2, X } from "lucide-react";
+import {
+  CheckCircle2,
+  CheckSquare,
+  Clock,
+  Mail,
+  Square,
+  Trash2,
+  X,
+  XCircle,
+} from "lucide-react";
 
 export interface LeadPipelineRow {
   id: string;
@@ -23,6 +32,10 @@ export interface LeadPipelineRow {
   quotedAmount: number;
   status: string;
   depositStatus: string;
+  emailStatus?: "SENT" | "FAILED" | "QUEUED" | null;
+  emailSentCount?: number;
+  emailFailedCount?: number;
+  emailError?: string | null;
   ownerName: string;
   convertedName: string | null;
   assistedName: string | null;
@@ -230,6 +243,31 @@ export function LeadsPipelineList({
                   >
                     Deposit: {lead.depositStatus.replace("_", " ")}
                   </span>
+                  {lead.emailStatus && (
+                    <span
+                      title={lead.emailError || undefined}
+                      className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
+                        lead.emailStatus === "FAILED"
+                          ? "bg-rose-50 text-rose-700 border-rose-200"
+                          : lead.emailStatus === "SENT"
+                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                            : "bg-amber-50 text-amber-800 border-amber-200"
+                      }`}
+                    >
+                      {lead.emailStatus === "FAILED" ? (
+                        <XCircle className="w-3 h-3" />
+                      ) : lead.emailStatus === "SENT" ? (
+                        <CheckCircle2 className="w-3 h-3" />
+                      ) : (
+                        <Mail className="w-3 h-3" />
+                      )}
+                      {lead.emailStatus === "FAILED"
+                        ? "Mail Failed"
+                        : lead.emailStatus === "SENT"
+                          ? `Mail Sent${(lead.emailSentCount || 0) > 1 ? ` (${lead.emailSentCount})` : ""}`
+                          : "Mail Queued"}
+                    </span>
+                  )}
                 </div>
 
                 <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
@@ -351,14 +389,41 @@ export function LeadsPipelineList({
                     </div>
                   </td>
                   <td className="px-4 py-3">
-                    <span
-                      className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold border ${
-                        LEAD_STATUS_COLORS[lead.status] ||
-                        "bg-slate-100 text-slate-700"
-                      }`}
-                    >
-                      {lead.status.replace("_", " ")}
-                    </span>
+                    <div className="flex flex-col items-start gap-1">
+                      <span
+                        className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold border ${
+                          LEAD_STATUS_COLORS[lead.status] ||
+                          "bg-slate-100 text-slate-700"
+                        }`}
+                      >
+                        {lead.status.replace("_", " ")}
+                      </span>
+                      {lead.emailStatus && (
+                        <span
+                          title={lead.emailError || undefined}
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                            lead.emailStatus === "FAILED"
+                              ? "bg-rose-50 text-rose-700 border-rose-200"
+                              : lead.emailStatus === "SENT"
+                                ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                : "bg-amber-50 text-amber-800 border-amber-200"
+                          }`}
+                        >
+                          {lead.emailStatus === "FAILED" ? (
+                            <XCircle className="w-3 h-3" />
+                          ) : lead.emailStatus === "SENT" ? (
+                            <CheckCircle2 className="w-3 h-3" />
+                          ) : (
+                            <Mail className="w-3 h-3" />
+                          )}
+                          {lead.emailStatus === "FAILED"
+                            ? "Mail Failed"
+                            : lead.emailStatus === "SENT"
+                              ? `Mail Sent${(lead.emailSentCount || 0) > 1 ? ` (${lead.emailSentCount})` : ""}`
+                              : "Mail Queued"}
+                        </span>
+                      )}
+                    </div>
                   </td>
                   <td className="px-4 py-3">
                     <span

@@ -180,7 +180,15 @@ function extractServiceArea(row: RawWebsiteQuoteLead): string {
 function buildQuoteNotes(row: RawWebsiteQuoteLead): string {
   const pieces: string[] = [];
   if (row.lead_ref) pieces.push(`Website Ref: ${row.lead_ref}`);
-  if (row.items) pieces.push(`Items: ${row.items}`);
+  if (row.items) {
+    // Front-end website joins base service & add-ons with " | "; convert to " ; " so add-ons stay inside Items
+    const cleanItems = row.items
+      .split("|")
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .join(" ; ");
+    if (cleanItems) pieces.push(`Items: ${cleanItems}`);
+  }
   if (row.floor_access) pieces.push(`Floor: ${row.floor_access}`);
   if (row.van_parking) pieces.push(`Parking: ${row.van_parking}`);
   if (row.when_needed) pieces.push(`Timing: ${row.when_needed}`);

@@ -36,6 +36,11 @@ import {
   LeadSmsPanel,
   type LeadSmsHistoryItem,
 } from "@/components/LeadSmsPanel";
+import { LeadScopeItemsCard } from "@/components/LeadScopeItemsCard";
+import {
+  buildItemizedQuoteRows,
+  parseQuoteScopeDetails,
+} from "@/lib/quote-scope";
 import {
   directDeleteRecordAction,
   requestDeletionAction,
@@ -67,10 +72,12 @@ import {
   CheckCircle2,
   FileText,
   Lock,
+  Mail,
   ShieldAlert,
   Clock,
   Briefcase,
   Unlock,
+  XCircle,
 } from "lucide-react";
 
 export default async function LeadDetailPage({
@@ -93,6 +100,7 @@ export default async function LeadDetailPage({
     leadPaymentLinks,
     integrationRows,
     recentSmsNotifs,
+    leadEmailNotifs,
   ] = await Promise.all([
     db.select().from(leads).where(eq(leads.id, id)).limit(1),
     db
@@ -115,6 +123,17 @@ export default async function LeadDetailPage({
       .where(eq(notifications.channel, "SMS"))
       .orderBy(desc(notifications.createdAt))
       .limit(120),
+    db
+      .select()
+      .from(notifications)
+      .where(
+        and(
+          eq(notifications.channel, "EMAIL"),
+          eq(notifications.entityId, id)
+        )
+      )
+      .orderBy(desc(notifications.createdAt))
+      .limit(30),
   ]);
 
   const salesEligibleUserIds = new Set(
@@ -445,6 +464,33 @@ export default async function LeadDetailPage({
               </div>
             </form>
 
+            {/* Selected Services & Add-Ons (Editable — syncs to Quote Email/PDF/SMS & Linked Job) */}
+            {(() => {
+              const scope = parseQuoteScopeDetails(lead.notes);
+              const itemized = buildItemizedQuoteRows({
+                serviceTitle: lead.serviceType || "Cleaning Service",
+                serviceAddress: lead.address,
+                totalInclGst: lead.quotedAmount || 0,
+                scope,
+              });
+              const initialScopeItems = itemized.map((li) => {
+                const qtyNum = Math.max(1, Number(li.qty) || 1);
+                return {
+                  title: li.title,
+                  qty: qtyNum,
+                  rateExGst: Number((li.unitExGst / qtyNum).toFixed(2)),
+                };
+              });
+              return (
+                <LeadScopeItemsCard
+                  leadId={lead.id}
+                  initialItems={initialScopeItems}
+                  canEdit={hasPermission(user, "leads:write")}
+                  hasLinkedJob={Boolean(linkedJob)}
+                />
+              );
+            })()}
+
             {/* Live Techom Call Recordings, Transcripts & AI Analysis for this Lead */}
             {(hasPermission(user, "ringotel:access") ||
               hasPermission(user, "ringotel:call_alerts")) &&
@@ -540,6 +586,95 @@ export default async function LeadDetailPage({
                 />
               );
             })()}
+
+            {/* Email Delivery Status & History (Sent / Failed / Queued) */}
+            <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                  <Mail className="w-4 h-4 text-[#0a6c7a]" />
+                  Email Delivery Status ({leadEmailNotifs.length})
+                </h2>
+                <div className="flex items-center gap-1.5 text-[11px] font-bold">
+                  {leadEmailNotifs.filter((e) => e.status === "SENT").length > 0 && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                      <CheckCircle2 className="w-3 h-3" />
+                      {leadEmailNotifs.filter((e) => e.status === "SENT").length} Sent
+                    </span>
+                  )}
+                  {leadEmailNotifs.filter((e) => e.status === "FAILED").length > 0 && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200">
+                      <XCircle className="w-3 h-3" />
+                      {leadEmailNotifs.filter((e) => e.status === "FAILED").length} Failed
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {leadEmailNotifs.length === 0 ? (
+                <p className="text-xs text-slate-500">
+                  No emails have been sent for this lead yet.
+                </p>
+              ) : (
+                <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                  {leadEmailNotifs.map((em) => {
+                    const isFailed = em.status === "FAILED";
+                    const isSent = em.status === "SENT";
+                    return (
+                      <div
+                        key={em.id}
+                        className={`p-3 rounded-lg border text-xs space-y-1 ${
+                          isFailed
+                            ? "bg-rose-50/70 border-rose-200"
+                            : "bg-slate-50/70 border-slate-200"
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                                isFailed
+                                  ? "bg-rose-100 text-rose-800 border-rose-200"
+                                  : isSent
+                                    ? "bg-emerald-100 text-emerald-800 border-emerald-200"
+                                    : "bg-amber-100 text-amber-800 border-amber-200"
+                              }`}
+                            >
+                              {isFailed ? (
+                                <XCircle className="w-3 h-3" />
+                              ) : isSent ? (
+                                <CheckCircle2 className="w-3 h-3" />
+                              ) : (
+                                <Clock className="w-3 h-3" />
+                              )}
+                              {em.status}
+                            </span>
+                            <span className="font-semibold text-slate-800">
+                              {em.eventType.replaceAll("_", " ")}
+                            </span>
+                          </div>
+                          <span className="text-[11px] text-slate-400">
+                            {formatDateTime(em.createdAt)}
+                          </span>
+                        </div>
+                        <div className="text-slate-700 font-medium truncate">
+                          {em.title}
+                        </div>
+                        {em.recipientContact && (
+                          <div className="text-[11px] text-slate-500">
+                            To: <span className="font-mono">{em.recipientContact}</span>
+                          </div>
+                        )}
+                        {isFailed && em.providerResponse && (
+                          <div className="text-[11px] text-rose-700 font-medium bg-white/80 border border-rose-200 rounded px-2 py-1">
+                            Error: {em.providerResponse}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
 
             {/* Shared Shift Activity & Follow-up Timeline */}
             <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">

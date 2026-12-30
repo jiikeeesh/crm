@@ -259,7 +259,15 @@ export function lookupWebsiteItemPriceExGst(itemLabel: string): number | null {
   const direct = NORMALIZED_PRICE_MAP.get(norm);
   if (direct !== undefined) return direct;
 
-  // 2. Try singular/plural fallback (e.g. "Standard Bedroom" vs "Standard Bedrooms")
+  // 2. Check parenthesized package name like "End of Lease Cleaning (Studio Apartment)"
+  const parenMatch = trimmed.match(/\(([^()$]+)\)/);
+  if (parenMatch && parenMatch[1]) {
+    const innerNorm = normalizeCatalogKey(parenMatch[1]);
+    const innerDirect = NORMALIZED_PRICE_MAP.get(innerNorm);
+    if (innerDirect !== undefined) return innerDirect;
+  }
+
+  // 3. Try singular/plural fallback (e.g. "Standard Bedroom" vs "Standard Bedrooms")
   if (norm.endsWith("s")) {
     const singular = NORMALIZED_PRICE_MAP.get(norm.slice(0, -1));
     if (singular !== undefined) return singular;

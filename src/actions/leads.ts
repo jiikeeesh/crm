@@ -32,6 +32,7 @@ import {
   getSydneyTodayIso,
   parseCalendarDateIso,
 } from "@/lib/format";
+import { parseQuoteScopeDetails } from "@/lib/quote-scope";
 import {
   getAllowedShiftOptions,
   getDefaultShiftOption,
@@ -1241,6 +1242,145 @@ export async function sendLeadCustomSmsAction(formData: FormData): Promise<{
     return {
       ok: false,
       error: err instanceof Error ? err.message : "Could not send SMS.",
+    };
+  }
+}
+
+/**
+ * Updates the itemized services & add-ons saved on a Lead (and syncs any linked Job),
+ * preserving Website Ref / Floor / Parking / Timing / Extra notes and recalculating
+ * the Incl. GST quote total automatically.
+ */
+export async function updateLeadScopeItemsAction(input: {
+  leadId: string;
+  items: { title: string; qty: number; rateExGst: number }[];
+}): Promise<{ ok: boolean; message?: string; error?: string }> {
+  try {
+    const actor = await requireUser();
+    if (
+      !hasPermission(actor, "leads:write") &&
+      !hasPermission(actor, "jobs:manage") &&
+      !hasPermission(actor, "finance:view")
+    ) {
+      return {
+        ok: false,
+        error: "You do not have permission to edit services & add-ons.",
+      };
+    }
+    const db = await getDb();
+
+    const leadId = String(input.leadId || "").trim();
+    if (!leadId) return { ok: false, error: "Lead ID is required." };
+
+    const existing = (
+      await db.select().from(leads).where(eq(leads.id, leadId)).limit(1)
+    )[0];
+    if (!existing) return { ok: false, error: "Lead not found." };
+
+    const cleaned = (input.items || [])
+      .map((it) => ({
+        title: String(it.title || "")
+          .replace(/\|/g, " ")
+          .replace(/\(\s*\$\d+(?:\.\d{1,2})?(?:\s*\/[^)]+)?\s*\)/g, "")
+          .trim(),
+        qty: Math.max(1, Math.round(Number(it.qty) || 1)),
+        rateExGst: Number((Number(it.rateExGst) || 0).toFixed(2)),
+      }))
+      .filter((it) => it.title.length > 0);
+
+    if (cleaned.length === 0) {
+      return { ok: false, error: "At least one service item is required." };
+    }
+
+    const subTotalEx = Number(
+      cleaned
+        .reduce((sum, it) => sum + it.qty * it.rateExGst, 0)
+        .toFixed(2)
+    );
+    const totalIncl = Number((subTotalEx * 1.1).toFixed(2));
+
+    // Preserve existing structured metadata (Website Ref, Floor, Parking, Timing, Extra)
+    const prevScope = parseQuoteScopeDetails(existing.notes);
+    const formattedItems = cleaned
+      .map((it) => {
+        const lineEx = Number((it.qty * it.rateExGst).toFixed(2));
+        const priceTag = `($${lineEx % 1 === 0 ? lineEx.toFixed(0) : lineEx.toFixed(2)})`;
+        return it.qty > 1
+          ? `${it.qty}x ${it.title} ${priceTag}`
+          : `${it.title} ${priceTag}`;
+      })
+      .join(" ; ");
+
+    const rebuiltPieces: string[] = [];
+    if (prevScope.websiteRef) rebuiltPieces.push(`Website Ref: ${prevScope.websiteRef}`);
+    rebuiltPieces.push(`Items: ${formattedItems}`);
+    if (prevScope.floor) rebuiltPieces.push(`Floor: ${prevScope.floor}`);
+    if (prevScope.parking) rebuiltPieces.push(`Parking: ${prevScope.parking}`);
+    if (prevScope.timing) rebuiltPieces.push(`Timing: ${prevScope.timing}`);
+    if (prevScope.extra) {
+      rebuiltPieces.push(`Extra: ${prevScope.extra}`);
+    } else if (prevScope.plainNote) {
+      rebuiltPieces.push(`Extra: ${prevScope.plainNote}`);
+    }
+    const nextNotes = rebuiltPieces.join(" | ");
+
+    const now = new Date().toISOString();
+    await db
+      .update(leads)
+      .set({
+        notes: nextNotes,
+        quotedAmount: totalIncl,
+        updatedAt: now,
+      })
+      .where(eq(leads.id, leadId));
+
+    // If this lead already has a linked job, sync notes & job totalAmount too
+    const linkedJob = (
+      await db.select().from(jobs).where(eq(jobs.leadId, leadId)).limit(1)
+    )[0];
+    if (linkedJob) {
+      await db
+        .update(jobs)
+        .set({
+          notes: nextNotes,
+          totalAmount: totalIncl,
+          updatedAt: now,
+        })
+        .where(eq(jobs.id, linkedJob.id));
+    }
+
+    await logAudit(db, {
+      actorId: actor.id,
+      action: "LEAD_ITEMS_UPDATED",
+      entityType: "LEAD",
+      entityId: leadId,
+      details: {
+        itemCount: cleaned.length,
+        subTotalEx,
+        totalIncl,
+        syncedJobId: linkedJob?.id || null,
+      },
+    });
+
+    revalidatePath(`/leads/${leadId}`);
+    revalidatePath("/leads");
+    if (linkedJob) {
+      revalidatePath(`/jobs/${linkedJob.id}`);
+      revalidatePath("/jobs");
+      revalidatePath("/cleaner");
+    }
+
+    return {
+      ok: true,
+      message: `Saved ${cleaned.length} service/add-on item(s). Updated total: A$${totalIncl.toFixed(2)} incl. GST${linkedJob ? ` (synced to ${linkedJob.id})` : ""}.`,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      error:
+        err instanceof Error
+          ? err.message
+          : "Could not save services & pricing.",
     };
   }
 }

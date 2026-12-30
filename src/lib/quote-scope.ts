@@ -66,11 +66,23 @@ export function parseQuoteScopeDetails(rawNotes?: string | null): ParsedQuoteSco
 
   const result: ParsedQuoteScope = { ...empty };
   const leftover: string[] = [];
+  let lastKey = "";
+
+  const splitItemList = (raw: string): string[] =>
+    raw
+      .split(/\s*;\s*|,(?!\s*(?:\d+(?:[-–]\d+)?\s*Bath|Rumpus|Duplex|Patio))/i)
+      .map((s) => s.replace(/×/g, "x").trim())
+      .filter(Boolean);
 
   for (const part of parts) {
     const colonIdx = part.indexOf(":");
+    // Handle already-imported website leads where front-end add-ons were pipe-separated right after "Items:"
     if (colonIdx === -1) {
-      leftover.push(part);
+      if (lastKey === "items") {
+        result.items.push(...splitItemList(part));
+      } else {
+        leftover.push(part);
+      }
       continue;
     }
     const key = part.slice(0, colonIdx).trim().toLowerCase();
@@ -78,24 +90,33 @@ export function parseQuoteScopeDetails(rawNotes?: string | null): ParsedQuoteSco
     if (!val) continue;
 
     if (key === "website ref" || key === "ref") {
+      lastKey = "ref";
       result.websiteRef = val;
-    } else if (key === "items" || key === "item" || key === "selected items") {
-      // Split on commas EXCEPT commas inside a single item like "3 Bedrooms, 1 Bathroom ($506)" or "Study, Rumpus or Extra Room"
-      result.items = val
-        .split(/,(?!\s*(?:\d+(?:[-–]\d+)?\s*Bath|Rumpus|Duplex|Patio))/i)
-        .map((s) => s.replace(/×/g, "x").trim())
-        .filter(Boolean);
+    } else if (
+      key === "items" ||
+      key === "item" ||
+      key === "selected items" ||
+      key === "add-ons" ||
+      key === "addons"
+    ) {
+      lastKey = "items";
+      result.items.push(...splitItemList(val));
     } else if (key === "floor" || key === "access" || key === "stairs") {
+      lastKey = "floor";
       result.floor = val;
       result.floorFeeExGst = extractDollarFee(val);
     } else if (key === "parking") {
+      lastKey = "parking";
       result.parking = val;
       result.parkingFeeExGst = extractDollarFee(val);
     } else if (key === "timing" || key === "schedule") {
+      lastKey = "timing";
       result.timing = val;
     } else if (key === "extra" || key === "notes" || key === "additional info") {
+      lastKey = "extra";
       result.extra = val;
     } else {
+      lastKey = "other";
       leftover.push(part);
     }
   }
@@ -137,7 +158,21 @@ export function parseScopeItemEntry(rawItem: string): ParsedScopeItem {
   const qtyMatch = cleaned.match(/^(\d+)\s*x\s+(.+)$/i);
   const qty = qtyMatch ? Math.max(1, Number(qtyMatch[1]) || 1) : 1;
   const label = (qtyMatch ? qtyMatch[2] : cleaned).trim();
-  const unitPriceExGst = lookupWebsiteItemPriceExGst(label);
+  let unitPriceExGst = lookupWebsiteItemPriceExGst(label);
+
+  // If front-end formatted "2x Carpet Steam Refresh ($90)" where $90 is the line total (not per-unit),
+  // convert to per-unit price when it matches qty * catalogPrice.
+  if (qty > 1 && unitPriceExGst !== null) {
+    const labelWithoutPrice = label.replace(/\(\s*\$\d+(?:\.\d{1,2})?\s*\)/g, "").trim();
+    const baseCatalogPrice = lookupWebsiteItemPriceExGst(labelWithoutPrice);
+    if (
+      baseCatalogPrice !== null &&
+      Math.abs(unitPriceExGst - baseCatalogPrice * qty) < 0.02
+    ) {
+      unitPriceExGst = baseCatalogPrice;
+    }
+  }
+
   return {
     qty,
     label,
