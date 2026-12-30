@@ -73,14 +73,25 @@ export async function GET(request: Request) {
 
   let finalCalls = result.calls;
 
+  const getCustomerSideDigits = (c: {
+    direction: string;
+    from: string;
+    to: string;
+  }): string[] => {
+    const dir = (c.direction || "").toUpperCase();
+    const fromDigits = c.from.replace(/\D/g, "").slice(-9);
+    const toDigits = c.to.replace(/\D/g, "").slice(-9);
+    if (dir === "OUTBOUND") return toDigits.length >= 8 ? [toDigits] : [];
+    if (dir === "INBOUND") return fromDigits.length >= 8 ? [fromDigits] : [];
+    return [fromDigits, toDigits].filter((d) => d.length >= 8);
+  };
+
   if (phoneFilter && result.ok) {
     const targetDigits = phoneFilter.replace(/\D/g, "").slice(-9);
     if (targetDigits.length >= 8) {
-      finalCalls = finalCalls.filter((c) => {
-        const fromDigits = c.from.replace(/\D/g, "").slice(-9);
-        const toDigits = c.to.replace(/\D/g, "").slice(-9);
-        return fromDigits === targetDigits || toDigits === targetDigits;
-      });
+      finalCalls = finalCalls.filter((c) =>
+        getCustomerSideDigits(c).includes(targetDigits)
+      );
     }
   }
 
@@ -119,12 +130,15 @@ export async function GET(request: Request) {
       }
 
       finalCalls = finalCalls.map((c) => {
-        const dFrom = c.from.replace(/\D/g, "").slice(-9);
-        const dTo = c.to.replace(/\D/g, "").slice(-9);
-        const matched =
-          (dFrom.length >= 8 ? leadByDigits.get(dFrom) : undefined) ||
-          (dTo.length >= 8 ? leadByDigits.get(dTo) : undefined) ||
-          null;
+        const customerDigitsList = getCustomerSideDigits(c);
+        let matched: MatchedCallLead | null = null;
+        for (const d of customerDigitsList) {
+          const hit = leadByDigits.get(d);
+          if (hit) {
+            matched = hit;
+            break;
+          }
+        }
         return { ...c, matchedLead: matched };
       });
     } catch {
