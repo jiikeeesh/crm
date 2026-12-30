@@ -1,6 +1,8 @@
 import tls from "node:tls";
 import {
   buildItemizedQuoteRows,
+  getFloorAccessLabel,
+  getParkingOrSlotLabel,
   parseQuoteScopeDetails,
 } from "@/lib/quote-scope";
 import {
@@ -627,12 +629,14 @@ export function buildPaymentReceivedEmail(params: {
   const disputeMailto = `mailto:info@squeakykleaners.com.au?subject=${disputeSubject}&body=${disputeBody}`;
 
   const scope = parseQuoteScopeDetails(params.notes);
+  const floorLabel = getFloorAccessLabel(params.serviceType, scope.floor);
+  const parkingLabel = getParkingOrSlotLabel(params.serviceType, scope.parking);
   const scopeTextLines = [
     ...(params.serviceType ? [`Service: ${params.serviceType}`] : []),
     ...(scope.websiteRef ? [`Website Ref: ${scope.websiteRef}`] : []),
     ...(scope.items.length > 0 ? [`Items: ${scope.items.join(", ")}`] : []),
-    ...(scope.floor ? [`Floor / Access: ${scope.floor}`] : []),
-    ...(scope.parking ? [`Parking: ${scope.parking}`] : []),
+    ...(scope.floor ? [`${floorLabel}: ${scope.floor}`] : []),
+    ...(scope.parking ? [`${parkingLabel}: ${scope.parking}`] : []),
     ...(scope.timing ? [`Timing: ${scope.timing}`] : []),
     ...(scope.extra ? [`Additional Notes: ${scope.extra}`] : []),
     ...(scope.plainNote ? [`Service Details: ${scope.plainNote}`] : []),
@@ -1040,6 +1044,8 @@ export function buildPaymentRequestEmail(params: {
   };
 
   const sandboxMode = isSquareSandboxMode();
+  const floorLabel = getFloorAccessLabel(params.serviceType, scope.floor);
+  const parkingLabel = getParkingOrSlotLabel(params.serviceType, scope.parking);
   const baseSubject = isDeposit
     ? `Action Required: ${amountFormatted} Advance Deposit to Confirm Your Booking (${params.refTag}) — Squeaky Kleaners`
     : `Payment Request (${amountFormatted}) for Your Cleaning Service (${params.refTag}) — Squeaky Kleaners`;
@@ -1058,8 +1064,8 @@ export function buildPaymentRequestEmail(params: {
     ...(scope.websiteRef ? [`Website Ref: ${scope.websiteRef}`] : []),
     params.serviceType ? `Service: ${params.serviceType}` : null,
     params.serviceAddress ? `Address: ${params.serviceAddress}` : null,
-    ...(scope.floor ? [`Floor / Access: ${scope.floor}`] : []),
-    ...(scope.parking ? [`Parking: ${scope.parking}`] : []),
+    ...(scope.floor ? [`${floorLabel}: ${scope.floor}`] : []),
+    ...(scope.parking ? [`${parkingLabel}: ${scope.parking}`] : []),
     ...(scope.timing ? [`Timing: ${scope.timing}`] : []),
     ...(lineItems.length > 0
       ? [
@@ -1607,6 +1613,8 @@ export function buildLeadQuoteInvoiceEmail(params: {
   const subject = sandboxMode ? `[SANDBOX TEST] ${baseSubject}` : baseSubject;
 
   const scope = parseQuoteScopeDetails(params.notes);
+  const floorLabel = getFloorAccessLabel(params.serviceType, scope.floor);
+  const parkingLabel = getParkingOrSlotLabel(params.serviceType, scope.parking);
   const serviceTerms = resolveServiceTerms(params.serviceType);
   const lineItems = buildItemizedQuoteRows({
     serviceTitle: params.serviceType,
@@ -1627,8 +1635,8 @@ export function buildLeadQuoteInvoiceEmail(params: {
     `Property Address: ${params.serviceAddress}`,
     ...(params.preferredDate ? [`Preferred Date: ${params.preferredDate}`] : []),
     ...(scope.items.length > 0 ? [`Items Included: ${scope.items.join(", ")}`] : []),
-    ...(scope.floor ? [`Floor / Access: ${scope.floor}`] : []),
-    ...(scope.parking ? [`Parking: ${scope.parking}`] : []),
+    ...(scope.floor ? [`${floorLabel}: ${scope.floor}`] : []),
+    ...(scope.parking ? [`${parkingLabel}: ${scope.parking}`] : []),
     ...(scope.timing ? [`Timing: ${scope.timing}`] : []),
     ...(scope.extra ? [`Additional Notes: ${scope.extra}`] : []),
     ...(scope.plainNote ? [`Details: ${scope.plainNote}`] : []),
@@ -1667,8 +1675,8 @@ export function buildLeadQuoteInvoiceEmail(params: {
       <tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;">Address</td><td style="padding:6px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(params.serviceAddress)}</td></tr>
       ${params.preferredDate ? `<tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;">Preferred Date</td><td style="padding:6px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(params.preferredDate)}</td></tr>` : ""}
       ${scope.items.length > 0 ? `<tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;vertical-align:top;">Items Included</td><td style="padding:6px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(scope.items.join(", "))}</td></tr>` : ""}
-      ${scope.floor ? `<tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;">Floor / Access</td><td style="padding:6px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(scope.floor)}</td></tr>` : ""}
-      ${scope.parking ? `<tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;">Parking</td><td style="padding:6px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(scope.parking)}</td></tr>` : ""}
+      ${scope.floor ? `<tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;">${escapeHtml(floorLabel)}</td><td style="padding:6px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(scope.floor)}</td></tr>` : ""}
+      ${scope.parking ? `<tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;">${escapeHtml(parkingLabel)}</td><td style="padding:6px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(scope.parking)}</td></tr>` : ""}
       ${scope.timing ? `<tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;">Timing</td><td style="padding:6px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(scope.timing)}</td></tr>` : ""}
       ${scope.extra ? `<tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;">Notes</td><td style="padding:6px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(scope.extra)}</td></tr>` : ""}
       ${scope.plainNote ? `<tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;">Details</td><td style="padding:6px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(scope.plainNote)}</td></tr>` : ""}
@@ -1792,6 +1800,8 @@ export function buildFinalJobInvoiceEmail(params: {
 
   const sandboxMode = isSquareSandboxMode();
   const scope = parseQuoteScopeDetails(params.notes);
+  const floorLabel = getFloorAccessLabel(params.serviceType, scope.floor);
+  const parkingLabel = getParkingOrSlotLabel(params.serviceType, scope.parking);
   const baseSubject = `Final Tax Invoice & Payment Summary (${params.jobId}) — A$${overallTotal.toFixed(2)} AUD | Squeaky Kleaners`;
   const subject = sandboxMode ? `[SANDBOX TEST] ${baseSubject}` : baseSubject;
 
@@ -1829,8 +1839,8 @@ export function buildFinalJobInvoiceEmail(params: {
     ...(cleanCustomItems.length === 0 && scope.items.length > 0
       ? [`Items Included: ${scope.items.join(", ")}`]
       : []),
-    ...(scope.floor ? [`Floor / Access: ${scope.floor}`] : []),
-    ...(scope.parking ? [`Parking: ${scope.parking}`] : []),
+    ...(scope.floor ? [`${floorLabel}: ${scope.floor}`] : []),
+    ...(scope.parking ? [`${parkingLabel}: ${scope.parking}`] : []),
     ...(scope.timing ? [`Timing: ${scope.timing}`] : []),
     ``,
     ...(cleanCustomItems.length > 0
@@ -1933,8 +1943,8 @@ export function buildFinalJobInvoiceEmail(params: {
       <tr><td style="padding:5px 0;color:#475569;border-top:1px solid #e2eef0;">Service</td><td style="padding:5px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(params.serviceType)}</td></tr>
       <tr><td style="padding:5px 0;color:#475569;border-top:1px solid #e2eef0;">Address</td><td style="padding:5px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(params.serviceAddress)}</td></tr>
       ${cleanCustomItems.length === 0 && scope.items.length > 0 ? `<tr><td style="padding:5px 0;color:#475569;border-top:1px solid #e2eef0;vertical-align:top;">Items Included</td><td style="padding:5px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(scope.items.join(", "))}</td></tr>` : ""}
-      ${scope.floor ? `<tr><td style="padding:5px 0;color:#475569;border-top:1px solid #e2eef0;">Floor / Access</td><td style="padding:5px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(scope.floor)}</td></tr>` : ""}
-      ${scope.parking ? `<tr><td style="padding:5px 0;color:#475569;border-top:1px solid #e2eef0;">Parking</td><td style="padding:5px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(scope.parking)}</td></tr>` : ""}
+      ${scope.floor ? `<tr><td style="padding:5px 0;color:#475569;border-top:1px solid #e2eef0;">${escapeHtml(floorLabel)}</td><td style="padding:5px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(scope.floor)}</td></tr>` : ""}
+      ${scope.parking ? `<tr><td style="padding:5px 0;color:#475569;border-top:1px solid #e2eef0;">${escapeHtml(parkingLabel)}</td><td style="padding:5px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(scope.parking)}</td></tr>` : ""}
       ${customLineItemsHtml}
       <tr><td style="padding:5px 0;color:#475569;border-top:1px solid #e2eef0;">Subtotal (ex. GST)</td><td style="padding:5px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">A$${subtotalExGst.toFixed(2)}</td></tr>
       <tr><td style="padding:5px 0;color:#475569;border-top:1px solid #e2eef0;">GST (10%)</td><td style="padding:5px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">+ A$${gstPortion.toFixed(2)}</td></tr>

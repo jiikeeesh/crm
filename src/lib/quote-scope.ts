@@ -21,6 +21,95 @@ export interface ParsedQuoteScope {
   hasDetails: boolean;
 }
 
+/**
+ * Returns the exact human-friendly label for the `floor_access` field across all Squeaky Kleaners services:
+ * - "Preferred Date" when it contains "Preferred Date: ..." (Homepage Hero/Bottom Quote)
+ * - "Check-In Window" for Airbnb same-day check-in windows
+ * - "Property Condition" for End of Lease, House, Spring Clean, Airbnb, Oven/Commercial condition ratings
+ * - "Floor / Access" for Carpet, Upholstery, Mattress, Rug, and stair/lift access values
+ */
+export function getFloorAccessLabel(
+  serviceType?: string | null,
+  floorValue?: string | null
+): string {
+  const svc = String(serviceType || "").toLowerCase();
+  const val = String(floorValue || "").toLowerCase();
+
+  if (/^preferred\s*date\s*:/i.test(val)) {
+    return "Preferred Date";
+  }
+  if (/check-in|turnover\s*window/i.test(val)) {
+    return "Check-In Window";
+  }
+  if (/floor|stair|lift|elevator|ground/i.test(val)) {
+    return "Floor / Access";
+  }
+  if (
+    /lived-in|well-kept|built-up|build-up|overdue|base rate|condition|heavy|moderate|deep reset|restoration|grease|%\s*\)/i.test(
+      val
+    )
+  ) {
+    return "Property Condition";
+  }
+  if (/quoted on request/i.test(val)) {
+    return "Site Access / Quote";
+  }
+  if (
+    /end\s*of\s*lease|bond\s*clean|vacate|house\s*clean|spring|air\s*bnb|airbnb/i.test(
+      svc
+    )
+  ) {
+    return "Property Condition";
+  }
+  if (/oven|bbq|kitchen/i.test(svc)) {
+    return "Appliance Condition";
+  }
+  if (/commercial|office|strata|builder/i.test(svc)) {
+    return "Site Condition";
+  }
+  return "Floor / Access";
+}
+
+/**
+ * Returns the exact human-friendly label for the `van_parking` field across all Squeaky Kleaners services:
+ * - "Parking" when it contains parking / driveway / street / garage info (Carpet, Upholstery, Rubbish)
+ * - "Property Access / Keys" for Smart Lock / Key Lockbox (Airbnb)
+ * - "Quote Source" for "Homepage Hero Quote" / "Homepage Bottom Quote"
+ * - "Preferred Time Slot" for Morning / Midday / Afternoon / Flexible / Turnover time windows
+ */
+export function getParkingOrSlotLabel(
+  serviceType?: string | null,
+  parkingValue?: string | null
+): string {
+  const val = String(parkingValue || "").toLowerCase();
+
+  if (/parking|driveway|street|garage|meter|permit|onsite/i.test(val)) {
+    return "Parking";
+  }
+  if (/lockbox|smart\s*lock|key|concierge|reception/i.test(val)) {
+    return "Property Access / Keys";
+  }
+  if (/homepage|hero\s*quote|bottom\s*quote|form/i.test(val)) {
+    return "Quote Source";
+  }
+  if (
+    /morning|midday|afternoon|evening|flexible|any\s*time|turnover|check-in|am|pm|\d{1,2}:\d{2}/i.test(
+      val
+    )
+  ) {
+    return "Preferred Time Slot";
+  }
+  const svc = String(serviceType || "").toLowerCase();
+  if (
+    /end\s*of\s*lease|bond\s*clean|vacate|house\s*clean|spring|air\s*bnb|airbnb/i.test(
+      svc
+    )
+  ) {
+    return "Preferred Time Slot";
+  }
+  return "Parking";
+}
+
 function extractDollarFee(text?: string | null): number {
   if (!text) return 0;
   if (/\(\s*free\s*\)/i.test(text)) return 0;

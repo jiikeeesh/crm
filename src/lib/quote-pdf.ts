@@ -9,6 +9,8 @@ import {
 import { BRAND_LOGO_PNG_BASE64 } from "@/lib/brand-logo-b64";
 import {
   buildItemizedQuoteRows,
+  getFloorAccessLabel,
+  getParkingOrSlotLabel,
   parseQuoteScopeDetails,
 } from "@/lib/quote-scope";
 import {
@@ -787,8 +789,12 @@ export async function generateLeadQuoteInvoicePdf(params: {
     ...(scope.items.length > 0
       ? [["Items Included", scope.items.join(", ")] as [string, string]]
       : []),
-    ...(scope.floor ? [["Floor / Access", scope.floor] as [string, string]] : []),
-    ...(scope.parking ? [["Parking", scope.parking] as [string, string]] : []),
+    ...(scope.floor
+      ? [[getFloorAccessLabel(params.serviceType, scope.floor), scope.floor] as [string, string]]
+      : []),
+    ...(scope.parking
+      ? [[getParkingOrSlotLabel(params.serviceType, scope.parking), scope.parking] as [string, string]]
+      : []),
     ...(scope.timing ? [["Timing", scope.timing] as [string, string]] : []),
     ...(scope.extra ? [["Notes", scope.extra] as [string, string]] : []),
   ];
@@ -1081,8 +1087,12 @@ export async function generateFinalJobSummaryInvoicePdf(params: {
     ...(scope.items.length > 0
       ? [["Items Included", scope.items.join(", ")] as [string, string]]
       : []),
-    ...(scope.floor ? [["Floor / Access", scope.floor] as [string, string]] : []),
-    ...(scope.parking ? [["Parking", scope.parking] as [string, string]] : []),
+    ...(scope.floor
+      ? [[getFloorAccessLabel(params.serviceType, scope.floor), scope.floor] as [string, string]]
+      : []),
+    ...(scope.parking
+      ? [[getParkingOrSlotLabel(params.serviceType, scope.parking), scope.parking] as [string, string]]
+      : []),
     ...(scope.timing ? [["Timing", scope.timing] as [string, string]] : []),
     ...(scope.extra ? [["Notes", scope.extra] as [string, string]] : []),
   ];

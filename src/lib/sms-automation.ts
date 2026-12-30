@@ -3,6 +3,7 @@ import { sendNotification } from "@/lib/notifications";
 import { normalizeDialablePhone } from "@/lib/ringotel";
 import {
   buildItemizedQuoteRows,
+  getFloorAccessLabel,
   parseQuoteScopeDetails,
 } from "@/lib/quote-scope";
 import { isSquareSandboxMode } from "@/lib/square-mode";
@@ -85,7 +86,7 @@ export function buildQuoteSentSms(params: {
     lines.push(`Preferred Date: ${params.preferredDate}`);
   }
   if (scope.floor) {
-    lines.push(`Floor / Access: ${scope.floor}`);
+    lines.push(`${getFloorAccessLabel(params.serviceType, scope.floor)}: ${scope.floor}`);
   }
 
   if (rows.length > 1) {
