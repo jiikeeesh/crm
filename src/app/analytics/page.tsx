@@ -1,8 +1,10 @@
 import Link from "next/link";
+import { desc } from "drizzle-orm";
 import { getDb } from "@/db";
 import { ensureSeeded } from "@/db/seed";
 import {
   cleaners,
+  jobReviews,
   jobs,
   leads,
   userGroups,
@@ -17,11 +19,17 @@ import {
   type AnalyticsItem,
   type AnalyticsStatus,
 } from "@/components/AnalyticsDashboard";
+import {
+  AnalyticsReviewsHub,
+  type AnalyticsReviewItem,
+} from "@/components/AnalyticsReviewsHub";
 import { SeoIntelligenceHub } from "@/components/SeoIntelligenceHub";
 import { CrmCalendarView } from "@/components/CrmCalendarView";
 import { loadRoleScopedCalendarData } from "@/lib/calendar-data";
+import { getAppBaseUrl } from "@/lib/app-url";
 import { getSydneyTodayIso, normalizeJobStatus } from "@/lib/format";
-import { BarChart3, Calendar, Search } from "lucide-react";
+import { getDateTimeFormatter } from "@/lib/timezone";
+import { BarChart3, Calendar, Search, Star } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
@@ -48,11 +56,21 @@ export default async function AnalyticsPage({
       ? "seo"
       : sp.tab === "calendar" && canViewCalendar
         ? "calendar"
-        : "operations";
+        : sp.tab === "reviews"
+          ? "reviews"
+          : "operations";
   const isDeveloper = user.groups.includes("DEVELOPER");
+  const canApproveReviews =
+    hasPermission(user, "jobs:manage") ||
+    hasPermission(user, "admin:manage") ||
+    hasPermission(user, "dashboard:management");
 
   const db = await getDb();
   await ensureSeeded(db);
+  const [formatDateTime, appBaseUrl] = await Promise.all([
+    getDateTimeFormatter(),
+    getAppBaseUrl(),
+  ]);
 
   const calendarBundle =
     activeTab === "calendar"
@@ -66,6 +84,7 @@ export default async function AnalyticsPage({
     allUsers,
     allCleaners,
     allUserGroups,
+    allJobReviews,
   ] = await Promise.all([
     db.select().from(jobs),
     db.select().from(leads),
@@ -73,7 +92,32 @@ export default async function AnalyticsPage({
     db.select({ id: users.id, name: users.name }).from(users),
     db.select({ id: cleaners.id, name: cleaners.name }).from(cleaners),
     db.select().from(userGroups),
+    db.select().from(jobReviews).orderBy(desc(jobReviews.createdAt)),
   ]);
+
+  const pendingReviewsCount = allJobReviews.filter(
+    (r) => r.status === "SUBMITTED"
+  ).length;
+
+  const serializedReviews: AnalyticsReviewItem[] = allJobReviews.map((r) => ({
+    id: r.id,
+    jobId: r.jobId,
+    leadId: r.leadId,
+    token: r.token,
+    customerName: r.customerName,
+    customerEmail: r.customerEmail,
+    customerPhone: r.customerPhone,
+    serviceType: r.serviceType,
+    rating: r.rating,
+    comment: r.comment,
+    status: r.status,
+    submittedAt: r.submittedAt,
+    reviewedAt: r.reviewedAt,
+    googleLinkSentAt: r.googleLinkSentAt,
+    createdAt: r.createdAt,
+    createdAtFormatted: formatDateTime(r.createdAt),
+    submittedAtFormatted: r.submittedAt ? formatDateTime(r.submittedAt) : null,
+  }));
 
   const devUserIds = new Set(
     allUserGroups
@@ -279,11 +323,39 @@ export default async function AnalyticsPage({
                 <span className="hidden sm:inline">SEO &amp; Search</span>
               </Link>
             )}
+            <Link
+              href="/analytics?tab=reviews"
+              className={`flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-1.5 sm:py-2 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition ${
+                activeTab === "reviews"
+                  ? "bg-[#0a6c7a] text-white shadow-xs"
+                  : "text-slate-600 hover:text-slate-900 hover:bg-slate-50"
+              }`}
+            >
+              <Star className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+              <span>Reviews</span>
+              {pendingReviewsCount > 0 && (
+                <span
+                  className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
+                    activeTab === "reviews"
+                      ? "bg-white/20 text-white"
+                      : "bg-amber-100 text-amber-900"
+                  }`}
+                >
+                  {pendingReviewsCount}
+                </span>
+              )}
+            </Link>
           </div>
         </div>
 
         {activeTab === "seo" ? (
           <SeoIntelligenceHub returnPath="/analytics?tab=seo" />
+        ) : activeTab === "reviews" ? (
+          <AnalyticsReviewsHub
+            reviews={serializedReviews}
+            canApprove={canApproveReviews}
+            appBaseUrl={appBaseUrl}
+          />
         ) : activeTab === "calendar" && calendarBundle ? (
           <div className="space-y-5">
             {/* Schedule Analytics & Workload Summary */}

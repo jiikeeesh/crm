@@ -65,6 +65,7 @@ export async function reviewJobFeedbackAction(input: {
       });
 
       revalidatePath(`/jobs/${review.jobId}`);
+      revalidatePath("/analytics");
       return {
         ok: true,
         message:
