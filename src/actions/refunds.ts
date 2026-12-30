@@ -17,6 +17,8 @@ import { hasPermission } from "@/lib/rbac";
 import { logAudit } from "@/lib/audit";
 import { sendNotification } from "@/lib/notifications";
 import { getSquareConfig, squareHeaders } from "@/lib/stripe-checkout";
+import { syncSquareModeFromDb } from "@/lib/square-mode";
+import { buildRefundProcessedEmail } from "@/lib/titan-smtp";
 
 function makeRefundRequestId(): string {
   const d = new Date();
@@ -159,6 +161,8 @@ async function executeRefundInternal(params: {
   const { db, originalPayment, refundAmount, reason, skipSquareApi, requestId } =
     params;
 
+  await syncSquareModeFromDb(db);
+
   let providerRefundId: string | null = null;
   const isOnlineSquare =
     originalPayment.method === "ONLINE" &&
@@ -211,6 +215,63 @@ async function executeRefundInternal(params: {
     refundedKind: originalPayment.kind,
     now,
   });
+
+  // Automatically email the customer confirming their refund (non-fatal)
+  try {
+    let targetLeadId = originalPayment.leadId;
+    let serviceType: string | null = null;
+    if (originalPayment.jobId) {
+      const jobRow = (
+        await db
+          .select({ leadId: jobs.leadId, serviceType: jobs.serviceType })
+          .from(jobs)
+          .where(eq(jobs.id, originalPayment.jobId))
+          .limit(1)
+      )[0];
+      if (jobRow) {
+        if (!targetLeadId) targetLeadId = jobRow.leadId;
+        serviceType = jobRow.serviceType;
+      }
+    }
+    const leadRow = targetLeadId
+      ? (
+          await db
+            .select()
+            .from(leads)
+            .where(eq(leads.id, targetLeadId))
+            .limit(1)
+        )[0]
+      : null;
+
+    if (leadRow?.email && leadRow.email.includes("@")) {
+      const emailContent = buildRefundProcessedEmail({
+        customerName: leadRow.customerName,
+        refundPaymentId,
+        originalPaymentId: originalPayment.id,
+        originalPaymentKind: originalPayment.kind,
+        paymentMethod: originalPayment.method,
+        refundAmount: Number(refundAmount.toFixed(2)),
+        reason,
+        serviceType: serviceType || leadRow.serviceType,
+        jobId: originalPayment.jobId,
+        leadId: targetLeadId,
+        providerRefundId,
+      });
+      await sendNotification(db, {
+        channel: "EMAIL",
+        recipientContact: leadRow.email,
+        eventType: "PAYMENT_REFUND_EMAIL",
+        title: emailContent.subject,
+        message: emailContent.text,
+        html: emailContent.html,
+        entityType: originalPayment.jobId ? "JOB" : "PAYMENT",
+        entityId: originalPayment.jobId || refundPaymentId,
+        senderProfile: "SALES",
+      });
+    }
+  } catch {
+    // Non-fatal: refund is already recorded
+  }
 
   return { ok: true, refundPaymentId, providerRefundId };
 }

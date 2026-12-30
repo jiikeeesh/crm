@@ -3,8 +3,6 @@ import {
   buildItemizedQuoteRows,
   cleanDisplayExtraNote,
   cleanDisplayTiming,
-  getFloorAccessLabel,
-  getParkingOrSlotLabel,
   parseQuoteScopeDetails,
 } from "@/lib/quote-scope";
 import {
@@ -631,16 +629,12 @@ export function buildPaymentReceivedEmail(params: {
   const disputeMailto = `mailto:info@squeakykleaners.com.au?subject=${disputeSubject}&body=${disputeBody}`;
 
   const scope = parseQuoteScopeDetails(params.notes);
-  const floorLabel = getFloorAccessLabel(params.serviceType, scope.floor);
-  const parkingLabel = getParkingOrSlotLabel(params.serviceType, scope.parking);
   const displayTiming = cleanDisplayTiming(scope.timing, null, scope.parking);
   const displayExtra = cleanDisplayExtraNote(scope.extra, null);
   const scopeTextLines = [
     ...(params.serviceType ? [`Service: ${params.serviceType}`] : []),
     ...(scope.websiteRef ? [`Website Ref: ${scope.websiteRef}`] : []),
     ...(scope.items.length > 0 ? [`Items: ${scope.items.join(", ")}`] : []),
-    ...(scope.floor ? [`${floorLabel}: ${scope.floor}`] : []),
-    ...(scope.parking ? [`${parkingLabel}: ${scope.parking}`] : []),
     ...(displayTiming ? [`Timing: ${displayTiming}`] : []),
     ...(displayExtra ? [`Additional Notes: ${displayExtra}`] : []),
     ...(scope.plainNote ? [`Service Details: ${scope.plainNote}`] : []),
@@ -720,8 +714,6 @@ export function buildPaymentReceivedEmail(params: {
       ${params.serviceType ? `<tr><td style="padding:5px 0;color:#475569;">Service</td><td style="padding:5px 0;font-weight:700;text-align:right;color:#0F1F38;">${escapeHtml(params.serviceType)}</td></tr>` : ""}
       ${scope.websiteRef ? `<tr><td style="padding:5px 0;color:#475569;">Website Ref</td><td style="padding:5px 0;font-family:monospace;font-weight:600;text-align:right;color:#0F1F38;">${escapeHtml(scope.websiteRef)}</td></tr>` : ""}
       ${scope.items.length > 0 ? `<tr><td style="padding:5px 0;color:#475569;vertical-align:top;">Items Included</td><td style="padding:5px 0;font-weight:600;text-align:right;color:#0F1F38;">${escapeHtml(scope.items.join(", "))}</td></tr>` : ""}
-      ${scope.floor ? `<tr><td style="padding:5px 0;color:#475569;">Floor / Access</td><td style="padding:5px 0;font-weight:600;text-align:right;color:#0F1F38;">${escapeHtml(scope.floor)}</td></tr>` : ""}
-      ${scope.parking ? `<tr><td style="padding:5px 0;color:#475569;">Parking</td><td style="padding:5px 0;font-weight:600;text-align:right;color:#0F1F38;">${escapeHtml(scope.parking)}</td></tr>` : ""}
       ${scope.timing ? `<tr><td style="padding:5px 0;color:#475569;">Timing</td><td style="padding:5px 0;font-weight:600;text-align:right;color:#0F1F38;">${escapeHtml(scope.timing)}</td></tr>` : ""}
       ${params.jobTotal && params.jobTotal > 0 ? `<tr><td style="padding:5px 0;color:#475569;border-top:1px solid #DCFCE7;">Overall Job Total (incl. GST)</td><td style="padding:5px 0;font-weight:700;text-align:right;color:#0F1F38;border-top:1px solid #DCFCE7;">A$${params.jobTotal.toFixed(2)} AUD</td></tr>` : ""}
       <tr><td style="padding:5px 0;color:#475569;border-top:1px solid #DCFCE7;">Payment Amount (ex. GST)</td><td style="padding:5px 0;font-weight:600;text-align:right;color:#0F1F38;border-top:1px solid #DCFCE7;">A$${subtotalExGst.toFixed(2)}</td></tr>
@@ -1048,8 +1040,6 @@ export function buildPaymentRequestEmail(params: {
   };
 
   const sandboxMode = isSquareSandboxMode();
-  const floorLabel = getFloorAccessLabel(params.serviceType, scope.floor);
-  const parkingLabel = getParkingOrSlotLabel(params.serviceType, scope.parking);
   const baseSubject = isDeposit
     ? `Action Required: ${amountFormatted} Booking Deposit to Confirm Your Booking (${params.refTag}) — Squeaky Kleaners`
     : `Payment Request (${amountFormatted}) for Your Cleaning Service (${params.refTag}) — Squeaky Kleaners`;
@@ -1068,8 +1058,6 @@ export function buildPaymentRequestEmail(params: {
     ...(scope.websiteRef ? [`Website Ref: ${scope.websiteRef}`] : []),
     params.serviceType ? `Service: ${params.serviceType}` : null,
     params.serviceAddress ? `Address: ${params.serviceAddress}` : null,
-    ...(scope.floor ? [`${floorLabel}: ${scope.floor}`] : []),
-    ...(scope.parking ? [`${parkingLabel}: ${scope.parking}`] : []),
     ...(scope.timing ? [`Timing: ${scope.timing}`] : []),
     ...(lineItems.length > 0
       ? [
@@ -1216,20 +1204,6 @@ export function buildPaymentRequestEmail(params: {
     detailRows.push(`<tr>
       <td style="padding:9px 16px;color:#64748b;border-bottom:1px solid #e2eef0;">Property</td>
       <td style="padding:9px 16px;font-weight:600;text-align:right;color:#0f172a;border-bottom:1px solid #e2eef0;">${escapeHtml(params.serviceAddress)}</td>
-    </tr>`);
-  }
-
-  if (scope.floor) {
-    detailRows.push(`<tr>
-      <td style="padding:9px 16px;color:#64748b;border-bottom:1px solid #e2eef0;">Floor / Access</td>
-      <td style="padding:9px 16px;font-weight:600;text-align:right;color:#0f172a;border-bottom:1px solid #e2eef0;">${escapeHtml(scope.floor)}</td>
-    </tr>`);
-  }
-
-  if (scope.parking) {
-    detailRows.push(`<tr>
-      <td style="padding:9px 16px;color:#64748b;border-bottom:1px solid #e2eef0;">Parking</td>
-      <td style="padding:9px 16px;font-weight:600;text-align:right;color:#0f172a;border-bottom:1px solid #e2eef0;">${escapeHtml(scope.parking)}</td>
     </tr>`);
   }
 
@@ -1618,8 +1592,6 @@ export function buildLeadQuoteInvoiceEmail(params: {
   const subject = sandboxMode ? `[SANDBOX TEST] ${baseSubject}` : baseSubject;
 
   const scope = parseQuoteScopeDetails(params.notes);
-  const floorLabel = getFloorAccessLabel(params.serviceType, scope.floor);
-  const parkingLabel = getParkingOrSlotLabel(params.serviceType, scope.parking);
   const displayTiming = cleanDisplayTiming(
     scope.timing,
     params.preferredDate,
@@ -1646,8 +1618,6 @@ export function buildLeadQuoteInvoiceEmail(params: {
     `Property Address: ${params.serviceAddress}`,
     ...(params.preferredDate ? [`Preferred Date: ${params.preferredDate}`] : []),
     ...(scope.items.length > 0 ? [`Items Included: ${scope.items.join(", ")}`] : []),
-    ...(scope.floor ? [`${floorLabel}: ${scope.floor}`] : []),
-    ...(scope.parking ? [`${parkingLabel}: ${scope.parking}`] : []),
     ...(displayTiming ? [`Timing: ${displayTiming}`] : []),
     ...(displayExtra ? [`Additional Notes: ${displayExtra}`] : []),
     ...(scope.plainNote ? [`Details: ${scope.plainNote}`] : []),
@@ -1686,8 +1656,6 @@ export function buildLeadQuoteInvoiceEmail(params: {
       <tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;">Address</td><td style="padding:6px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(params.serviceAddress)}</td></tr>
       ${params.preferredDate ? `<tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;">Preferred Date</td><td style="padding:6px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(params.preferredDate)}</td></tr>` : ""}
       ${scope.items.length > 0 ? `<tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;vertical-align:top;">Items Included</td><td style="padding:6px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(scope.items.join(", "))}</td></tr>` : ""}
-      ${scope.floor ? `<tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;">${escapeHtml(floorLabel)}</td><td style="padding:6px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(scope.floor)}</td></tr>` : ""}
-      ${scope.parking ? `<tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;">${escapeHtml(parkingLabel)}</td><td style="padding:6px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(scope.parking)}</td></tr>` : ""}
       ${displayTiming ? `<tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;">Timing</td><td style="padding:6px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(displayTiming)}</td></tr>` : ""}
       ${displayExtra ? `<tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;">Notes</td><td style="padding:6px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(displayExtra)}</td></tr>` : ""}
       ${scope.plainNote ? `<tr><td style="padding:6px 0;color:#475569;border-top:1px solid #e2eef0;">Details</td><td style="padding:6px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(scope.plainNote)}</td></tr>` : ""}
@@ -1812,8 +1780,6 @@ export function buildFinalJobInvoiceEmail(params: {
 
   const sandboxMode = isSquareSandboxMode();
   const scope = parseQuoteScopeDetails(params.notes);
-  const floorLabel = getFloorAccessLabel(params.serviceType, scope.floor);
-  const parkingLabel = getParkingOrSlotLabel(params.serviceType, scope.parking);
   const baseSubject = `Final Tax Invoice & Payment Summary (${params.jobId}) — A$${overallTotal.toFixed(2)} AUD | Squeaky Kleaners`;
   const subject = sandboxMode ? `[SANDBOX TEST] ${baseSubject}` : baseSubject;
 
@@ -1851,8 +1817,6 @@ export function buildFinalJobInvoiceEmail(params: {
     ...(cleanCustomItems.length === 0 && scope.items.length > 0
       ? [`Items Included: ${scope.items.join(", ")}`]
       : []),
-    ...(scope.floor ? [`${floorLabel}: ${scope.floor}`] : []),
-    ...(scope.parking ? [`${parkingLabel}: ${scope.parking}`] : []),
     ...(scope.timing ? [`Timing: ${scope.timing}`] : []),
     ``,
     ...(cleanCustomItems.length > 0
@@ -1963,8 +1927,6 @@ export function buildFinalJobInvoiceEmail(params: {
       <tr><td style="padding:5px 0;color:#475569;border-top:1px solid #e2eef0;">Service</td><td style="padding:5px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(params.serviceType)}</td></tr>
       <tr><td style="padding:5px 0;color:#475569;border-top:1px solid #e2eef0;">Address</td><td style="padding:5px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(params.serviceAddress)}</td></tr>
       ${cleanCustomItems.length === 0 && scope.items.length > 0 ? `<tr><td style="padding:5px 0;color:#475569;border-top:1px solid #e2eef0;vertical-align:top;">Items Included</td><td style="padding:5px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(scope.items.join(", "))}</td></tr>` : ""}
-      ${scope.floor ? `<tr><td style="padding:5px 0;color:#475569;border-top:1px solid #e2eef0;">${escapeHtml(floorLabel)}</td><td style="padding:5px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(scope.floor)}</td></tr>` : ""}
-      ${scope.parking ? `<tr><td style="padding:5px 0;color:#475569;border-top:1px solid #e2eef0;">${escapeHtml(parkingLabel)}</td><td style="padding:5px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(scope.parking)}</td></tr>` : ""}
       ${customLineItemsHtml}
       <tr><td style="padding:5px 0;color:#475569;border-top:1px solid #e2eef0;">Subtotal (ex. GST)</td><td style="padding:5px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">A$${subtotalExGst.toFixed(2)}</td></tr>
       <tr><td style="padding:5px 0;color:#475569;border-top:1px solid #e2eef0;">GST (10%)</td><td style="padding:5px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">+ A$${gstPortion.toFixed(2)}</td></tr>
@@ -2719,6 +2681,116 @@ export function buildSubscriptionDeveloperEscalationEmail(params: {
     html: wrapBrandedHtml(
       "Developer Escalation Alert",
       "Subscription Renewal Unnoticed (5+ Days)",
+      bodyHtml
+    ),
+  };
+}
+
+/**
+ * Customer Refund Confirmation Email — sent automatically whenever a payment refund
+ * is processed (either directly by Admin/Developer or upon approval of a refund request).
+ */
+export function buildRefundProcessedEmail(params: {
+  customerName: string;
+  refundPaymentId: string;
+  originalPaymentId: string;
+  originalPaymentKind: string;
+  paymentMethod: string;
+  refundAmount: number;
+  reason: string;
+  serviceType?: string | null;
+  jobId?: string | null;
+  leadId?: string | null;
+  providerRefundId?: string | null;
+}): { subject: string; text: string; html: string } {
+  const greeting = params.customerName.trim() || "Valued Customer";
+  const amount = Number(Math.abs(params.refundAmount || 0).toFixed(2));
+  const exGst = Number((amount / 1.1).toFixed(2));
+  const gst = Number((amount - exGst).toFixed(2));
+  const amountText = `A$${amount.toFixed(2)} AUD`;
+  const refCode = params.jobId || params.leadId || params.originalPaymentId;
+  const kindLabel =
+    params.originalPaymentKind === "DEPOSIT"
+      ? "Booking Deposit"
+      : params.originalPaymentKind === "BALANCE"
+        ? "Balance Payment"
+        : "Payment";
+  const methodLabel =
+    params.paymentMethod === "ONLINE"
+      ? "Square (Card / Online)"
+      : params.paymentMethod === "BANK_TRANSFER"
+        ? "Bank Transfer"
+        : "Cash";
+
+  const sandboxMode = isSquareSandboxMode();
+  const baseSubject = `Refund Processed (${amountText}) — ${refCode} | Squeaky Kleaners`;
+  const subject = sandboxMode ? `[SANDBOX TEST] ${baseSubject}` : baseSubject;
+
+  const timingNote =
+    params.paymentMethod === "ONLINE"
+      ? "Please allow 3–5 business days for the refunded amount to appear on your original card or bank statement."
+      : "Your refund has been recorded by our finance team. Please contact us if you have any questions regarding receipt of funds.";
+
+  const text = [
+    ...(sandboxMode ? [SQUARE_SANDBOX_TEXT_NOTICE, ``] : []),
+    `Dear ${greeting},`,
+    ``,
+    `This email confirms that Squeaky Kleaners Pty Ltd has processed a refund for your ${kindLabel.toLowerCase()}.`,
+    ``,
+    `Refund Reference: ${params.refundPaymentId}`,
+    ...(params.providerRefundId
+      ? [`Square Refund ID: ${params.providerRefundId}`]
+      : []),
+    `Original Payment: ${params.originalPaymentId} (${kindLabel})`,
+    ...(params.jobId ? [`Job Reference: ${params.jobId}`] : []),
+    ...(params.serviceType ? [`Service: ${params.serviceType}`] : []),
+    `Refund Method: ${methodLabel}`,
+    `Refund Amount: ${amountText} (A$${exGst.toFixed(2)} ex. GST + A$${gst.toFixed(2)} GST)`,
+    `Reason: ${params.reason}`,
+    ``,
+    timingNote,
+    ``,
+    `If you have any questions, please reply to this email or call us on 02 9070 3139.`,
+    ``,
+    `Kind regards,`,
+    `Squeaky Kleaners Pty Ltd`,
+    `ABN 69 671 705 552 | Sydney NSW`,
+  ].join("\n");
+
+  const bodyHtml = `
+    ${sandboxMode ? SQUARE_SANDBOX_EMAIL_BANNER_HTML : ""}
+    <p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#334155;">
+      Dear <strong>${escapeHtml(greeting)}</strong>,
+    </p>
+    <p style="margin:0 0 18px;font-size:14px;line-height:1.6;color:#334155;">
+      This email confirms that <strong>Squeaky Kleaners Pty Ltd</strong> has processed a refund for your ${escapeHtml(kindLabel.toLowerCase())}.
+    </p>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f3f8f8;border:1px solid #cde0e3;border-radius:12px;padding:14px 16px;margin-bottom:16px;font-size:13px;">
+      <tr><td style="padding:5px 0;color:#475569;">Refund Reference</td><td style="padding:5px 0;font-family:monospace;font-weight:700;text-align:right;color:#07222b;">${escapeHtml(params.refundPaymentId)}</td></tr>
+      ${params.providerRefundId ? `<tr><td style="padding:5px 0;color:#475569;border-top:1px solid #e2eef0;">Square Refund ID</td><td style="padding:5px 0;font-family:monospace;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(params.providerRefundId)}</td></tr>` : ""}
+      <tr><td style="padding:5px 0;color:#475569;border-top:1px solid #e2eef0;">Original Payment</td><td style="padding:5px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(params.originalPaymentId)} (${escapeHtml(kindLabel)})</td></tr>
+      ${params.jobId ? `<tr><td style="padding:5px 0;color:#475569;border-top:1px solid #e2eef0;">Job Reference</td><td style="padding:5px 0;font-family:monospace;font-weight:600;text-align:right;color:#0a6c7a;border-top:1px solid #e2eef0;">${escapeHtml(params.jobId)}</td></tr>` : ""}
+      ${params.serviceType ? `<tr><td style="padding:5px 0;color:#475569;border-top:1px solid #e2eef0;">Service</td><td style="padding:5px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(params.serviceType)}</td></tr>` : ""}
+      <tr><td style="padding:5px 0;color:#475569;border-top:1px solid #e2eef0;">Refund Method</td><td style="padding:5px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(methodLabel)}</td></tr>
+      <tr><td style="padding:5px 0;color:#475569;border-top:1px solid #e2eef0;">Reason</td><td style="padding:5px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">${escapeHtml(params.reason)}</td></tr>
+      <tr><td style="padding:5px 0;color:#475569;border-top:1px solid #e2eef0;">Subtotal (ex. GST)</td><td style="padding:5px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">A$${exGst.toFixed(2)}</td></tr>
+      <tr><td style="padding:5px 0;color:#475569;border-top:1px solid #e2eef0;">GST (10%)</td><td style="padding:5px 0;font-weight:600;text-align:right;color:#0f172a;border-top:1px solid #e2eef0;">A$${gst.toFixed(2)}</td></tr>
+      <tr><td style="padding:8px 0 3px;color:#07222b;font-weight:700;border-top:1px solid #cde0e3;">Total Refunded (incl. GST)</td><td style="padding:8px 0 3px;font-size:16px;font-weight:800;text-align:right;color:#0a6c7a;border-top:1px solid #cde0e3;">${escapeHtml(amountText)}</td></tr>
+    </table>
+    <p style="margin:0 0 12px;font-size:13px;line-height:1.6;color:#475569;">
+      ${escapeHtml(timingNote)}
+    </p>
+    <p style="margin:0;font-size:13px;line-height:1.6;color:#475569;">
+      If you have any questions, please reply to this email or call us on <strong>02 9070 3139</strong>.
+    </p>
+  `;
+
+  return {
+    subject,
+    text,
+    html: wrapBrandedHtml(
+      "Refund Confirmation",
+      `${amountText} Refunded — ${refCode}`,
       bodyHtml
     ),
   };
