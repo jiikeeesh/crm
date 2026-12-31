@@ -154,7 +154,7 @@ async function fetchAndExtractPage(rawUrl: string): Promise<ParsedPage> {
   }
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 9000);
+  const timer = setTimeout(() => controller.abort(), 6000);
   const res = await fetch(parsed.toString(), {
     redirect: "follow",
     signal: controller.signal,
@@ -314,9 +314,9 @@ async function generateHowToUsePlan(params: {
     };
   }
 
-  const myExcerpt = params.myPage.bodyText.slice(0, 4200);
+  const myExcerpt = params.myPage.bodyText.slice(0, 2400);
   const compExcerpt = params.competitorPage
-    ? params.competitorPage.bodyText.slice(0, 2600)
+    ? params.competitorPage.bodyText.slice(0, 1500)
     : "";
 
   const prompt = [
@@ -380,7 +380,6 @@ async function generateHowToUsePlan(params: {
   const models = Array.from(
     new Set([
       ...(process.env.GEMINI_MODEL ? [process.env.GEMINI_MODEL.trim()] : []),
-      "gemini-2.5-pro",
       "gemini-flash-latest",
       "gemini-flash-lite-latest",
     ])
@@ -388,21 +387,25 @@ async function generateHowToUsePlan(params: {
 
   for (const model of models) {
     try {
+      const aiController = new AbortController();
+      const aiTimer = setTimeout(() => aiController.abort(), 14000);
       const res = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
+          signal: aiController.signal,
           body: JSON.stringify({
             contents: [{ role: "user", parts: [{ text: prompt }] }],
             generationConfig: {
               temperature: 0.25,
-              maxOutputTokens: 2800,
+              maxOutputTokens: 2048,
               responseMimeType: "application/json",
             },
           }),
         }
       );
+      clearTimeout(aiTimer);
       if (!res.ok) continue;
       const payload = (await res.json()) as {
         candidates?: { content?: { parts?: { text?: string }[] } }[];
@@ -512,12 +515,12 @@ export async function POST(request: Request) {
     const competitorUrl = (body.competitorUrl || "").trim();
     const rawKeywords = (body.targetKeywords || "").trim();
 
-    const myPage = await fetchAndExtractPage(myPageUrl);
-
-    let competitorPage: ParsedPage | null = null;
-    if (competitorUrl) {
-      competitorPage = await fetchAndExtractPage(competitorUrl);
-    }
+    const [myPage, competitorPage] = await Promise.all([
+      fetchAndExtractPage(myPageUrl),
+      competitorUrl
+        ? fetchAndExtractPage(competitorUrl).catch(() => null)
+        : Promise.resolve(null),
+    ]);
 
     // Parse user-pasted keywords (newline or comma separated)
     const userKeywords = Array.from(

@@ -67,7 +67,7 @@ export default async function FinancePage({
   const activeTab =
     sp.tab === "records" && canViewRecords
       ? "records"
-      : sp.tab === "commissions"
+      : sp.tab === "commissions" && canManageCommissions
         ? "commissions"
         : sp.tab === "audit" && canViewAudit
           ? "audit"
@@ -417,12 +417,12 @@ export default async function FinancePage({
           </div>
         </div>
 
-        {/* Billing & Legal Pill Tab Switcher (RBAC-gated, iPad/mobile scrollable) */}
-        <div className="max-w-full overflow-x-auto no-scrollbar pb-0.5">
-          <div className="inline-flex flex-nowrap items-center gap-1 bg-white border border-slate-200 rounded-full p-1 shadow-xs">
+        {/* Billing & Legal Pill Tab Switcher (RBAC-gated, wraps cleanly on all screen sizes) */}
+        <div className="max-w-full">
+          <div className="inline-flex flex-wrap items-center gap-1 bg-white border border-slate-200 rounded-2xl p-1 shadow-xs">
             <Link
               href="/finance"
-              className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition ${
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition ${
                 activeTab === "finance"
                   ? "bg-[#0a6c7a] text-white shadow-xs"
                   : "text-slate-600 hover:text-slate-900 hover:bg-slate-50"
@@ -433,7 +433,7 @@ export default async function FinancePage({
             </Link>
             <Link
               href="/invoices"
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition"
             >
               <FileText className="w-4 h-4 shrink-0" />
               Invoices
@@ -441,7 +441,7 @@ export default async function FinancePage({
             {canViewRecords && (
               <Link
                 href="/finance?tab=records"
-                className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition ${
+                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition ${
                   activeTab === "records"
                     ? "bg-[#0a6c7a] text-white shadow-xs"
                     : "text-slate-600 hover:text-slate-900 hover:bg-slate-50"
@@ -451,34 +451,36 @@ export default async function FinancePage({
                 Records
               </Link>
             )}
-            <Link
-              href="/finance?tab=commissions"
-              className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition ${
-                activeTab === "commissions"
-                  ? "bg-[#0a6c7a] text-white shadow-xs"
-                  : "text-slate-600 hover:text-slate-900 hover:bg-slate-50"
-              }`}
-            >
-              <Award className="w-4 h-4 shrink-0" />
-              Sales Payouts &amp; Commissions
-              {(eligibleSplitsCount > 0 || pendingCommissionJobs.length > 0) && (
-                <span
-                  className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
-                    activeTab === "commissions"
-                      ? "bg-white/20 text-white"
-                      : "bg-[#e9f6f8] text-[#0a6c7a]"
-                  }`}
-                >
-                  {eligibleSplitsCount > 0
-                    ? eligibleSplitsCount
-                    : pendingCommissionJobs.length}
-                </span>
-              )}
-            </Link>
+            {canManageCommissions && (
+              <Link
+                href="/finance?tab=commissions"
+                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition ${
+                  activeTab === "commissions"
+                    ? "bg-[#0a6c7a] text-white shadow-xs"
+                    : "text-slate-600 hover:text-slate-900 hover:bg-slate-50"
+                }`}
+              >
+                <Award className="w-4 h-4 shrink-0" />
+                Sales Payouts &amp; Commissions
+                {(eligibleSplitsCount > 0 || pendingCommissionJobs.length > 0) && (
+                  <span
+                    className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
+                      activeTab === "commissions"
+                        ? "bg-white/20 text-white"
+                        : "bg-[#e9f6f8] text-[#0a6c7a]"
+                    }`}
+                  >
+                    {eligibleSplitsCount > 0
+                      ? eligibleSplitsCount
+                      : pendingCommissionJobs.length}
+                  </span>
+                )}
+              </Link>
+            )}
             {canManageContracts && (
               <Link
                 href="/contracts"
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition"
               >
                 <FileSignature className="w-4 h-4 shrink-0" />
                 Contracts
@@ -487,7 +489,7 @@ export default async function FinancePage({
             {canViewAudit && (
               <Link
                 href="/finance?tab=audit"
-                className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition ${
+                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition ${
                   activeTab === "audit"
                     ? "bg-[#0a6c7a] text-white shadow-xs"
                     : "text-slate-600 hover:text-slate-900 hover:bg-slate-50"

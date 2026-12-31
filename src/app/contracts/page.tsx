@@ -20,7 +20,7 @@ import {
   getContractTemplate,
   type ContractTemplateId,
 } from "@/lib/contract-template";
-import { FileSignature, FileSpreadsheet, FileText, Send, ShieldCheck, Wallet } from "lucide-react";
+import { Award, FileSignature, FileSpreadsheet, FileText, Send, ShieldCheck, Wallet } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
@@ -48,6 +48,7 @@ export default async function ContractsPage() {
   const canDelete = hasPermission(user, "records:delete");
   const canViewFinance = hasPermission(user, "finance:view");
   const canViewRecords = hasPermission(user, "finance:records");
+  const canManageCommissions = hasPermission(user, "commissions:manage");
   const canViewAudit = hasPermission(user, "audit:read");
   const db = await getDb();
   await ensureSeeded(db);
@@ -143,13 +144,13 @@ export default async function ContractsPage() {
           </p>
         </div>
 
-        {/* Billing & Legal Pill Tab Switcher (only shows tabs permitted in Approvals & Roles) */}
-        <div className="max-w-full overflow-x-auto no-scrollbar pb-0.5">
-          <div className="inline-flex flex-nowrap items-center gap-1 bg-white border border-slate-200 rounded-full p-1 shadow-xs">
+        {/* Billing & Legal Pill Tab Switcher (RBAC-gated, consistent across Finance/Invoices/Contracts) */}
+        <div className="max-w-full">
+          <div className="inline-flex flex-wrap items-center gap-1 bg-white border border-slate-200 rounded-2xl p-1 shadow-xs">
             {canViewFinance && (
               <Link
                 href="/finance"
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition"
               >
                 <Wallet className="w-4 h-4 shrink-0" />
                 Finance
@@ -157,7 +158,7 @@ export default async function ContractsPage() {
             )}
             <Link
               href="/invoices"
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition"
             >
               <FileText className="w-4 h-4 shrink-0" />
               Invoices
@@ -165,15 +166,24 @@ export default async function ContractsPage() {
             {canViewFinance && canViewRecords && (
               <Link
                 href="/finance?tab=records"
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition"
               >
                 <FileSpreadsheet className="w-4 h-4 shrink-0" />
                 Records
               </Link>
             )}
+            {canViewFinance && canManageCommissions && (
+              <Link
+                href="/finance?tab=commissions"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition"
+              >
+                <Award className="w-4 h-4 shrink-0" />
+                Sales Payouts &amp; Commissions
+              </Link>
+            )}
             <Link
               href="/contracts"
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 bg-[#0a6c7a] text-white shadow-xs transition"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 bg-[#0a6c7a] text-white shadow-xs transition"
             >
               <FileSignature className="w-4 h-4 shrink-0" />
               Contracts
@@ -181,7 +191,7 @@ export default async function ContractsPage() {
             {canViewAudit && (
               <Link
                 href="/finance?tab=audit"
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition"
               >
                 <ShieldCheck className="w-4 h-4 shrink-0" />
                 Audit Log
