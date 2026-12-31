@@ -11,8 +11,6 @@ import {
   buildItemizedQuoteRows,
   cleanDisplayExtraNote,
   cleanDisplayTiming,
-  getFloorAccessLabel,
-  getParkingOrSlotLabel,
   parseQuoteScopeDetails,
 } from "@/lib/quote-scope";
 import {
@@ -691,42 +689,164 @@ async function renderSqueakyStandardPdf(
     let termsPageCount = 1;
     let { page: curPage, y: y2 } = addTermsPageHeader(termsPageCount);
 
-    for (const sec of termsSections) {
-      const bodyLines = wrapPdfText(sec.body, fontRegular, 7.9, contentWidth);
-      const neededHeight = 13 + bodyLines.length * 10.2 + 8;
-      if (y2 - neededHeight < 46 && y2 < height - 120) {
+    const ensureSpace = (needed: number) => {
+      if (y2 - needed < 46) {
         termsPageCount += 1;
         const next = addTermsPageHeader(termsPageCount);
         curPage = next.page;
         y2 = next.y;
       }
+    };
 
-      curPage.drawText(sanitizePdfText(sec.heading).slice(0, 90), {
+    // Split a section's body into cleanly ordered numbered clauses & indented bullet items
+    const parseOrderedTermsBlocks = (
+      rawBody: string
+    ): { kind: "clause" | "bullet" | "para"; leadBold?: string; text: string }[] => {
+      const normalized = rawBody.replace(/\r?\n+/g, " ").replace(/\s+/g, " ").trim();
+      if (!normalized) return [];
+
+      // Split before numbered sub-clauses like "11.1. ", "3.2. ", "1.1. "
+      const clauseParts = normalized
+        .split(/(?=(?:^|\s)\d+\.\d+\.\s)/g)
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+      const blocks: { kind: "clause" | "bullet" | "para"; leadBold?: string; text: string }[] = [];
+
+      for (const part of clauseParts) {
+        // Split inline dash bullets (" - Something; - Something") into indented bullet lines
+        const bulletParts = part.split(/\s+-\s+(?=[A-Z0-9])/);
+        const mainText = (bulletParts[0] || "").trim();
+
+        if (mainText) {
+          const leadMatch = mainText.match(/^(\d+\.\d+\.\s+[^:.]{2,65}:)\s*(.*)$/);
+          if (leadMatch) {
+            blocks.push({
+              kind: "clause",
+              leadBold: leadMatch[1].trim(),
+              text: leadMatch[2].trim(),
+            });
+          } else if (/^\d+\.\d+\.\s/.test(mainText)) {
+            blocks.push({ kind: "clause", text: mainText });
+          } else {
+            blocks.push({ kind: "para", text: mainText });
+          }
+        }
+
+        for (let b = 1; b < bulletParts.length; b++) {
+          const bText = bulletParts[b].trim();
+          if (bText) {
+            blocks.push({ kind: "bullet", text: bText });
+          }
+        }
+      }
+
+      return blocks;
+    };
+
+    for (const sec of termsSections) {
+      const blocks = parseOrderedTermsBlocks(sec.body);
+
+      // Keep section heading together with at least the first 3 lines of its content
+      ensureSpace(44);
+
+      // Subtle section heading bar
+      curPage.drawRectangle({
         x: margin,
-        y: y2,
+        y: y2 - 3,
+        width: contentWidth,
+        height: 15,
+        color: rgb(243 / 255, 248 / 255, 249 / 255),
+      });
+      curPage.drawText(sanitizePdfText(sec.heading).slice(0, 92), {
+        x: margin + 5,
+        y: y2 + 1,
         size: 8.6,
         font: fontBold,
         color: accentCyan,
       });
-      y2 -= 11.5;
+      y2 -= 17;
 
-      for (const l of bodyLines) {
-        if (y2 < 46) {
-          termsPageCount += 1;
-          const next = addTermsPageHeader(termsPageCount);
-          curPage = next.page;
-          y2 = next.y;
+      for (const blk of blocks) {
+        if (blk.kind === "bullet") {
+          const indentX = margin + 14;
+          const bulletLines = wrapPdfText(
+            blk.text,
+            fontRegular,
+            7.8,
+            contentWidth - 18
+          );
+          ensureSpace(bulletLines.length * 10.2 + 3);
+          bulletLines.forEach((l, idx) => {
+            ensureSpace(11);
+            if (idx === 0) {
+              curPage.drawText("-", {
+                x: margin + 6,
+                y: y2,
+                size: 8,
+                font: fontBold,
+                color: accentCyan,
+              });
+            }
+            curPage.drawText(l, {
+              x: indentX,
+              y: y2,
+              size: 7.8,
+              font: fontRegular,
+              color: bodyGray,
+            });
+            y2 -= 10.2;
+          });
+          y2 -= 2.5;
+        } else if (blk.leadBold) {
+          const boldHeading = sanitizePdfText(blk.leadBold);
+          const bodyLines = blk.text
+            ? wrapPdfText(blk.text, fontRegular, 7.9, contentWidth - 10)
+            : [];
+          ensureSpace(11 + Math.min(2, bodyLines.length) * 10.4 + 4);
+          curPage.drawText(boldHeading, {
+            x: margin + 4,
+            y: y2,
+            size: 8.0,
+            font: fontBold,
+            color: ink,
+          });
+          y2 -= 10.8;
+          for (const l of bodyLines) {
+            ensureSpace(11);
+            curPage.drawText(l, {
+              x: margin + 10,
+              y: y2,
+              size: 7.9,
+              font: fontRegular,
+              color: bodyGray,
+            });
+            y2 -= 10.2;
+          }
+          y2 -= 4.5;
+        } else {
+          const paraLines = wrapPdfText(
+            blk.text,
+            fontRegular,
+            7.9,
+            contentWidth - 4
+          );
+          ensureSpace(Math.min(3, paraLines.length) * 10.4 + 4);
+          for (const l of paraLines) {
+            ensureSpace(11);
+            curPage.drawText(l, {
+              x: margin + 4,
+              y: y2,
+              size: 7.9,
+              font: fontRegular,
+              color: bodyGray,
+            });
+            y2 -= 10.2;
+          }
+          y2 -= 4.5;
         }
-        curPage.drawText(l, {
-          x: margin,
-          y: y2,
-          size: 7.9,
-          font: fontRegular,
-          color: bodyGray,
-        });
-        y2 -= 10.2;
       }
-      y2 -= 7;
+      y2 -= 5;
     }
   }
 
@@ -800,12 +920,6 @@ export async function generateLeadQuoteInvoicePdf(params: {
     ...(scope.items.length > 0
       ? [["Items Included", scope.items.join(", ")] as [string, string]]
       : []),
-    ...(scope.floor
-      ? [[getFloorAccessLabel(params.serviceType, scope.floor), scope.floor] as [string, string]]
-      : []),
-    ...(scope.parking
-      ? [[getParkingOrSlotLabel(params.serviceType, scope.parking), scope.parking] as [string, string]]
-      : []),
     ...(displayTiming ? [["Timing", displayTiming] as [string, string]] : []),
     ...(displayExtra ? [["Notes", displayExtra] as [string, string]] : []),
   ];
@@ -833,7 +947,7 @@ export async function generateLeadQuoteInvoicePdf(params: {
     scopeSummaryRows,
     paymentInstructionsLines: [
       "Booking Deposit: $100.00 + 10% GST ($10.00) = $110.00 AUD required to confirm booking (deducted from final balance).",
-      `Accept & Pay Online via Square: ${params.approvalUrl}`,
+      "Accepted Payment Methods: We accept Square (Visa, Mastercard, American Express, Apple Pay, Google Pay, EFTPOS) and Instant Bank Transfer (PayID / OSKO).",
       `Queries: ${SUPPLIER.phone}  |  ${SUPPLIER.salesEmail}`,
     ],
     includeTermsPage: true,
@@ -888,7 +1002,6 @@ export async function generatePaymentInvoicePdf(params: {
   const subParts = [
     params.serviceType || "",
     scope.items.length > 0 ? `Items: ${scope.items.join(", ")}` : "",
-    scope.floor ? `Floor: ${scope.floor}` : "",
   ].filter(Boolean);
 
   const customerLines = [
@@ -1106,12 +1219,6 @@ export async function generateFinalJobSummaryInvoicePdf(params: {
     ...(scope.websiteRef ? [["Website Ref", scope.websiteRef] as [string, string]] : []),
     ...(scope.items.length > 0
       ? [["Items Included", scope.items.join(", ")] as [string, string]]
-      : []),
-    ...(scope.floor
-      ? [[getFloorAccessLabel(params.serviceType, scope.floor), scope.floor] as [string, string]]
-      : []),
-    ...(scope.parking
-      ? [[getParkingOrSlotLabel(params.serviceType, scope.parking), scope.parking] as [string, string]]
       : []),
     ...(displayTiming ? [["Timing", displayTiming] as [string, string]] : []),
     ...(displayExtra ? [["Notes", displayExtra] as [string, string]] : []),
