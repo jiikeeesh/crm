@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import type { GscAnalyticsResponse } from "@/lib/google-search-console";
 import {
+  AlertTriangle,
   ArrowRight,
   ArrowUpRight,
   Link2,
@@ -100,16 +101,37 @@ export function DashboardSeoWidget() {
             <div className="h-44 rounded-xl bg-slate-100 animate-pulse" />
             <div className="h-44 rounded-xl bg-slate-100 animate-pulse" />
           </div>
-        ) : !data?.connected ? (
-          <div className="rounded-xl bg-[#f3f8f8] border border-[#cde0e3] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <div className="text-xs font-bold text-[#07222b]">
-                Google Search Console Not Connected Yet
+        ) : !data?.connected || data?.error ? (
+          <div
+            className={`rounded-xl border p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+              data?.error
+                ? "bg-amber-50 border-amber-200"
+                : "bg-[#f3f8f8] border-[#cde0e3]"
+            }`}
+          >
+            <div className="flex items-start gap-2.5">
+              {data?.error && (
+                <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+              )}
+              <div>
+                <div
+                  className={`text-xs font-bold ${
+                    data?.error ? "text-amber-950" : "text-[#07222b]"
+                  }`}
+                >
+                  {data?.error
+                    ? "Google Search Console Needs Reconnection"
+                    : "Google Search Console Not Connected Yet"}
+                </div>
+                <p
+                  className={`text-[11px] mt-0.5 ${
+                    data?.error ? "text-amber-900" : "text-slate-600"
+                  }`}
+                >
+                  {data?.error ||
+                    "Connect Search Console once to see your most-searched and least-searched pages right here on the dashboard."}
+                </p>
               </div>
-              <p className="text-[11px] text-slate-600 mt-0.5">
-                Connect Search Console once to see your most-searched and
-                least-searched pages right here on the dashboard.
-              </p>
             </div>
             {data?.configured && (
               <a
@@ -117,7 +139,7 @@ export function DashboardSeoWidget() {
                 className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0a6c7a] hover:bg-[#085864] text-white text-xs font-bold shrink-0"
               >
                 <Link2 className="w-3.5 h-3.5" />
-                Connect Search Console
+                {data?.error ? "Reconnect Search Console" : "Connect Search Console"}
               </a>
             )}
           </div>

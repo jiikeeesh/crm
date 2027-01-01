@@ -227,8 +227,8 @@ export async function fetchGscAnalytics(
 ): Promise<GscAnalyticsResponse> {
   const cfg = getGscOAuthConfig();
   const days = daysInput === 7 || daysInput === 90 ? daysInput : 28;
-  // GSC data lags ~2 days behind today
-  const end = new Date(Date.now() - 2 * 86_400_000);
+  // Include fresh ("all") dataState up to today so recent clicks/impressions appear promptly
+  const end = new Date();
   const start = new Date(end.getTime() - (days - 1) * 86_400_000);
   const startDate = start.toISOString().slice(0, 10);
   const endDate = end.toISOString().slice(0, 10);
@@ -303,18 +303,21 @@ export async function fetchGscAnalytics(
         startDate,
         endDate,
         dimensions: ["date"],
+        dataState: "all",
         rowLimit: days,
       }),
       queryGsc(accessToken, siteUrl, {
         startDate,
         endDate,
         dimensions: ["query"],
+        dataState: "all",
         rowLimit: 25,
       }),
       queryGsc(accessToken, siteUrl, {
         startDate,
         endDate,
         dimensions: ["page"],
+        dataState: "all",
         rowLimit: 25,
       }),
     ]);
@@ -361,14 +364,19 @@ export async function fetchGscAnalytics(
       topPages,
     };
   } catch (err) {
+    const rawMsg =
+      err instanceof Error
+        ? err.message
+        : "Could not load Google Search Console data.";
+    const isExpiredToken =
+      /invalid_grant|expired or revoked|token refresh failed/i.test(rawMsg);
     return {
       ...empty,
-      connected: true,
+      connected: !isExpiredToken,
       siteUrl: settings?.gscSiteUrl || null,
-      error:
-        err instanceof Error
-          ? err.message
-          : "Could not load Google Search Console data.",
+      error: isExpiredToken
+        ? "Google Search Console authorization expired or was revoked. Click Reconnect Google Search Console to restore live SEO data. (Tip: Publish your Google Cloud OAuth app to Production so tokens don't expire every 7 days.)"
+        : rawMsg,
     };
   }
 }

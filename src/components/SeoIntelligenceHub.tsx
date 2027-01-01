@@ -752,16 +752,31 @@ export function SeoIntelligenceHub({
                 />
               ))}
             </div>
-          ) : !data?.connected ? (
-            <div className="rounded-xl bg-[#f3f8f8] border border-[#cde0e3] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          ) : !data?.connected || data?.error ? (
+            <div
+              className={`rounded-xl border p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+                data?.error
+                  ? "bg-amber-50 border-amber-200"
+                  : "bg-[#f3f8f8] border-[#cde0e3]"
+              }`}
+            >
               <div className="space-y-1.5">
-                <div className="text-sm font-bold text-[#07222b]">
-                  {data?.error || "Connect Google Search Console"}
+                <div
+                  className={`text-sm font-bold ${
+                    data?.error ? "text-amber-950" : "text-[#07222b]"
+                  }`}
+                >
+                  {data?.error
+                    ? "Google Search Console Needs Reconnection"
+                    : "Connect Google Search Console"}
                 </div>
-                <p className="text-xs text-slate-600 max-w-2xl leading-relaxed">
-                  Authorize your Google Search Console account once to unlock live
-                  organic clicks, impressions, keyword rankings, striking-distance
-                  SEO suggestions, and page CTR diagnostics directly inside the CRM.
+                <p
+                  className={`text-xs max-w-2xl leading-relaxed ${
+                    data?.error ? "text-amber-900" : "text-slate-600"
+                  }`}
+                >
+                  {data?.error ||
+                    "Authorize your Google Search Console account once to unlock live organic clicks, impressions, keyword rankings, striking-distance SEO suggestions, and page CTR diagnostics directly inside the CRM."}
                 </p>
                 {data?.redirectUri && (
                   <div className="text-[11px] text-slate-500 font-mono">
@@ -778,7 +793,9 @@ export function SeoIntelligenceHub({
                   className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#0a6c7a] hover:bg-[#085864] text-white text-xs font-bold shrink-0 transition"
                 >
                   <Link2 className="w-4 h-4" />
-                  Connect Google Search Console
+                  {data?.error
+                    ? "Reconnect Google Search Console"
+                    : "Connect Google Search Console"}
                 </a>
               )}
             </div>
